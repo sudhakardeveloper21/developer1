@@ -36,20 +36,58 @@ export async function getSessionProfile(): Promise<SessionProfile | null> {
   };
 }
 
-export async function requireProfile(): Promise<SessionProfile> {
-  const profile = await getSessionProfile();
-  if (!profile) redirect("/login");
-  return profile;
+type LoginRedirectReason = "profile_missing" | "profile_inactive" | "session_invalid";
+
+function redirectToLogin(reason: LoginRedirectReason, nextPath?: string): never {
+  const params = new URLSearchParams({ error: reason });
+  if (nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")) {
+    params.set("next", nextPath);
+  }
+  redirect(`/login?${params.toString()}`);
+}
+
+export async function requireProfile(nextPath?: string): Promise<SessionProfile> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirectToLogin("session_invalid", nextPath);
+  }
+
+  const { data: profile, error } = await supabase
+    .from("users")
+    .select("id, org_id, email, full_name, role, is_active")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (error || !profile) {
+    redirectToLogin("profile_missing", nextPath);
+  }
+
+  if (!profile.is_active) {
+    redirectToLogin("profile_inactive", nextPath);
+  }
+
+  return {
+    id: profile.id,
+    orgId: profile.org_id,
+    email: profile.email,
+    fullName: profile.full_name,
+    role: profile.role as AppRole,
+    isActive: profile.is_active,
+  };
 }
 
 export async function requireStaff(): Promise<SessionProfile> {
-  const profile = await requireProfile();
+  const profile = await requireProfile("/crm");
   if (profile.role === "client") redirect("/portal");
   return profile;
 }
 
 export async function requireClient(): Promise<SessionProfile> {
-  const profile = await requireProfile();
+  const profile = await requireProfile("/portal");
   if (profile.role !== "client") redirect("/crm");
   return profile;
 }

@@ -8,6 +8,8 @@
 4. Use Node.js **20.19+** or **22.13+** in Project Settings → General.
 5. Deploy; verify `npm run build` passes in CI.
 6. After first deploy, open `/` and `/login`. A `500 MIDDLEWARE_INVOCATION_FAILED` almost always means `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_ANON_KEY` is missing in **Production** (not only Preview).
+7. Run `SUPABASE_SETUP.sql` in Supabase SQL Editor on an empty database, then `SUPER_ADMIN_SETUP.sql` steps for the first admin.
+8. For checkout without Razorpay, set `PAYMENT_MODE=demo` and `NEXT_PUBLIC_PAYMENT_MODE=demo` on Vercel. Clients must sign in and have a `clients` row linked to their user id.
 
 ### Vercel environment variable checklist
 

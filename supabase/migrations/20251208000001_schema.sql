@@ -37,9 +37,12 @@ CREATE TYPE payment_status AS ENUM (
   'pending',
   'authorized',
   'captured',
+  'simulated',
   'failed',
   'refunded'
 );
+
+CREATE TYPE payment_mode AS ENUM ('razorpay', 'demo', 'manual');
 
 CREATE TYPE subscription_status AS ENUM (
   'trialing',
@@ -259,6 +262,7 @@ CREATE TABLE orders (
   snapshot_id UUID NOT NULL REFERENCES order_snapshots(id),
   stage order_stage NOT NULL DEFAULT 'paid',
   payment_status payment_status NOT NULL DEFAULT 'pending',
+  payment_mode payment_mode NOT NULL DEFAULT 'razorpay',
   producer_id UUID REFERENCES users(id),
   qa_id UUID REFERENCES users(id),
   account_manager_id UUID REFERENCES users(id),
@@ -369,6 +373,7 @@ CREATE TABLE payments (
   razorpay_payment_id TEXT,
   razorpay_signature TEXT,
   status payment_status NOT NULL DEFAULT 'pending',
+  payment_mode payment_mode NOT NULL DEFAULT 'razorpay',
   subtotal_paise INTEGER NOT NULL,
   gst_paise INTEGER NOT NULL,
   total_paise INTEGER NOT NULL,

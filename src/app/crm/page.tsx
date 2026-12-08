@@ -62,7 +62,7 @@ export default async function CrmDashboardPage() {
             subtitle={
               metrics.mrrPaise > 0
                 ? `${formatINRFromPaise(metrics.mrrPaise)} recurring`
-                : "Ex-GST from captured payments"
+                : "Ex-GST billable Razorpay captures only"
             }
           />
           <KpiCard

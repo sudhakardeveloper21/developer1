@@ -65,6 +65,10 @@ FROM (VALUES
 JOIN service_categories sc ON sc.org_id = '11111111-1111-1111-1111-111111111111' AND sc.code = 'ai_brand_shoots'
 ON CONFLICT DO NOTHING;
 
+INSERT INTO package_addons (org_id, code, name, price_paise, config) VALUES
+('11111111-1111-1111-1111-111111111111', 'extra_video_15s', 'Extra 15s product video', 499900, '{"videos_15s":1}'::jsonb)
+ON CONFLICT DO NOTHING;
+
 INSERT INTO package_bundles (org_id, code, name, price_paise) VALUES
 ('11111111-1111-1111-1111-111111111111', 'startup_launch', 'Startup Launch', 5999900),
 ('11111111-1111-1111-1111-111111111111', 'd2c_growth', 'D2C Growth', 11499900),

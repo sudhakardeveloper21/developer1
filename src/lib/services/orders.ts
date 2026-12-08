@@ -27,8 +27,11 @@ export async function transitionOrderStage(
       .select("payment_status")
       .eq("id", orderId)
       .single();
-    if (payRow?.payment_status !== "captured") {
-      throw new Error("Payment must be captured before brief workflow");
+    if (
+      payRow?.payment_status !== "captured" &&
+      payRow?.payment_status !== "simulated"
+    ) {
+      throw new Error("Payment must be confirmed before brief workflow");
     }
   }
 

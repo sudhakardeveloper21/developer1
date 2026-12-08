@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { PublicNav } from "@/components/layout/public-nav";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { getPublicPaymentMode } from "@/lib/payment-mode";
 
 const PLATFORMS = [
   "Instagram",
@@ -50,25 +51,47 @@ function CheckoutForm() {
     [subtotal],
   );
 
+  const paymentMode = getPublicPaymentMode();
+  const isDemo = paymentMode === "demo";
+
   async function pay() {
+    if (isDemo && !email) {
+      toast({ title: "Email required", description: "Use the email on your client account." });
+      return;
+    }
     setLoading(true);
     const res = await fetch("/api/payments/create-order", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ packageCode, clientEmail: email, clientName: name }),
+      body: JSON.stringify({
+        packageCode,
+        clientEmail: email,
+        clientName: name,
+        extraVideo,
+      }),
     });
     const data = await res.json();
     setLoading(false);
+
+    if (res.status === 401 && data.code === "AUTH_REQUIRED") {
+      window.location.href = `/login?next=${encodeURIComponent(`/checkout?package=${packageCode}`)}`;
+      return;
+    }
 
     if (!res.ok) {
       toast({ title: "Checkout unavailable", description: data.error ?? "Try again later" });
       return;
     }
 
+    if (data.mode === "demo" && data.redirectUrl) {
+      window.location.href = data.redirectUrl;
+      return;
+    }
+
     if (!data.razorpayOrderId) {
       toast({
-        title: "Razorpay not configured",
-        description: `Total would be ${formatINRFromPaise(totalPaise)} incl. GST`,
+        title: "Payments not configured",
+        description: data.error ?? `Total would be ${formatINRFromPaise(totalPaise)} incl. GST`,
       });
       return;
     }
@@ -190,11 +213,15 @@ function CheckoutForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
-              <Button className="mt-4 w-full" disabled={loading || !email} onClick={pay}>
-                Pay {formatINRFromPaise(totalPaise)} with Razorpay
+              <Button className="mt-4 w-full" disabled={loading || !email || !name} onClick={pay}>
+                {isDemo
+                  ? `Place demo order (${formatINRFromPaise(totalPaise)} — no charge)`
+                  : `Pay ${formatINRFromPaise(totalPaise)} with Razorpay`}
               </Button>
               <p className="mt-2 text-center text-xs text-brand-dark/55">
-                UPI, cards and netbanking. GST invoice by email.
+                {isDemo
+                  ? "Sign in with your client account. No payment is collected in demo mode."
+                  : "UPI, cards and netbanking. GST invoice by email."}
               </p>
               <button
                 type="button"

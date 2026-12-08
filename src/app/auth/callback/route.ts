@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { dashboardPathForRole } from "@/lib/constants/roles";
 import type { AppRole } from "@/lib/constants/roles";
+import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -10,20 +10,34 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createClient();
-    await supabase.auth.exchangeCodeForSession(code);
+    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+    if (exchangeError) {
+      const params = new URLSearchParams({ error: "auth" });
+      return NextResponse.redirect(`${origin}/login?${params.toString()}`);
+    }
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (user) {
       const { data: profile } = await supabase
         .from("users")
-        .select("role")
+        .select("role, is_active")
         .eq("id", user.id)
-        .single();
-      const role = (profile?.role as AppRole) ?? "client";
-      return NextResponse.redirect(`${origin}${dashboardPathForRole(role)}`);
+        .maybeSingle();
+
+      if (!profile) {
+        const params = new URLSearchParams({ error: "profile_missing" });
+        return NextResponse.redirect(`${origin}/login?${params.toString()}`);
+      }
+      if (!profile.is_active) {
+        const params = new URLSearchParams({ error: "profile_inactive" });
+        return NextResponse.redirect(`${origin}/login?${params.toString()}`);
+      }
+
+      const role = profile.role as AppRole;
+      return NextResponse.redirect(`${origin}${safeRedirectPathAfterLogin(next, role)}`);
     }
   }
 
-  return NextResponse.redirect(`${origin}${next}`);
+  return NextResponse.redirect(`${origin}/login`);
 }

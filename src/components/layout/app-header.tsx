@@ -7,7 +7,7 @@ export function AppHeader({
   title,
   userName,
   logoutHref = "/api/auth/logout",
-  searchBase = "/crm/search",
+  searchBase = "/crm/leads",
 }: {
   title: string;
   userName?: string | null;
@@ -22,10 +22,8 @@ export function AppHeader({
         <Input name="q" placeholder="Search orders, clients, leads…" className="pl-9" />
       </form>
       <div className="ml-auto flex items-center gap-2">
-        <Button variant="ghost" size="icon" aria-label="Notifications" asChild>
-          <Link href="/crm/notifications">
-            <Bell className="h-4 w-4" />
-          </Link>
+        <Button variant="ghost" size="icon" aria-label="Notifications" disabled title="Coming soon">
+          <Bell className="h-4 w-4 opacity-50" />
         </Button>
         <span className="hidden text-sm text-brand-dark/80 sm:inline">{userName}</span>
         <Button variant="outline" size="sm" asChild>

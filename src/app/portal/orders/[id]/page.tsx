@@ -32,7 +32,7 @@ export default async function PortalOrderDetailPage({
     <div className="space-y-6">
       <h2 className="text-xl font-semibold text-brand-navy">{order.order_number}</h2>
       <OrderStageTracker current={order.stage} />
-      {order.payment_status === "captured" && (
+      {(order.payment_status === "captured" || order.payment_status === "simulated") && (
         <BriefForm orderId={order.id} initial={brief?.form_data as Record<string, unknown>} />
       )}
     </div>

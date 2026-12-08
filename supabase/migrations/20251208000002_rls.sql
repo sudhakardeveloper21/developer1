@@ -145,3 +145,12 @@ CREATE POLICY notifications_own ON notifications FOR ALL
 -- Activities: staff read org
 CREATE POLICY activities_staff_read ON activities FOR SELECT
   USING (org_id = public.user_org_id() AND public.is_internal_staff());
+
+-- Payments: staff read org (revenue reports filter billable rows in application code)
+CREATE POLICY payments_staff_read ON payments FOR SELECT
+  USING (org_id = public.user_org_id() AND public.is_internal_staff());
+
+CREATE POLICY payments_client_read ON payments FOR SELECT
+  USING (
+    client_id = public.client_id_for_user()
+  );

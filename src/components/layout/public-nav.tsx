@@ -6,7 +6,7 @@ const LINKS = [
   { href: "/#packages", label: "Packages" },
   { href: "/#bundles", label: "Bundles" },
   { href: "/#how-it-works", label: "How it works" },
-  { href: "/portal/orders", label: "My orders" },
+  { href: "/login?next=/portal/orders", label: "My orders" },
 ] as const;
 
 export function PublicNav({

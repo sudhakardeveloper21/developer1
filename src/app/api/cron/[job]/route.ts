@@ -71,7 +71,7 @@ async function runJob(
         .from("orders")
         .select("id, org_id, client_id")
         .eq("stage", "paid")
-        .eq("payment_status", "captured")
+        .in("payment_status", ["captured", "simulated"])
         .lt("created_at", cutoff);
 
       for (const o of stale ?? []) {

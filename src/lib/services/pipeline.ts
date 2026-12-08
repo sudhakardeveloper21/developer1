@@ -50,6 +50,7 @@ export async function getOrderPipeline(orgId: string): Promise<Record<OrderStage
     const flags: string[] = [];
     if (row.is_overdue) flags.push("Past due");
     if (stage === "paid" && row.payment_status === "pending") flags.push("Awaiting payment");
+    if (stage === "paid" && row.payment_status === "simulated") flags.push("Demo — brief pending");
     if (stage === "paid" && row.payment_status === "captured") flags.push("Brief pending");
     if (rawStage === "brief_complete") flags.push("Brief complete");
 

@@ -1,0 +1,47 @@
+<!--
+  Paste into Supabase Dashboard → Authentication → Email Templates → Magic Link
+  Subject: Your Content Club Login Verification Code
+  Ensure OTP is enabled; use {{ .Token }} for the numeric code (not a login URL as primary CTA).
+-->
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Content Club verification</title>
+  </head>
+  <body style="margin:0;padding:0;background:#F6EDED;font-family:Poppins,Arial,sans-serif;color:#163C6D;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F6EDED;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:16px;border:1px solid #e8dede;padding:32px 28px;">
+            <tr>
+              <td>
+                <p style="margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#6E95D1;">
+                  Content Club by Urban Nexus
+                </p>
+                <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#163C6D;">
+                  Your login verification code
+                </h1>
+                <p style="margin:0 0 24px;font-size:14px;line-height:1.5;color:#334155;">
+                  Enter this code on the Content Club sign-in page. It expires after the time set in your Supabase Auth settings (typically one hour).
+                </p>
+                <p style="margin:0 0 8px;font-size:13px;color:#64748b;">Verification code</p>
+                <p style="margin:0 0 24px;font-size:32px;font-weight:700;letter-spacing:0.25em;color:#163C6D;">
+                  {{ .Token }}
+                </p>
+                <p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#334155;">
+                  If you did not request this code, you can ignore this email. Do not share this code with anyone.
+                </p>
+                <hr style="border:none;border-top:1px solid #e8dede;margin:24px 0;" />
+                <p style="margin:0;font-size:11px;color:#94a3b8;text-align:center;">
+                  Urban Nexus · Content Club CRM
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

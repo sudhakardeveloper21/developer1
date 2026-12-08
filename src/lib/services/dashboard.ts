@@ -21,9 +21,10 @@ export async function getDashboardMetrics(orgId: string): Promise<DashboardMetri
 
   const { data: payments } = await admin
     .from("payments")
-    .select("subtotal_paise, paid_at")
+    .select("subtotal_paise, paid_at, status, payment_mode")
     .eq("org_id", orgId)
     .eq("status", "captured")
+    .eq("payment_mode", "razorpay")
     .gte("paid_at", monthStart.toISOString());
 
   const monthlyRevenuePaise =

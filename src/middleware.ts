@@ -10,6 +10,7 @@ function isPublicPage(pathname: string): boolean {
   if (pathname === "/") return true;
   if (pathname === "/login" || pathname.startsWith("/login/")) return true;
   if (pathname === "/checkout" || pathname.startsWith("/checkout/")) return true;
+  if (pathname === "/checkout/success" || pathname.startsWith("/checkout/success/")) return true;
   if (pathname === "/auth/callback" || pathname.startsWith("/auth/callback/")) return true;
   return false;
 }
@@ -22,7 +23,18 @@ function isProtectedPage(pathname: string): boolean {
   return PROTECTED_PAGE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
-function configurationResponse(request: NextRequest, pathname: string): NextResponse {
+function mergeSessionCookies(target: NextResponse, sessionResponse: NextResponse): NextResponse {
+  sessionResponse.cookies.getAll().forEach(({ name, value }) => {
+    target.cookies.set(name, value);
+  });
+  return target;
+}
+
+function configurationResponse(
+  request: NextRequest,
+  pathname: string,
+  sessionResponse?: NextResponse,
+): NextResponse {
   if (pathname.startsWith("/api/")) {
     return NextResponse.json(
       { error: "Service configuration incomplete. Contact support." },
@@ -32,7 +44,8 @@ function configurationResponse(request: NextRequest, pathname: string): NextResp
   const url = request.nextUrl.clone();
   url.pathname = "/login";
   url.searchParams.set("error", "configuration");
-  return NextResponse.redirect(url);
+  const redirect = NextResponse.redirect(url);
+  return sessionResponse ? mergeSessionCookies(redirect, sessionResponse) : redirect;
 }
 
 export async function middleware(request: NextRequest) {
@@ -58,7 +71,7 @@ export async function middleware(request: NextRequest) {
         const url = request.nextUrl.clone();
         url.pathname = "/login";
         url.searchParams.set("next", pathname);
-        return NextResponse.redirect(url);
+        return mergeSessionCookies(NextResponse.redirect(url), response);
       }
     }
 
