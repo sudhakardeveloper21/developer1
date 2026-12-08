@@ -1,10 +1,34 @@
 /**
  * Creates a demo client portal login (email + password) and optional demo order.
  *
- * Usage (from project root, with .env.local loaded):
- *   node --env-file=.env.local scripts/seed-demo-portal-client.mjs
+ * Usage (from project root):
+ *   node scripts/seed-demo-portal-client.mjs
  */
 import { createClient } from "@supabase/supabase-js";
+import { readFileSync, existsSync } from "fs";
+import { resolve } from "path";
+
+function loadEnvLocal() {
+  const path = resolve(process.cwd(), ".env.local");
+  if (!existsSync(path)) return;
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq < 1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let val = trimmed.slice(eq + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (!process.env[key]) process.env[key] = val;
+  }
+}
+
+loadEnvLocal();
 
 const DEMO_EMAIL = process.env.DEMO_PORTAL_EMAIL ?? "portal.demo@contentclub.in";
 const DEMO_PASSWORD = process.env.DEMO_PORTAL_PASSWORD ?? "ContentClubDemo2025!";
@@ -44,7 +68,7 @@ async function main() {
     console.log("Created auth user:", DEMO_EMAIL);
   }
 
-  await admin.from("users").upsert(
+  const { error: userErr } = await admin.from("users").upsert(
     {
       id: userId,
       org_id: ORG_ID,
@@ -55,6 +79,15 @@ async function main() {
     },
     { onConflict: "id" },
   );
+  if (userErr) {
+    console.error("users upsert failed:", userErr.message);
+    console.error(
+      "Run supabase/sql/06_demo_portal_client_profile.sql in the Supabase SQL Editor (user id:",
+      userId,
+      ")",
+    );
+    process.exit(1);
+  }
 
   const { data: clientRow } = await admin
     .from("clients")

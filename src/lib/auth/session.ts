@@ -86,7 +86,11 @@ export async function lookupSessionProfile(): Promise<ProfileLookupResult> {
     row = rpcRow as UserProfileRow;
   }
 
-  if (!row.is_active) {
+  if (!row?.id) {
+    return { status: "not_found" };
+  }
+
+  if (row.is_active === false) {
     return { status: "inactive" };
   }
 

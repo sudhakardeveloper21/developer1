@@ -8,10 +8,17 @@ Use these credentials to sign in with **email + password** and review the redesi
 | **Password** | `ContentClubDemo2025!` |
 | **Portal URL** | `/portal/tasks` (after login) |
 
-## One-time setup (local or CI with service role)
+## One-time setup in Supabase (required before login works)
 
-1. Apply Supabase migration `supabase/migrations/20251208180000_client_tasks.sql` in the SQL Editor (required for **Add Task** and CRM **Client tasks** list).
-2. From the project root (with `.env.local` containing `SUPABASE_SERVICE_ROLE_KEY`):
+1. **Authentication** user must exist (already created for `portal.demo@contentclub.in` if you used the seed script).
+2. In **Supabase → SQL Editor**, run **`supabase/sql/06_demo_portal_client_profile.sql`**.  
+   This adds `public.users` (active **client**) and `public.clients`. Without this step you will see *profile missing* or *inactive* after sign-in.
+3. **Sign out** on the login page, then sign in again with **Password** tab.
+4. (Optional) Apply migration `supabase/migrations/20251208180000_client_tasks.sql` for **Add Task**.
+
+### Alternative: local seed script
+
+From the project root (with `.env.local` containing `SUPABASE_SERVICE_ROLE_KEY`):
 
 ```bash
 node --env-file=.env.local scripts/seed-demo-portal-client.mjs

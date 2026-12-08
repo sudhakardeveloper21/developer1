@@ -20,6 +20,53 @@ async function runJob(
   const admin = createAdminClient();
 
   switch (job) {
+    case "demo-portal-profile": {
+      const demoUserId = "573e5461-29f7-4948-b671-9cee32a5200d";
+      const orgId = "11111111-1111-1111-1111-111111111111";
+      const email = "portal.demo@contentclub.in";
+
+      const { error: userErr } = await admin.from("users").upsert(
+        {
+          id: demoUserId,
+          org_id: orgId,
+          email,
+          full_name: "Demo Portal Client",
+          role: "client",
+          is_active: true,
+        },
+        { onConflict: "id" },
+      );
+      if (userErr) {
+        return NextResponse.json({ error: userErr.message, step: "users" }, { status: 500 });
+      }
+
+      const { data: existingClient } = await admin
+        .from("clients")
+        .select("id")
+        .eq("user_id", demoUserId)
+        .maybeSingle();
+
+      if (!existingClient) {
+        const { error: clientErr } = await admin.from("clients").insert({
+          org_id: orgId,
+          user_id: demoUserId,
+          business_name: "Demo Bakery Co.",
+          business_category: "Food & beverage",
+          contact_name: "Demo Client",
+          contact_email: email,
+        });
+        if (clientErr) {
+          return NextResponse.json({ error: clientErr.message, step: "clients" }, { status: 500 });
+        }
+      }
+
+      await admin.auth.admin.updateUserById(demoUserId, {
+        password: "ContentClubDemo2025!",
+        email_confirm: true,
+      });
+
+      return NextResponse.json({ ok: true, email, userId: demoUserId });
+    }
     case "auto-approval": {
       const { data: orders } = await admin
         .from("orders")
