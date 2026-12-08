@@ -18,12 +18,10 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     return <p className="text-sm text-brand-dark/70">Lead not found.</p>;
   }
 
-  return (
-    <motionlessCards lead={lead} id={id} />
-  );
+  return <LeadDetailCards lead={lead} id={id} />;
 }
 
-function motionlessCards({
+function LeadDetailCards({
   lead,
   id,
 }: {

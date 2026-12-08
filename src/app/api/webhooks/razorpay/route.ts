@@ -3,6 +3,17 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateTotalPaise } from "@/lib/money";
 
+type AdminClient = ReturnType<typeof createAdminClient>;
+
+type RazorpayPaymentEntity = {
+  id?: string;
+  order_id?: string;
+  amount?: number;
+  status?: string;
+  email?: string;
+  notes?: { package_code?: string };
+};
+
 function verifySignature(body: string, signature: string, secret: string): boolean {
   const expected = createHmac("sha256", secret).update(body).digest("hex");
   try {
@@ -55,9 +66,10 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (existing) return NextResponse.json({ ok: true, deduped: true });
 
+    const paymentEntity = payment as RazorpayPaymentEntity;
     const packageCode =
       event.payload?.order?.entity?.notes?.package_code ??
-      (payment as { notes?: { package_code?: string } }).notes?.package_code;
+      paymentEntity.notes?.package_code;
 
     if (!packageCode) {
       await admin
@@ -152,8 +164,11 @@ export async function POST(request: Request) {
   return NextResponse.json({ ok: true });
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function ensureCheckoutClient(admin: any, orgId: string, payment: { email?: string }) {
+async function ensureCheckoutClient(
+  admin: AdminClient,
+  orgId: string,
+  payment: RazorpayPaymentEntity,
+) {
   const email = payment.email ?? `guest+${Date.now()}@checkout.local`;
   const { data: existing } = await admin
     .from("clients")

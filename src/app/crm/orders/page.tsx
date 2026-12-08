@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
-import { formatINRFromPaise } from "@/lib/utils";
+import { formatINRFromPaise, relationOne } from "@/lib/utils";
 
 export default async function OrdersPage() {
   const profile = await requireStaff();
@@ -19,26 +19,22 @@ export default async function OrdersPage() {
   return (
     <div className="space-y-4">
       <h2 className="text-xl font-semibold text-brand-navy">Orders</h2>
-      <motionless orders={orders} />
+      <OrdersTable orders={orders} />
     </div>
   );
 }
 
-function motionless({
-  orders,
-}: {
-  orders:
-    | Array<{
-        id: string;
-        order_number: string;
-        stage: string;
-        payment_status: string;
-        due_date: string | null;
-        total_paise: number;
-        clients: { business_name: string } | null;
-      }>
-    | null;
-}) {
+type OrderRow = {
+  id: string;
+  order_number: string;
+  stage: string;
+  payment_status: string;
+  due_date: string | null;
+  total_paise: number;
+  clients: { business_name: string } | { business_name: string }[] | null;
+};
+
+function OrdersTable({ orders }: { orders: OrderRow[] | null }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-brand-border bg-white">
       <table className="w-full text-left text-sm">
@@ -60,7 +56,7 @@ function motionless({
                   {o.order_number}
                 </Link>
               </td>
-              <td className="px-4 py-3">{o.clients?.business_name ?? "—"}</td>
+              <td className="px-4 py-3">{relationOne(o.clients)?.business_name ?? "—"}</td>
               <td className="px-4 py-3">
                 <Badge variant="outline" className="capitalize">
                   {o.stage.replace(/_/g, " ")}

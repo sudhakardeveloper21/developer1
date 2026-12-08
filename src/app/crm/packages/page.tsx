@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { formatINRFromPaise } from "@/lib/utils";
+import { formatINRFromPaise, relationOne } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
 export default async function PackagesPage() {
@@ -31,7 +31,13 @@ export default async function PackagesPage() {
               <td className="px-4 py-3 font-mono text-xs">{p.code}</td>
               <td className="px-4 py-3">{p.name}</td>
               <td className="px-4 py-3">
-                {(p.service_categories as { name: string } | null)?.name}
+                {relationOne(
+                  p.service_categories as
+                    | { name: string }
+                    | { name: string }[]
+                    | null
+                    | undefined,
+                )?.name}
               </td>
               <td className="px-4 py-3">{formatINRFromPaise(p.regular_price_paise)}</td>
               <td className="px-4 py-3">

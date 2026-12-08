@@ -1,6 +1,6 @@
 import { requireClient } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { formatINRFromPaise } from "@/lib/utils";
+import { formatINRFromPaise, relationOne } from "@/lib/utils";
 
 export default async function SubscriptionPage() {
   const profile = await requireClient();
@@ -27,7 +27,9 @@ export default async function SubscriptionPage() {
   return (
     <div>
       <h2 className="text-xl font-semibold text-brand-navy">
-        {(sub.packages as { name: string } | null)?.name}
+        {relationOne(
+          sub.packages as { name: string } | { name: string }[] | null | undefined,
+        )?.name}
       </h2>
       <p className="mt-2 text-sm text-brand-dark/80">
         {formatINRFromPaise(sub.monthly_price_paise)} / month · Renews {sub.renewal_date}

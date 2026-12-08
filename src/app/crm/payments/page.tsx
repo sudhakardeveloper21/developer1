@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { formatINRFromPaise } from "@/lib/utils";
+import { formatINRFromPaise, relationOne } from "@/lib/utils";
 
 export default async function PaymentsPage() {
   const profile = await requireStaff();
@@ -29,7 +29,13 @@ export default async function PaymentsPage() {
           {(payments ?? []).map((p) => (
             <tr key={p.id} className="border-t border-brand-border">
               <td className="px-4 py-3">
-                {(p.clients as { business_name: string } | null)?.business_name}
+                {relationOne(
+                  p.clients as
+                    | { business_name: string }
+                    | { business_name: string }[]
+                    | null
+                    | undefined,
+                )?.business_name}
               </td>
               <td className="px-4 py-3 capitalize">{p.status}</td>
               <td className="px-4 py-3">{formatINRFromPaise(p.total_paise)}</td>

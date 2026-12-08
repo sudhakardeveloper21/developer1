@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
   const subtotal = pkg.regular_price_paise;
   const gstRate = org?.gst_rate_bps ?? Number(process.env.GST_RATE_BPS ?? 1800);
-  const { gstPaise, totalPaise } = calculateTotalPaise(subtotal, gstRate);
+  const { totalPaise } = calculateTotalPaise(subtotal, gstRate);
 
   const keyId = process.env.RAZORPAY_KEY_ID;
   const keySecret = process.env.RAZORPAY_KEY_SECRET;
