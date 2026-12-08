@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { lookupSessionProfile } from "@/lib/auth/session";
+import { ensureDemoPortalProfile } from "@/lib/auth/ensure-demo-portal-profile";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 import { mergeSessionCookiesFromRequest } from "@/lib/supabase/route-session";
+import { createClient } from "@/lib/supabase/server";
 
 function loginRedirect(request: NextRequest, error: string, next?: string | null) {
   const url = request.nextUrl.clone();
@@ -19,7 +21,20 @@ export async function GET(request: NextRequest) {
   const next = request.nextUrl.searchParams.get("next");
   const wantsRedirect = request.nextUrl.searchParams.get("redirect") !== "0";
 
-  const result = await lookupSessionProfile();
+  let result = await lookupSessionProfile();
+
+  if (result.status === "not_found" || result.status === "inactive") {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user?.email) {
+      const linked = await ensureDemoPortalProfile(user.id, user.email);
+      if (linked) {
+        result = await lookupSessionProfile();
+      }
+    }
+  }
 
   if (result.status === "no_session") {
     if (wantsRedirect) {
