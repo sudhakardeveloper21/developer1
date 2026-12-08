@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const SIDE = [
   { href: "/crm/leads", label: "Leads" },
   { href: "/crm/orders", label: "Orders board" },
+  { href: "/crm/tasks", label: "Client tasks" },
   { href: "/crm/packages", label: "Packages" },
   { href: "/crm/payments", label: "Payments" },
   { href: "/crm/team", label: "Team" },

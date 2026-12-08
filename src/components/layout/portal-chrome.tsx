@@ -21,6 +21,9 @@ export async function PortalChrome({ children }: { children: React.ReactNode }) 
             Content Club <span className="font-normal text-brand-dark/55">by Urban Nexus</span>
           </p>
           <nav className="flex items-center gap-4 text-sm">
+            <Link href="/portal/tasks" className="text-brand-dark/80 hover:text-brand-navy">
+              My tasks
+            </Link>
             <Link href="/portal/orders" className="text-brand-dark/80 hover:text-brand-navy">
               My orders
             </Link>
@@ -45,6 +48,7 @@ export async function PortalChrome({ children }: { children: React.ReactNode }) 
 
 export function PortalSubNav({ active }: { active: string }) {
   const links = [
+    { href: "/portal/tasks", label: "Tasks" },
     { href: "/portal/orders", label: "Orders" },
     { href: "/portal/deliverables", label: "Deliveries" },
     { href: "/portal/calendar", label: "Calendar" },
