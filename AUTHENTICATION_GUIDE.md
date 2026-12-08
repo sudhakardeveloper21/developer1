@@ -3,19 +3,28 @@
 ## Architecture
 
 - **Provider:** [Supabase Auth](https://supabase.com/docs/guides/auth) with `@supabase/ssr` in Next.js 15 App Router.
-- **Login method:** Email **numeric OTP only** (no passwords, no magic-link primary flow).
+- **Login methods:** Email **numeric OTP** *or* **password** (user choice on `/login`).
 - **Session:** HTTP-only cookies refreshed in `middleware` via `updateSession`.
 - **Authorization:** Server-side profile + role from `public.users` (`requireProfile`, `requireStaff`, `requireClient`).
 
-## Email OTP workflow
+## Sign-in workflows
 
-1. User opens `/login`.
-2. User enters a **registered** email and clicks **Send verification code**.
-3. Client calls `signInWithOtp({ email, options: { shouldCreateUser: false } })`.
-4. Supabase sends email containing `{{ .Token }}` (see `docs/SUPABASE_EMAIL_OTP_TEMPLATE.html`).
-5. User enters the code in the OTP UI (`verifyOtp({ email, token, type: 'email' })`).
-6. On success, client calls `GET /api/auth/session-redirect?next=…` for a **server-trusted** dashboard path.
-7. User is redirected per role (`safeRedirectPathAfterLogin`).
+### Verification code (OTP)
+
+1. User opens `/login` → tab **Verification code**.
+2. `signInWithOtp({ email, options: { shouldCreateUser: false } })`.
+3. Email contains `{{ .Token }}` (see `docs/SUPABASE_EMAIL_OTP_TEMPLATE.html`).
+4. `verifyOtp({ email, token, type: 'email' })` → `GET /api/auth/session-redirect` → role-based dashboard.
+
+### Password
+
+1. Tab **Password** → `signInWithPassword({ email, password })` → session redirect.
+
+### Forgot / set password
+
+1. **Forgot password** → `resetPasswordForEmail` with `redirectTo` → `/auth/callback?next=/auth/update-password`.
+2. **Update password** page → `updateUser({ password })` → session redirect.
+3. Same path used after **post-checkout magic link** (Part 2 — planned automation).
 
 ## API surface
 

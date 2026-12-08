@@ -9,10 +9,15 @@ import { Input } from "@/components/ui/input";
 import { OtpInput } from "@/components/auth/otp-input";
 import { EMAIL_OTP_LENGTH, OTP_RESEND_SECONDS } from "@/lib/auth/otp";
 import { messageForOtpSendError, messageForOtpVerifyError } from "@/lib/auth/otp-errors";
+import {
+  messageForPasswordResetError,
+  messageForPasswordSignInError,
+} from "@/lib/auth/password-errors";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
-type Step = "email" | "otp" | "success";
+type SignInMethod = "otp" | "password";
+type OtpStep = "email" | "otp" | "success";
 
 function maskEmail(email: string): string {
   const [local, domain] = email.split("@");
@@ -22,11 +27,15 @@ function maskEmail(email: string): string {
 }
 
 export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPath?: string }) {
-  const [step, setStep] = useState<Step>("email");
+  const [signInMethod, setSignInMethod] = useState<SignInMethod>("otp");
+  const [forgotPassword, setForgotPassword] = useState(false);
+  const [otpStep, setOtpStep] = useState<OtpStep>("email");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [sendLoading, setSendLoading] = useState(false);
   const [verifyLoading, setVerifyLoading] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
 
@@ -57,20 +66,26 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
           ? "Your profile is not ready yet. Contact Urban Nexus support."
           : "Signed in, but we could not open your dashboard. Try again.",
       );
-      setStep("otp");
+      if (signInMethod === "otp") setOtpStep("otp");
       return;
     }
-    setStep("success");
+    setOtpStep("success");
     window.location.assign(data.path);
-  }, [nextPath]);
+  }, [nextPath, signInMethod]);
 
-  async function sendOtp() {
-    setInlineError(null);
+  function validateEmail(): string | null {
     const trimmed = email.trim().toLowerCase();
     if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       setInlineError("Enter a valid email address.");
-      return;
+      return null;
     }
+    return trimmed;
+  }
+
+  async function sendOtp() {
+    setInlineError(null);
+    const trimmed = validateEmail();
+    if (!trimmed) return;
     setSendLoading(true);
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOtp({
@@ -84,7 +99,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
     }
     setEmail(trimmed);
     setOtp("");
-    setStep("otp");
+    setOtpStep("otp");
     setResendIn(OTP_RESEND_SECONDS);
     toast({
       title: "Check your inbox",
@@ -113,15 +128,62 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
     await completeLoginRedirect();
   }
 
-  async function resendOtp() {
-    if (resendIn > 0) return;
-    await sendOtp();
+  async function signInWithPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setInlineError(null);
+    const trimmed = validateEmail();
+    if (!trimmed) return;
+    if (!password) {
+      setInlineError("Enter your password.");
+      return;
+    }
+    setPasswordLoading(true);
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithPassword({
+      email: trimmed,
+      password,
+    });
+    setPasswordLoading(false);
+    if (error) {
+      setInlineError(messageForPasswordSignInError(error.message));
+      return;
+    }
+    setEmail(trimmed);
+    await completeLoginRedirect();
   }
 
-  function onEmailSubmit(e: React.FormEvent) {
+  async function sendPasswordReset(e: React.FormEvent) {
     e.preventDefault();
-    void sendOtp();
+    setInlineError(null);
+    const trimmed = validateEmail();
+    if (!trimmed) return;
+    setSendLoading(true);
+    const supabase = createClient();
+    const next = encodeURIComponent("/auth/update-password");
+    const redirectTo = `${window.location.origin}/auth/callback?next=${next}`;
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmed, { redirectTo });
+    setSendLoading(false);
+    if (error) {
+      setInlineError(messageForPasswordResetError(error.message));
+      return;
+    }
+    toast({
+      title: "Check your email",
+      description: "We sent password reset instructions if this address is registered.",
+    });
+    setForgotPassword(false);
   }
+
+  function switchMethod(method: SignInMethod) {
+    setSignInMethod(method);
+    setForgotPassword(false);
+    setInlineError(null);
+    setOtpStep("email");
+    setOtp("");
+  }
+
+  const showMethodTabs = signInMethod === "otp" ? otpStep === "email" : !forgotPassword;
+  const showOtpFlow = signInMethod === "otp";
 
   return (
     <div className="flex min-h-screen flex-col bg-brand-cream font-[family-name:var(--font-poppins)]">
@@ -135,7 +197,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
           </p>
           <h1 className="mt-2 text-2xl font-bold text-brand-navy">Welcome back</h1>
           <p className="mt-2 text-sm text-brand-dark/70">
-            Sign in with your registered email and a one-time verification code. No password required.
+            Sign in with a one-time verification code or your password.
           </p>
         </div>
 
@@ -146,14 +208,52 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
             </p>
           ) : null}
 
+          {showMethodTabs ? (
+            <div className="mb-6 flex rounded-lg bg-brand-cream p-1">
+              <button
+                type="button"
+                className={cn(
+                  "flex-1 rounded-md py-2 text-sm font-medium transition-colors",
+                  signInMethod === "otp"
+                    ? "bg-white text-brand-navy shadow-sm"
+                    : "text-brand-dark/70 hover:text-brand-navy",
+                )}
+                onClick={() => switchMethod("otp")}
+              >
+                Verification code
+              </button>
+              <button
+                type="button"
+                className={cn(
+                  "flex-1 rounded-md py-2 text-sm font-medium transition-colors",
+                  signInMethod === "password"
+                    ? "bg-white text-brand-navy shadow-sm"
+                    : "text-brand-dark/70 hover:text-brand-navy",
+                )}
+                onClick={() => switchMethod("password")}
+              >
+                Password
+              </button>
+            </div>
+          ) : null}
+
           {inlineError ? (
-            <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900" role="alert">
+            <p
+              className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900"
+              role="alert"
+            >
               {inlineError}
             </p>
           ) : null}
 
-          {step === "email" && (
-            <form onSubmit={onEmailSubmit} className="space-y-4">
+          {showOtpFlow && otpStep === "email" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendOtp();
+              }}
+              className="space-y-4"
+            >
               <label className="block text-sm font-medium text-brand-navy" htmlFor="login-email">
                 Work or client email
               </label>
@@ -180,7 +280,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
             </form>
           )}
 
-          {step === "otp" && (
+          {showOtpFlow && otpStep === "otp" && (
             <div className="space-y-5">
               <p className="text-center text-sm text-brand-dark/75">
                 Enter the code sent to{" "}
@@ -213,7 +313,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
                   variant="ghost"
                   size="sm"
                   disabled={resendIn > 0 || sendLoading}
-                  onClick={() => void resendOtp()}
+                  onClick={() => void sendOtp()}
                 >
                   {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
                 </Button>
@@ -221,7 +321,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
                   type="button"
                   className="text-brand-navy underline-offset-2 hover:underline"
                   onClick={() => {
-                    setStep("email");
+                    setOtpStep("email");
                     setOtp("");
                     setInlineError(null);
                   }}
@@ -232,7 +332,94 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
             </div>
           )}
 
-          {step === "success" && (
+          {signInMethod === "password" && !forgotPassword && (
+            <form onSubmit={signInWithPassword} className="space-y-4">
+              <label className="block text-sm font-medium text-brand-navy" htmlFor="login-email-pw">
+                Email
+              </label>
+              <Input
+                id="login-email-pw"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="you@company.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-11"
+              />
+              <label className="block text-sm font-medium text-brand-navy" htmlFor="login-password">
+                Password
+              </label>
+              <Input
+                id="login-password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="h-11"
+              />
+              <Button type="submit" className="h-11 w-full" disabled={passwordLoading}>
+                {passwordLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Signing in…
+                  </>
+                ) : (
+                  "Sign in"
+                )}
+              </Button>
+              <button
+                type="button"
+                className="w-full text-center text-sm text-brand-navy underline-offset-2 hover:underline"
+                onClick={() => {
+                  setForgotPassword(true);
+                  setInlineError(null);
+                }}
+              >
+                Forgot password?
+              </button>
+            </form>
+          )}
+
+          {signInMethod === "password" && forgotPassword && (
+            <form onSubmit={sendPasswordReset} className="space-y-4">
+              <p className="text-sm text-brand-dark/75">
+                We will email a secure link to set a new password. You can still use a verification code to sign in.
+              </p>
+              <Input
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="you@company.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-11"
+              />
+              <Button type="submit" className="h-11 w-full" disabled={sendLoading}>
+                {sendLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Sending…
+                  </>
+                ) : (
+                  "Send reset link"
+                )}
+              </Button>
+              <button
+                type="button"
+                className="w-full text-center text-sm text-brand-navy underline-offset-2 hover:underline"
+                onClick={() => {
+                  setForgotPassword(false);
+                  setInlineError(null);
+                }}
+              >
+                Back to password sign in
+              </button>
+            </form>
+          )}
+
+          {otpStep === "success" && (
             <div className="flex flex-col items-center gap-3 py-4 text-center">
               <ShieldCheck className="h-10 w-10 text-brand-navy" />
               <p className="font-medium text-brand-navy">You&apos;re signed in</p>
@@ -244,14 +431,14 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
           <p className="mt-6 flex flex-col gap-2 border-t border-brand-border pt-4 text-center text-xs text-brand-dark/55">
             <span className="flex items-center justify-center gap-1">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Codes expire per your organization security policy. Never share your code.
+              Registered accounts only. Never share your code or password.
             </span>
             {(errorCode === "profile_missing" || errorCode === "profile_inactive") && (
               <Link href="/api/auth/logout" className="text-sm text-brand-navy underline">
                 Sign out
               </Link>
             )}
-            <Link href="/" className={cn("text-sm text-brand-navy underline")}>
+            <Link href="/" className="text-sm text-brand-navy underline">
               Back to storefront
             </Link>
           </p>

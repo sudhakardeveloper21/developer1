@@ -21,7 +21,11 @@
 | Commit | `3368c4008340e09d121522a2a65fc4e7335ef43a` |
 | Message | ESLint / webhook typing build fix |
 
-**Assumption:** OTP login, middleware cookie merge, and redirect-loop fix in local workspace are **not live** until pushed and deployed.
+**Live commit:** `3368c40` — includes middleware CRM/portal ping-pong (causes `ERR_TOO_MANY_REDIRECTS` when `public.users` is missing in Edge).
+
+**Fix pushed:** `d1f1619` on GitHub `main` (middleware role checks removed).
+
+**Deploy blocker (verified):** Production deploys for `ac26a8f` and `d1f1619` are Vercel state **`BLOCKED`** (`errorLink`: [team collaboration](https://vercel.com/docs/deployments/troubleshoot-project-collaboration#team-configuration)). Aliases stay on `3368c40` until you approve/promote or redeploy from the Vercel dashboard.
 
 ### Blocked deployment (MCP, verified)
 

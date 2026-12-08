@@ -15,7 +15,8 @@ Generated from `src/app` filesystem (Next.js App Router).
 
 | URL | File | Notes |
 |-----|------|--------|
-| `/auth/callback` | `src/app/auth/callback/route.ts` | PKCE code exchange fallback |
+| `/auth/callback` | `src/app/auth/callback/route.ts` | PKCE / recovery code exchange |
+| `/auth/update-password` | `src/app/auth/update-password/page.tsx` | Set password after reset or invite |
 
 ## CRM (staff roles; `requireStaff`)
 

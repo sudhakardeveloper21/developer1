@@ -12,6 +12,7 @@ function isPublicPage(pathname: string): boolean {
   if (pathname === "/checkout" || pathname.startsWith("/checkout/")) return true;
   if (pathname === "/checkout/success" || pathname.startsWith("/checkout/success/")) return true;
   if (pathname === "/auth/callback" || pathname.startsWith("/auth/callback/")) return true;
+  if (pathname === "/auth/update-password" || pathname.startsWith("/auth/update-password/")) return true;
   return false;
 }
 
