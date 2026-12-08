@@ -34,9 +34,10 @@ export default function UpdatePasswordPage() {
       return;
     }
     setDone(true);
-    const res = await fetch("/api/auth/session-redirect");
+    const res = await fetch("/api/auth/session-redirect?redirect=0");
     const data = (await res.json()) as { path?: string };
-    window.location.assign(data.path ?? "/login");
+    if (data.path) window.location.assign(data.path);
+    else window.location.assign("/login");
   }
 
   return (

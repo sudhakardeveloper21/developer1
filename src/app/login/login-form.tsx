@@ -48,7 +48,9 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
           ? "Your account is signed in but has no staff or client profile yet. Ask an administrator to complete your setup, or sign out and try another email."
           : errorCode === "profile_inactive"
             ? "Your account is inactive. Contact an administrator."
-            : null;
+            : errorCode === "session_invalid"
+              ? "Your sign-in session could not be verified. Complete OTP verification again."
+              : null;
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -57,21 +59,16 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
   }, [resendIn]);
 
   const completeLoginRedirect = useCallback(async () => {
-    const q = nextPath?.startsWith("/") ? `?next=${encodeURIComponent(nextPath)}` : "";
-    const res = await fetch(`/api/auth/session-redirect${q}`);
-    const data = (await res.json()) as { path?: string; error?: string };
-    if (!res.ok || !data.path) {
-      setInlineError(
-        data.error === "missing_profile"
-          ? "Your profile is not ready yet. Contact Urban Nexus support."
-          : "Signed in, but we could not open your dashboard. Try again.",
-      );
-      if (signInMethod === "otp") setOtpStep("otp");
-      return;
-    }
-    setOtpStep("success");
-    window.location.assign(data.path);
-  }, [nextPath, signInMethod]);
+    const supabase = createClient();
+    await supabase.auth.getSession();
+
+    const params = new URLSearchParams();
+    if (nextPath?.startsWith("/")) params.set("next", nextPath);
+
+    // Full navigation so the server receives auth cookies and can refresh the session.
+    const q = params.toString();
+    window.location.assign(q ? `/api/auth/session-redirect?${q}` : "/api/auth/session-redirect");
+  }, [nextPath]);
 
   function validateEmail(): string | null {
     const trimmed = email.trim().toLowerCase();
@@ -125,6 +122,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       setInlineError(messageForOtpVerifyError(error.message));
       return;
     }
+    setOtpStep("success");
     await completeLoginRedirect();
   }
 
@@ -149,6 +147,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       return;
     }
     setEmail(trimmed);
+    setOtpStep("success");
     await completeLoginRedirect();
   }
 

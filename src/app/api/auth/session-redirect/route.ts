@@ -1,20 +1,83 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSessionProfile } from "@/lib/auth/session";
+import { lookupSessionProfile } from "@/lib/auth/session";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
+import { mergeSessionCookiesFromRequest } from "@/lib/supabase/route-session";
 
-/** Returns the server-trusted post-login path after OTP verification (session must exist). */
+function loginRedirect(request: NextRequest, error: string, next?: string | null) {
+  const url = request.nextUrl.clone();
+  url.pathname = "/login";
+  const params = new URLSearchParams({ error });
+  if (next && next.startsWith("/") && !next.startsWith("//")) {
+    params.set("next", next);
+  }
+  url.search = params.toString();
+  return url;
+}
+
+/** Post-login: redirect to role dashboard when session + profile are valid. */
 export async function GET(request: NextRequest) {
-  const next = request.nextUrl.searchParams.get("next") ?? undefined;
-  const profile = await getSessionProfile();
+  const next = request.nextUrl.searchParams.get("next");
+  const wantsRedirect = request.nextUrl.searchParams.get("redirect") !== "0";
 
-  if (!profile) {
+  const result = await lookupSessionProfile();
+
+  if (result.status === "no_session") {
+    if (wantsRedirect) {
+      return mergeSessionCookiesFromRequest(
+        request,
+        NextResponse.redirect(loginRedirect(request, "session_invalid", next)),
+      );
+    }
     return NextResponse.json(
-      { error: "missing_profile", message: "Complete your profile or contact support." },
+      { error: "no_session", message: "Sign-in session was not found. Try signing in again." },
+      { status: 401 },
+    );
+  }
+
+  if (result.status === "db_error") {
+    return NextResponse.json(
+      {
+        error: "profile_access_denied",
+        message: "Could not load your profile. If this continues, contact support.",
+      },
       { status: 403 },
     );
   }
 
-  return NextResponse.json({
-    path: safeRedirectPathAfterLogin(next, profile.role),
-  });
+  if (result.status === "not_found") {
+    if (wantsRedirect) {
+      return mergeSessionCookiesFromRequest(
+        request,
+        NextResponse.redirect(loginRedirect(request, "profile_missing", next)),
+      );
+    }
+    return NextResponse.json(
+      { error: "profile_missing", message: "No staff or client profile exists for this account yet." },
+      { status: 403 },
+    );
+  }
+
+  if (result.status === "inactive") {
+    if (wantsRedirect) {
+      return mergeSessionCookiesFromRequest(
+        request,
+        NextResponse.redirect(loginRedirect(request, "profile_inactive", next)),
+      );
+    }
+    return NextResponse.json(
+      { error: "profile_inactive", message: "Your account is inactive." },
+      { status: 403 },
+    );
+  }
+
+  if (result.status !== "ok") {
+    return NextResponse.json({ error: "unknown" }, { status: 500 });
+  }
+  const path = safeRedirectPathAfterLogin(next ?? undefined, result.profile.role);
+
+  if (wantsRedirect) {
+    return mergeSessionCookiesFromRequest(request, NextResponse.redirect(new URL(path, request.url)));
+  }
+
+  return NextResponse.json({ path });
 }

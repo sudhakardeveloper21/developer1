@@ -11,21 +11,25 @@ export type SessionProfile = {
   isActive: boolean;
 };
 
-export async function getSessionProfile(): Promise<SessionProfile | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+export type ProfileLookupStatus =
+  | "ok"
+  | "no_session"
+  | "not_found"
+  | "inactive"
+  | "db_error";
 
-  const { data: profile } = await supabase
-    .from("users")
-    .select("id, org_id, email, full_name, role, is_active")
-    .eq("id", user.id)
-    .single();
+export type ProfileLookupResult =
+  | { status: "ok"; profile: SessionProfile }
+  | { status: Exclude<ProfileLookupStatus, "ok">; message?: string; code?: string };
 
-  if (!profile || !profile.is_active) return null;
-
+function mapProfileRow(profile: {
+  id: string;
+  org_id: string;
+  email: string;
+  full_name: string | null;
+  role: string;
+  is_active: boolean;
+}): SessionProfile {
   return {
     id: profile.id,
     orgId: profile.org_id,
@@ -34,6 +38,45 @@ export async function getSessionProfile(): Promise<SessionProfile | null> {
     role: profile.role as AppRole,
     isActive: profile.is_active,
   };
+}
+
+/** Loads the signed-in user's app profile with an explicit failure reason. */
+export async function lookupSessionProfile(): Promise<ProfileLookupResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  if (userError) {
+    return { status: "no_session", message: userError.message, code: userError.code };
+  }
+  if (!user) {
+    return { status: "no_session" };
+  }
+
+  const { data: profile, error } = await supabase
+    .from("users")
+    .select("id, org_id, email, full_name, role, is_active")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    return { status: "db_error", message: error.message, code: error.code };
+  }
+  if (!profile) {
+    return { status: "not_found" };
+  }
+  if (!profile.is_active) {
+    return { status: "inactive" };
+  }
+
+  return { status: "ok", profile: mapProfileRow(profile) };
+}
+
+export async function getSessionProfile(): Promise<SessionProfile | null> {
+  const result = await lookupSessionProfile();
+  return result.status === "ok" ? result.profile : null;
 }
 
 type LoginRedirectReason = "profile_missing" | "profile_inactive" | "session_invalid";
@@ -47,37 +90,23 @@ function redirectToLogin(reason: LoginRedirectReason, nextPath?: string): never 
 }
 
 export async function requireProfile(nextPath?: string): Promise<SessionProfile> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const result = await lookupSessionProfile();
 
-  if (!user) {
+  if (result.status === "no_session") {
     redirectToLogin("session_invalid", nextPath);
   }
-
-  const { data: profile, error } = await supabase
-    .from("users")
-    .select("id, org_id, email, full_name, role, is_active")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (error || !profile) {
+  if (result.status === "not_found" || result.status === "db_error") {
     redirectToLogin("profile_missing", nextPath);
   }
-
-  if (!profile.is_active) {
+  if (result.status === "inactive") {
     redirectToLogin("profile_inactive", nextPath);
   }
 
-  return {
-    id: profile.id,
-    orgId: profile.org_id,
-    email: profile.email,
-    fullName: profile.full_name,
-    role: profile.role as AppRole,
-    isActive: profile.is_active,
-  };
+  if (result.status !== "ok") {
+    redirectToLogin("profile_missing", nextPath);
+  }
+
+  return result.profile;
 }
 
 export async function requireStaff(): Promise<SessionProfile> {
