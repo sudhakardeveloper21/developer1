@@ -55,23 +55,42 @@ export async function lookupSessionProfile(): Promise<ProfileLookupResult> {
     return { status: "no_session" };
   }
 
+  type UserProfileRow = {
+    id: string;
+    org_id: string;
+    email: string;
+    full_name: string | null;
+    role: string;
+    is_active: boolean;
+  };
+
   const { data: profile, error } = await supabase
     .from("users")
     .select("id, org_id, email, full_name, role, is_active")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (error) {
-    return { status: "db_error", message: error.message, code: error.code };
+  let row: UserProfileRow | null = profile;
+
+  if (error || !row) {
+    const { data: rpcRow, error: rpcError } = await supabase.rpc("current_app_user");
+    if (rpcError || !rpcRow) {
+      if (error) {
+        return { status: "db_error", message: error.message, code: error.code };
+      }
+      if (rpcError) {
+        return { status: "db_error", message: rpcError.message, code: rpcError.code };
+      }
+      return { status: "not_found" };
+    }
+    row = rpcRow as UserProfileRow;
   }
-  if (!profile) {
-    return { status: "not_found" };
-  }
-  if (!profile.is_active) {
+
+  if (!row.is_active) {
     return { status: "inactive" };
   }
 
-  return { status: "ok", profile: mapProfileRow(profile) };
+  return { status: "ok", profile: mapProfileRow(row) };
 }
 
 export async function getSessionProfile(): Promise<SessionProfile | null> {
@@ -79,7 +98,11 @@ export async function getSessionProfile(): Promise<SessionProfile | null> {
   return result.status === "ok" ? result.profile : null;
 }
 
-type LoginRedirectReason = "profile_missing" | "profile_inactive" | "session_invalid";
+type LoginRedirectReason =
+  | "profile_missing"
+  | "profile_inactive"
+  | "profile_access"
+  | "session_invalid";
 
 function redirectToLogin(reason: LoginRedirectReason, nextPath?: string): never {
   const params = new URLSearchParams({ error: reason });
@@ -95,7 +118,10 @@ export async function requireProfile(nextPath?: string): Promise<SessionProfile>
   if (result.status === "no_session") {
     redirectToLogin("session_invalid", nextPath);
   }
-  if (result.status === "not_found" || result.status === "db_error") {
+  if (result.status === "db_error") {
+    redirectToLogin("profile_access", nextPath);
+  }
+  if (result.status === "not_found") {
     redirectToLogin("profile_missing", nextPath);
   }
   if (result.status === "inactive") {

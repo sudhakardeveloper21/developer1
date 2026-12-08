@@ -35,6 +35,12 @@ export async function GET(request: NextRequest) {
   }
 
   if (result.status === "db_error") {
+    if (wantsRedirect) {
+      return mergeSessionCookiesFromRequest(
+        request,
+        NextResponse.redirect(loginRedirect(request, "profile_access", next)),
+      );
+    }
     return NextResponse.json(
       {
         error: "profile_access_denied",

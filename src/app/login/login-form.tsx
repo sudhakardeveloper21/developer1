@@ -47,7 +47,9 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
         : errorCode === "profile_missing"
           ? "Your account is signed in but has no staff or client profile yet. Ask an administrator to complete your setup, or sign out and try another email."
           : errorCode === "profile_inactive"
-            ? "Your account is inactive. Contact an administrator."
+          ? "Your account is inactive. Contact an administrator."
+          : errorCode === "profile_access"
+            ? "We could not read your profile (database permissions). Run SUPABASE_FIX_USERS_RLS.sql in the Supabase SQL Editor, or contact Urban Nexus support."
             : errorCode === "session_invalid"
               ? "Your sign-in session could not be verified. Complete OTP verification again."
               : null;
