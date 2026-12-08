@@ -36,7 +36,10 @@ export async function ensureDemoPortalProfile(
       },
       { onConflict: "id" },
     );
-    if (userErr) return false;
+    if (userErr) {
+      console.error("ensureDemoPortalProfile users:", userErr.message);
+      return false;
+    }
 
     const { data: existingClient } = await admin
       .from("clients")
@@ -45,7 +48,7 @@ export async function ensureDemoPortalProfile(
       .maybeSingle();
 
     if (!existingClient) {
-      await admin.from("clients").insert({
+      const { error: clientErr } = await admin.from("clients").insert({
         org_id: ORG_ID,
         user_id: authUserId,
         business_name: "Demo Bakery Co.",
@@ -53,6 +56,9 @@ export async function ensureDemoPortalProfile(
         contact_name: "Demo Client",
         contact_email: DEMO_EMAIL,
       });
+      if (clientErr) {
+        console.error("ensureDemoPortalProfile clients:", clientErr.message);
+      }
     }
     return true;
   } catch {

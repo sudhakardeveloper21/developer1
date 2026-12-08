@@ -46,7 +46,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       : errorCode === "auth" || errorCode === "session_invalid"
         ? "We could not verify your session. Please sign in again."
         : errorCode === "profile_missing"
-          ? "Your account is signed in but has no staff or client profile yet. Ask an administrator to complete your setup, or sign out and try another email."
+          ? "Your account is signed in but has no staff or client profile yet. Demo client: run supabase/sql/DEMO_PORTAL_FIX.sql in Supabase SQL Editor, then sign out and sign in again."
           : errorCode === "profile_inactive"
           ? "Your account is inactive. Contact an administrator."
           : errorCode === "profile_access"
@@ -64,6 +64,12 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
   const completeLoginRedirect = useCallback(async () => {
     const supabase = createClient();
     await supabase.auth.getSession();
+
+    try {
+      await fetch("/api/auth/ensure-demo-profile", { method: "POST", credentials: "include" });
+    } catch {
+      /* optional bootstrap */
+    }
 
     const params = new URLSearchParams();
     if (nextPath?.startsWith("/")) params.set("next", nextPath);
