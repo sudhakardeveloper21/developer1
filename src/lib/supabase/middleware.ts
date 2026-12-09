@@ -61,6 +61,16 @@ export async function refreshSession(
     if (user.email) requestHeaders.set("x-auth-email", user.email);
   }
 
+  // Next.js only forwards Cookie from this header object, not from request.cookies
+  // mutations — rebuild it after refresh so Server Components see the session.
+  const cookieHeader = request.cookies
+    .getAll()
+    .map((c) => `${c.name}=${c.value}`)
+    .join("; ");
+  if (cookieHeader) {
+    requestHeaders.set("cookie", cookieHeader);
+  }
+
   const responseCookies = response.cookies.getAll();
 
   response = NextResponse.next({
