@@ -1,7 +1,6 @@
 import { cache } from "react";
 import { unstable_noStore as noStore } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import type { AppRole } from "@/lib/constants/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -54,104 +53,41 @@ type UserProfileRow = {
   is_active: boolean;
 };
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-async function loadProfileByUserId(userId: string): Promise<ProfileLookupResult> {
-  try {
-    const admin = createAdminClient();
-    const { data: profile, error } = await admin
-      .from("users")
-      .select("id, org_id, email, full_name, role, is_active")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (error) {
-      return { status: "db_error", message: error.message, code: error.code };
-    }
-    if (!profile?.id) {
-      return { status: "not_found" };
-    }
-    if (profile.is_active === false) {
-      return { status: "inactive" };
-    }
-    authDiag("session.profile.attested", { userId: profile.id, role: profile.role });
-    return { status: "ok", profile: mapProfileRow(profile) };
-  } catch (e) {
-    return {
-      status: "db_error",
-      message: e instanceof Error ? e.message : "admin_unavailable",
-    };
-  }
-}
-
-async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
+/** Authentication only — is there a valid Supabase user for this request? */
+export async function getAuthenticatedUser() {
   noStore();
-  const h = await headers();
-  const attestedUserId = h.get("x-auth-user-id");
-  const attestedEmail = h.get("x-auth-email");
-
   const supabase = await createClient();
-
   const {
     data: { user },
-    error: userError,
+    error,
   } = await supabase.auth.getUser();
-
-  authDiag("session.getUser", {
-    hasUser: Boolean(user),
-    attestedUserId: attestedUserId ?? undefined,
-    errorCode: userError?.code,
-    errorMessage: userError?.message,
+  authDiag("auth.getUser", {
+    hasUser: Boolean(user?.id),
+    errorCode: error?.code,
+    errorMessage: error?.message,
   });
+  return { user, error };
+}
 
-  const effectiveUserId = user?.id ?? (attestedUserId && UUID_RE.test(attestedUserId) ? attestedUserId : null);
-
-  if (!effectiveUserId) {
-    return {
-      status: "no_session",
-      message: userError?.message,
-      code: userError?.code,
-    };
-  }
-
-  if (!user && attestedUserId) {
-    return loadProfileByUserId(attestedUserId);
-  }
+/** Authorization — load application profile for an authenticated user id. */
+async function loadProfileForUserId(userId: string): Promise<ProfileLookupResult> {
+  const supabase = await createClient();
 
   const { data: profile, error } = await supabase
     .from("users")
     .select("id, org_id, email, full_name, role, is_active")
-    .eq("id", effectiveUserId)
+    .eq("id", userId)
     .maybeSingle();
 
   if (error) {
-    authDiag("session.profile.db_error", {
-      code: error.code,
-      message: error.message,
-      userId: effectiveUserId,
-    });
-    if (error.code === "42501" || error.message.includes("permission denied")) {
-      if (attestedUserId) {
-        return loadProfileByUserId(attestedUserId);
-      }
-      return {
-        status: "db_error",
-        message:
-          "Database GRANT missing for authenticated role. Apply migration 20251209183000_authenticated_table_grants.sql in Supabase.",
-        code: error.code,
-      };
-    }
+    authDiag("auth.profile.db_error", { code: error.code, message: error.message, userId });
     return { status: "db_error", message: error.message, code: error.code };
   }
 
   if (!profile?.id) {
     const { data: rpcRow, error: rpcError } = await supabase.rpc("current_app_user");
     if (rpcError) {
-      if (attestedUserId) {
-        return loadProfileByUserId(attestedUserId);
-      }
-      authDiag("session.profile.rpc_error", { code: rpcError.code, message: rpcError.message });
+      authDiag("auth.profile.rpc_error", { code: rpcError.code, message: rpcError.message });
       return { status: "db_error", message: rpcError.message, code: rpcError.code };
     }
     if (!rpcRow) {
@@ -168,12 +104,26 @@ async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
     return { status: "inactive" };
   }
 
-  if (attestedEmail && profile.email && attestedEmail !== profile.email) {
-    authDiag("session.profile.email_mismatch", { attestedEmail, profileEmail: profile.email });
+  return { status: "ok", profile: mapProfileRow(profile) };
+}
+
+async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
+  noStore();
+  const { user, error: userError } = await getAuthenticatedUser();
+
+  if (!user?.id) {
+    return {
+      status: "no_session",
+      message: userError?.message,
+      code: userError?.code,
+    };
   }
 
-  authDiag("session.profile.ok", { userId: profile.id, role: profile.role });
-  return { status: "ok", profile: mapProfileRow(profile) };
+  const result = await loadProfileForUserId(user.id);
+  if (result.status === "ok") {
+    authDiag("auth.profile.ok", { userId: result.profile.id, role: result.profile.role });
+  }
+  return result;
 }
 
 export const lookupSessionProfile = cache(lookupSessionProfileUncached);
@@ -183,19 +133,9 @@ export async function getSessionProfile(): Promise<SessionProfile | null> {
   return result.status === "ok" ? result.profile : null;
 }
 
-type LoginRedirectReason =
-  | "profile_missing"
-  | "profile_inactive"
-  | "profile_access"
-  | "session_invalid"
-  | "sign_in";
-
-function redirectToLogin(reason: LoginRedirectReason, nextPath?: string): never {
-  authDiag("session.redirectLogin", { reason, nextPath });
+function redirectToLogin(nextPath?: string): never {
+  authDiag("auth.redirect.login", { nextPath });
   const params = new URLSearchParams();
-  if (reason !== "sign_in") {
-    params.set("error", reason);
-  }
   if (nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")) {
     params.set("next", nextPath);
   }
@@ -203,34 +143,20 @@ function redirectToLogin(reason: LoginRedirectReason, nextPath?: string): never 
   redirect(q ? `/login?${q}` : "/login");
 }
 
-export async function requireProfile(nextPath?: string): Promise<SessionProfile> {
-  const result = await lookupSessionProfile();
-
-  if (result.status === "no_session") {
-    redirectToLogin("sign_in", nextPath);
+function redirectToAccountIssue(
+  code: "profile_missing" | "profile_inactive" | "profile_access",
+  nextPath?: string,
+): never {
+  authDiag("auth.redirect.accountIssue", { code, nextPath });
+  const params = new URLSearchParams({ code });
+  if (nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")) {
+    params.set("next", nextPath);
   }
-  if (result.status === "db_error") {
-    redirectToLogin("profile_access", nextPath);
-  }
-  if (result.status === "not_found") {
-    redirectToLogin("profile_missing", nextPath);
-  }
-  if (result.status === "inactive") {
-    redirectToLogin("profile_inactive", nextPath);
-  }
-
-  if (result.status !== "ok") {
-    redirectToLogin("profile_missing", nextPath);
-  }
-
-  return result.profile;
+  redirect(`/auth/account-issue?${params.toString()}`);
 }
 
 async function currentPathForAuth(): Promise<string> {
   const h = await headers();
-  const path = h.get("x-pathname") ?? h.get("x-middleware-pathname");
-  if (path && path.startsWith("/") && !path.startsWith("//")) return path;
-
   const referer = h.get("referer");
   if (referer) {
     try {
@@ -240,18 +166,45 @@ async function currentPathForAuth(): Promise<string> {
       // ignore
     }
   }
-
   return "/crm";
+}
+
+/** Requires authenticated user + valid profile. Only `no_session` sends user to login. */
+export async function requireProfile(nextPath?: string): Promise<SessionProfile> {
+  const result = await lookupSessionProfile();
+
+  if (result.status === "no_session") {
+    redirectToLogin(nextPath);
+  }
+  if (result.status === "db_error") {
+    redirectToAccountIssue("profile_access", nextPath);
+  }
+  if (result.status === "not_found") {
+    redirectToAccountIssue("profile_missing", nextPath);
+  }
+  if (result.status === "inactive") {
+    redirectToAccountIssue("profile_inactive", nextPath);
+  }
+
+  if (result.status !== "ok") {
+    redirectToAccountIssue("profile_missing", nextPath);
+  }
+
+  return result.profile;
 }
 
 export async function requireStaff(): Promise<SessionProfile> {
   const profile = await requireProfile(await currentPathForAuth());
-  if (profile.role === "client") redirect("/portal");
+  if (profile.role === "client") {
+    redirect("/access-denied?area=crm");
+  }
   return profile;
 }
 
 export async function requireClient(): Promise<SessionProfile> {
   const profile = await requireProfile("/portal");
-  if (profile.role !== "client") redirect("/crm");
+  if (profile.role !== "client") {
+    redirect("/access-denied?area=portal");
+  }
   return profile;
 }

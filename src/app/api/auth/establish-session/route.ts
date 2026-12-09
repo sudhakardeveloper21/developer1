@@ -2,6 +2,10 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSupabasePublicEnv } from "@/lib/env";
+import {
+  countSupabaseAuthCookiesOnResponse,
+  persistSupabaseSessionOnResponse,
+} from "@/lib/supabase/persist-session-cookies";
 import { authDiag } from "@/lib/auth/diagnostics";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
@@ -93,6 +97,13 @@ export async function POST(request: NextRequest) {
       { error: "no_session", message: "Complete OTP verification before continuing." },
       { status: 401 },
     );
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (session && env.ok && countSupabaseAuthCookiesOnResponse(response) === 0) {
+    persistSupabaseSessionOnResponse(response, env.url, session);
   }
 
   return response;

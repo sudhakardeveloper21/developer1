@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { getSupabasePublicEnv } from "@/lib/env";
+import { getAppUrl, getSupabasePublicEnv } from "@/lib/env";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
 import {
   countSupabaseAuthCookiesOnResponse,
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid email or password" }, { status: 400 });
   }
 
-  const baseUrl = new URL(request.url);
+  const baseUrl = new URL(getAppUrl());
   const sessionParams = new URLSearchParams();
   const next = parsed.data.next;
   if (typeof next === "string" && next.startsWith("/") && !next.startsWith("//")) {
