@@ -1,9 +1,9 @@
 import { cache } from "react";
-import { createClient, trustedAuthUserId } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/constants/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { authDiag } from "@/lib/auth/diagnostics";
 
 export type SessionProfile = {
   id: string;
@@ -43,92 +43,36 @@ function mapProfileRow(profile: {
   };
 }
 
-/** Loads the signed-in user's app profile with an explicit failure reason. */
+type UserProfileRow = {
+  id: string;
+  org_id: string;
+  email: string;
+  full_name: string | null;
+  role: string;
+  is_active: boolean;
+};
+
 async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
   const supabase = await createClient();
-  const middlewareUserId = await trustedAuthUserId();
 
-  let {
+  const {
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
 
+  authDiag("session.getUser", {
+    hasUser: Boolean(user),
+    errorCode: userError?.code,
+    errorMessage: userError?.message,
+  });
+
   if (!user) {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session) {
-      await supabase.auth.refreshSession();
-      ({
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser());
-    }
+    return {
+      status: "no_session",
+      message: userError?.message,
+      code: userError?.code,
+    };
   }
-
-  if (user) {
-    return lookupSessionProfileWithUser(supabase, user);
-  }
-
-  if (middlewareUserId) {
-    const trusted = await lookupSessionProfileWithUser(supabase, { id: middlewareUserId });
-    if (trusted.status !== "db_error") {
-      return trusted;
-    }
-    const adminTrusted = await lookupSessionProfileWithAdmin(middlewareUserId);
-    if (adminTrusted) return adminTrusted;
-    return trusted;
-  }
-
-  if (userError) {
-    return { status: "no_session", message: userError.message, code: userError.code };
-  }
-
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  if (session?.user) {
-    return lookupSessionProfileWithUser(supabase, session.user);
-  }
-
-  return { status: "no_session" };
-}
-
-export const lookupSessionProfile = cache(lookupSessionProfileUncached);
-
-async function lookupSessionProfileWithAdmin(userId: string): Promise<ProfileLookupResult | null> {
-  try {
-    const admin = createAdminClient();
-    const { data: profile, error } = await admin
-      .from("users")
-      .select("id, org_id, email, full_name, role, is_active")
-      .eq("id", userId)
-      .maybeSingle();
-    if (error || !profile?.id) {
-      return null;
-    }
-    if (profile.is_active === false) {
-      return { status: "inactive" };
-    }
-    return { status: "ok", profile: mapProfileRow(profile) };
-  } catch {
-    return null;
-  }
-}
-
-async function lookupSessionProfileWithUser(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  user: { id: string },
-): Promise<ProfileLookupResult> {
-
-  type UserProfileRow = {
-    id: string;
-    org_id: string;
-    email: string;
-    full_name: string | null;
-    role: string;
-    is_active: boolean;
-  };
 
   const { data: profile, error } = await supabase
     .from("users")
@@ -136,37 +80,48 @@ async function lookupSessionProfileWithUser(
     .eq("id", user.id)
     .maybeSingle();
 
-  let row: UserProfileRow | null = profile;
-
-  if (error || !row) {
-    const adminFallback = await lookupSessionProfileWithAdmin(user.id);
-    if (adminFallback) {
-      return adminFallback;
+  if (error) {
+    authDiag("session.profile.db_error", {
+      code: error.code,
+      message: error.message,
+      userId: user.id,
+    });
+    if (error.code === "42501" || error.message.includes("permission denied")) {
+      return {
+        status: "db_error",
+        message:
+          "Database GRANT missing for authenticated role. Apply migration 20251209183000_authenticated_table_grants.sql in Supabase.",
+        code: error.code,
+      };
     }
+    return { status: "db_error", message: error.message, code: error.code };
+  }
 
+  if (!profile?.id) {
     const { data: rpcRow, error: rpcError } = await supabase.rpc("current_app_user");
-    if (rpcError || !rpcRow) {
-      if (error) {
-        return { status: "db_error", message: error.message, code: error.code };
-      }
-      if (rpcError) {
-        return { status: "db_error", message: rpcError.message, code: rpcError.code };
-      }
+    if (rpcError) {
+      authDiag("session.profile.rpc_error", { code: rpcError.code, message: rpcError.message });
+      return { status: "db_error", message: rpcError.message, code: rpcError.code };
+    }
+    if (!rpcRow) {
       return { status: "not_found" };
     }
-    row = rpcRow as UserProfileRow;
+    const row = rpcRow as UserProfileRow;
+    if (row.is_active === false) {
+      return { status: "inactive" };
+    }
+    return { status: "ok", profile: mapProfileRow(row) };
   }
 
-  if (!row?.id) {
-    return { status: "not_found" };
-  }
-
-  if (row.is_active === false) {
+  if (profile.is_active === false) {
     return { status: "inactive" };
   }
 
-  return { status: "ok", profile: mapProfileRow(row) };
+  authDiag("session.profile.ok", { userId: profile.id, role: profile.role });
+  return { status: "ok", profile: mapProfileRow(profile) };
 }
+
+export const lookupSessionProfile = cache(lookupSessionProfileUncached);
 
 export async function getSessionProfile(): Promise<SessionProfile | null> {
   const result = await lookupSessionProfile();
@@ -181,6 +136,7 @@ type LoginRedirectReason =
   | "sign_in";
 
 function redirectToLogin(reason: LoginRedirectReason, nextPath?: string): never {
+  authDiag("session.redirectLogin", { reason, nextPath });
   const params = new URLSearchParams();
   if (reason !== "sign_in") {
     params.set("error", reason);
@@ -193,15 +149,9 @@ function redirectToLogin(reason: LoginRedirectReason, nextPath?: string): never 
 }
 
 export async function requireProfile(nextPath?: string): Promise<SessionProfile> {
-  const trustedId = await trustedAuthUserId();
   const result = await lookupSessionProfile();
 
   if (result.status === "no_session") {
-    if (trustedId) {
-      const supabase = await createClient();
-      const retry = await lookupSessionProfileWithUser(supabase, { id: trustedId });
-      if (retry.status === "ok") return retry.profile;
-    }
     redirectToLogin("sign_in", nextPath);
   }
   if (result.status === "db_error") {

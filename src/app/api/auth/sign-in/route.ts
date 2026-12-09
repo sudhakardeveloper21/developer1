@@ -1,10 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import {
-  authUserCookieOptions,
-  isTrustedUserId,
-  AUTH_USER_ID_COOKIE,
-} from "@/lib/auth/middleware-user";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
 
 const schema = z.object({
@@ -51,7 +46,7 @@ export async function POST(request: Request) {
 
   try {
     const supabase = await createRouteHandlerClient(response);
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { error } = await supabase.auth.signInWithPassword({
       email: parsed.data.email.trim().toLowerCase(),
       password: parsed.data.password,
     });
@@ -63,11 +58,6 @@ export async function POST(request: Request) {
         return NextResponse.redirect(login, 303);
       }
       return NextResponse.json({ error: error.message }, { status: 401 });
-    }
-    const userId = data.user?.id;
-    if (isTrustedUserId(userId)) {
-      const secure = baseUrl.protocol === "https:";
-      response.cookies.set(AUTH_USER_ID_COOKIE, userId, authUserCookieOptions(secure));
     }
     return response;
   } catch {

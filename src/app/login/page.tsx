@@ -4,6 +4,8 @@ import { ResumeSessionOnLogin } from "@/components/auth/resume-session-on-login"
 import { getSessionProfile } from "@/lib/auth/session";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 
+export const dynamic = "force-dynamic";
+
 export default async function LoginPage({
   searchParams,
 }: {

@@ -1,10 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import {
-  AUTH_USER_ID_COOKIE,
-  authUserCookieOptions,
-  isTrustedUserId,
-} from "@/lib/auth/middleware-user";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
 import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
 
@@ -52,7 +47,7 @@ export async function POST(request: Request) {
 
   try {
     const supabase = await createRouteHandlerClient(response);
-    const { data, error } = await supabase.auth.verifyOtp({
+    const { error } = await supabase.auth.verifyOtp({
       email: parsed.data.email.trim().toLowerCase(),
       token: parsed.data.token,
       type: "email",
@@ -65,11 +60,6 @@ export async function POST(request: Request) {
         return NextResponse.redirect(login, 303);
       }
       return NextResponse.json({ error: error.message }, { status: 401 });
-    }
-    const userId = data.user?.id;
-    if (isTrustedUserId(userId)) {
-      const secure = baseUrl.protocol === "https:";
-      response.cookies.set(AUTH_USER_ID_COOKIE, userId, authUserCookieOptions(secure));
     }
     return response;
   } catch {

@@ -4,8 +4,13 @@ export function messageForOtpSendError(message: string): string {
   if (lower.includes("signups not allowed") || lower.includes("user not found")) {
     return "This email is not registered. Contact Urban Nexus to request access.";
   }
-  if (lower.includes("rate limit") || lower.includes("too many")) {
-    return "Too many attempts. Please wait a few minutes before trying again.";
+  if (
+    lower.includes("rate limit") ||
+    lower.includes("too many") ||
+    lower.includes("security purposes") ||
+    lower.includes("over_email_send_rate_limit")
+  ) {
+    return "Please wait about a minute before requesting another code or reset email.";
   }
   if (lower.includes("invalid email")) {
     return "Enter a valid email address.";

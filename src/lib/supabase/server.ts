@@ -1,10 +1,5 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
-import { cookies, headers } from "next/headers";
-import {
-  AUTH_USER_ID_COOKIE,
-  isTrustedUserId,
-  MIDDLEWARE_USER_ID_HEADER,
-} from "@/lib/auth/middleware-user";
+import { cookies } from "next/headers";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -25,7 +20,7 @@ export async function createClient() {
               cookieStore.set(name, value, options),
             );
           } catch {
-            // Server Component — ignore
+            // Server Component — cookie writes happen in middleware / route handlers.
           }
         },
       },
@@ -33,20 +28,9 @@ export async function createClient() {
   );
 }
 
-/** User id validated in middleware for this request (avoids stale Supabase cookie reads). */
-export async function trustedAuthUserId(): Promise<string | null> {
-  const h = await headers();
-  const fromHeader = h.get(MIDDLEWARE_USER_ID_HEADER);
-  if (isTrustedUserId(fromHeader)) return fromHeader;
-
-  const cookieStore = await cookies();
-  const fromCookie = cookieStore.get(AUTH_USER_ID_COOKIE)?.value;
-  if (isTrustedUserId(fromCookie)) return fromCookie;
-
-  return null;
-}
-
-/** @deprecated use trustedAuthUserId */
-export async function middlewareValidatedUserId(): Promise<string | null> {
-  return trustedAuthUserId();
+/** Verified user for Server Components and server actions. */
+export async function getVerifiedUser() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getUser();
+  return { user: data.user, error };
 }

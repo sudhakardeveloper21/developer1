@@ -2,13 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import type { AppRole } from "@/lib/constants/roles";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
-import {
-  AUTH_USER_ID_COOKIE,
-  authUserCookieOptions,
-  isTrustedUserId,
-} from "@/lib/auth/middleware-user";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
+import { authDiag } from "@/lib/auth/diagnostics";
 
 function copyCookies(from: NextResponse, to: NextResponse) {
   from.cookies.getAll().forEach((cookie) => {
@@ -17,30 +12,7 @@ function copyCookies(from: NextResponse, to: NextResponse) {
 }
 
 function loginWithError(origin: string, code: string) {
-  const url = new URL("/login", origin);
-  url.searchParams.set("error", code);
-  return NextResponse.redirect(url);
-}
-
-async function profileRedirectPath(userId: string, next: string): Promise<string> {
-  try {
-    const admin = createAdminClient();
-    const { data: profile } = await admin
-      .from("users")
-      .select("role, is_active")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (!profile) {
-      return `/login?${new URLSearchParams({ error: "profile_missing" }).toString()}`;
-    }
-    if (!profile.is_active) {
-      return `/login?${new URLSearchParams({ error: "profile_inactive" }).toString()}`;
-    }
-    return safeRedirectPathAfterLogin(next, profile.role as AppRole);
-  } catch {
-    return `/login?${new URLSearchParams({ error: "profile_access" }).toString()}`;
-  }
+  return NextResponse.redirect(new URL(`/login?error=${code}`, origin));
 }
 
 export async function GET(request: NextRequest) {
@@ -54,7 +26,7 @@ export async function GET(request: NextRequest) {
     nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/";
   const isPasswordReset = safeNext.startsWith("/auth/update-password");
 
-  const complete = async (
+  const finish = async (
     sessionResponse: NextResponse,
     supabase: Awaited<ReturnType<typeof createRouteHandlerClient>>,
   ) => {
@@ -62,24 +34,38 @@ export async function GET(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (user && isTrustedUserId(user.id)) {
-      const secure = url.protocol === "https:";
-      sessionResponse.cookies.set(AUTH_USER_ID_COOKIE, user.id, authUserCookieOptions(secure));
+    authDiag("callback.authed", { hasUser: Boolean(user), isPasswordReset, safeNext });
+
+    if (!user) {
+      return loginWithError(origin, "auth");
     }
 
-    let target = safeNext;
-    if (!isPasswordReset) {
-      if (!user) {
-        return loginWithError(origin, "auth");
-      }
-      target = await profileRedirectPath(user.id, safeNext);
-    }
-
-    if (target === safeNext) {
+    if (isPasswordReset) {
       return sessionResponse;
     }
 
-    const final = NextResponse.redirect(new URL(target, origin));
+    const { data: profile, error } = await supabase
+      .from("users")
+      .select("role, is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (error) {
+      authDiag("callback.profile_error", { code: error.code, message: error.message });
+      return loginWithError(origin, "profile_access");
+    }
+    if (!profile) {
+      return loginWithError(origin, "profile_missing");
+    }
+    if (!profile.is_active) {
+      return loginWithError(origin, "profile_inactive");
+    }
+
+    const path = safeRedirectPathAfterLogin(safeNext, profile.role as AppRole);
+    if (path === safeNext) {
+      return sessionResponse;
+    }
+    const final = NextResponse.redirect(new URL(path, origin));
     copyCookies(sessionResponse, final);
     return final;
   };
@@ -93,9 +79,10 @@ export async function GET(request: NextRequest) {
         type: otpType as EmailOtpType,
       });
       if (error) {
+        authDiag("callback.verifyOtp.error", { message: error.message });
         return loginWithError(origin, "auth");
       }
-      return complete(sessionResponse, supabase);
+      return finish(sessionResponse, supabase);
     } catch {
       return loginWithError(origin, "auth");
     }
@@ -107,9 +94,10 @@ export async function GET(request: NextRequest) {
       const supabase = await createRouteHandlerClient(sessionResponse);
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) {
+        authDiag("callback.exchange.error", { message: error.message });
         return loginWithError(origin, "auth");
       }
-      return complete(sessionResponse, supabase);
+      return finish(sessionResponse, supabase);
     } catch {
       return loginWithError(origin, "auth");
     }

@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabasePublicEnv } from "@/lib/env";
-import { updateSession } from "@/lib/supabase/middleware";
-import { AUTH_USER_ID_COOKIE, isTrustedUserId } from "@/lib/auth/middleware-user";
-
-const PUBLIC_API_PREFIXES = ["/api/webhooks", "/api/cron", "/api/payments", "/api/auth"];
-
-const PROTECTED_PAGE_PREFIXES = ["/crm", "/portal"];
+import { refreshSession } from "@/lib/supabase/middleware";
+import { authDiag } from "@/lib/auth/diagnostics";
 
 function isPublicPage(pathname: string): boolean {
   if (pathname === "/") return true;
@@ -18,36 +14,9 @@ function isPublicPage(pathname: string): boolean {
 }
 
 function isPublicApi(pathname: string): boolean {
-  return PUBLIC_API_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-}
-
-function isProtectedPage(pathname: string): boolean {
-  return PROTECTED_PAGE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-}
-
-function mergeSessionCookies(target: NextResponse, sessionResponse: NextResponse): NextResponse {
-  sessionResponse.cookies.getAll().forEach((cookie) => {
-    target.cookies.set(cookie);
-  });
-  return target;
-}
-
-function configurationResponse(
-  request: NextRequest,
-  pathname: string,
-  sessionResponse?: NextResponse,
-): NextResponse {
-  if (pathname.startsWith("/api/")) {
-    return NextResponse.json(
-      { error: "Service configuration incomplete. Contact support." },
-      { status: 503 },
-    );
-  }
-  const url = request.nextUrl.clone();
-  url.pathname = "/login";
-  url.searchParams.set("error", "configuration");
-  const redirect = NextResponse.redirect(url);
-  return sessionResponse ? mergeSessionCookies(redirect, sessionResponse) : redirect;
+  return ["/api/webhooks", "/api/cron", "/api/payments", "/api/auth"].some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
 }
 
 export async function middleware(request: NextRequest) {
@@ -57,43 +26,35 @@ export async function middleware(request: NextRequest) {
   const env = getSupabasePublicEnv();
   if (!env.ok) {
     if (isPublic) return NextResponse.next();
-    return configurationResponse(request, pathname);
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Service configuration incomplete. Contact support." },
+        { status: 503 },
+      );
+    }
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.searchParams.set("error", "configuration");
+    return NextResponse.redirect(url);
   }
 
   try {
-    const { response, user } = await updateSession(request, env, pathname);
+    const { response, user, hadAuthCookies } = await refreshSession(request, env, pathname);
 
-    if (isPublic) return response;
-
-    if (!user) {
-      if (pathname.startsWith("/api/")) {
-        return response;
-      }
-      const trustedCookie = request.cookies.get(AUTH_USER_ID_COOKIE)?.value;
-      const allowTrusted = isTrustedUserId(trustedCookie);
-      if (isProtectedPage(pathname) && !allowTrusted) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/login";
-        url.searchParams.set("next", pathname);
-        const loginRedirect = NextResponse.redirect(url);
-        mergeSessionCookies(loginRedirect, response);
-        return loginRedirect;
-      }
-    }
+    authDiag("middleware.done", {
+      pathname,
+      isPublic,
+      hasUser: Boolean(user),
+      hadAuthCookies,
+    });
 
     return response;
   } catch (error) {
-    console.error("[middleware] session update failed", error);
+    authDiag("middleware.error", {
+      pathname,
+      message: error instanceof Error ? error.message : "unknown",
+    });
     if (isPublic) return NextResponse.next();
-    if (pathname.startsWith("/api/")) {
-      return NextResponse.json({ error: "Authentication service unavailable." }, { status: 503 });
-    }
-    if (isProtectedPage(pathname)) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/login";
-      url.searchParams.set("error", "auth");
-      return NextResponse.redirect(url);
-    }
     return NextResponse.next();
   }
 }
