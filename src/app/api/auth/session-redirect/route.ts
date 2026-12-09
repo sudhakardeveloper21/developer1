@@ -5,10 +5,10 @@ import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 import { createClient } from "@/lib/supabase/server";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
 import { authDiag } from "@/lib/auth/diagnostics";
+import { getAppUrl } from "@/lib/env";
 
 function loginRedirect(request: NextRequest, error: string | null, next?: string | null) {
-  const url = request.nextUrl.clone();
-  url.pathname = "/login";
+  const url = new URL("/login", getAppUrl());
   const params = new URLSearchParams();
   if (error && error !== "sign_in") {
     params.set("error", error);
@@ -18,6 +18,14 @@ function loginRedirect(request: NextRequest, error: string | null, next?: string
   }
   url.search = params.toString();
   return url;
+}
+
+function appOrigin(request: NextRequest) {
+  try {
+    return new URL(getAppUrl()).origin;
+  } catch {
+    return request.nextUrl.origin;
+  }
 }
 
 async function attachSessionToResponse(request: NextRequest, response: NextResponse) {
@@ -104,7 +112,7 @@ export async function GET(request: NextRequest) {
   authDiag("session-redirect.ok", { path, role: result.profile.role });
 
   if (wantsRedirect) {
-    const redirect = NextResponse.redirect(new URL(path, request.url));
+    const redirect = NextResponse.redirect(new URL(path, appOrigin(request)));
     return attachSessionToResponse(request, redirect);
   }
 
