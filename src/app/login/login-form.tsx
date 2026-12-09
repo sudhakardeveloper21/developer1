@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OtpInput } from "@/components/auth/otp-input";
 import { EMAIL_OTP_LENGTH, OTP_RESEND_SECONDS } from "@/lib/auth/otp";
-import { messageForOtpSendError } from "@/lib/auth/otp-errors";
+import { messageForOtpSendError, messageForOtpVerifyError } from "@/lib/auth/otp-errors";
 import {
   messageForPasswordResetError,
 } from "@/lib/auth/password-errors";
@@ -34,13 +34,16 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
   const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState("");
   const [sendLoading, setSendLoading] = useState(false);
+  const [verifyLoading, setVerifyLoading] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
 
   const banner =
     errorCode === "configuration"
       ? "Sign-in is not configured on this environment yet. The storefront remains available; contact your administrator to set Supabase keys in Vercel."
-      : errorCode === "auth" || errorCode === "session_invalid"
+      : errorCode === "otp_invalid"
+        ? "Enter the full 6-digit code from your email and try again."
+        : errorCode === "auth" || errorCode === "session_invalid"
         ? "We could not verify your session. Please sign in again."
         : errorCode === "profile_missing"
           ? "Your account is signed in but has no staff or client profile yet. Demo client: run supabase/sql/DEMO_PORTAL_FIX.sql in Supabase SQL Editor, then sign out and sign in again."
@@ -90,6 +93,46 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       title: "Check your inbox",
       description: `We sent a ${EMAIL_OTP_LENGTH}-digit code to ${maskEmail(trimmed)}.`,
     });
+  }
+
+  async function verifyOtpSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setInlineError(null);
+    const code = otp.replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH);
+    if (code.length !== EMAIL_OTP_LENGTH) {
+      setInlineError(`Enter the ${EMAIL_OTP_LENGTH}-digit code from your email.`);
+      return;
+    }
+    setVerifyLoading(true);
+    const body = new FormData();
+    body.set("email", email);
+    body.set("token", code);
+    body.set("redirect", "1");
+    if (nextPath?.startsWith("/")) body.set("next", nextPath);
+
+    const res = await fetch("/api/auth/verify-otp", {
+      method: "POST",
+      body,
+      credentials: "same-origin",
+      redirect: "manual",
+    });
+    setVerifyLoading(false);
+
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("Location");
+      if (loc) {
+        window.location.assign(loc);
+        return;
+      }
+    }
+
+    if (res.ok) {
+      window.location.assign("/api/auth/session-redirect");
+      return;
+    }
+
+    const json = (await res.json().catch(() => ({}))) as { error?: string };
+    setInlineError(messageForOtpVerifyError(json.error ?? "Verification failed"));
   }
 
   async function sendPasswordReset(e: React.FormEvent) {
@@ -222,13 +265,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
 
           {showOtpFlow && otpStep === "otp" && (
             <>
-            <form method="POST" action="/api/auth/verify-otp" className="space-y-5">
-              <input type="hidden" name="email" value={email} />
-              <input type="hidden" name="token" value={otp} />
-              <input type="hidden" name="redirect" value="1" />
-              {nextPath?.startsWith("/") ? (
-                <input type="hidden" name="next" value={nextPath} />
-              ) : null}
+            <form onSubmit={(e) => void verifyOtpSubmit(e)} className="space-y-5">
               <p className="text-center text-sm text-brand-dark/75">
                 Enter the code sent to{" "}
                 <span className="font-medium text-brand-navy">{maskEmail(email)}</span>
@@ -237,14 +274,21 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
                 length={EMAIL_OTP_LENGTH}
                 value={otp}
                 onChange={setOtp}
-                disabled={false}
+                disabled={verifyLoading}
               />
               <Button
                 type="submit"
                 className="h-11 w-full"
-                disabled={otp.length !== EMAIL_OTP_LENGTH}
+                disabled={verifyLoading || otp.replace(/\D/g, "").length !== EMAIL_OTP_LENGTH}
               >
-                Verify and sign in
+                {verifyLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Verifying…
+                  </>
+                ) : (
+                  "Verify and sign in"
+                )}
               </Button>
             </form>
               <div className="flex flex-col items-center gap-2 text-sm">
