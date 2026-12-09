@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/app/login/login-form";
+import { ResumeSessionOnLogin } from "@/components/auth/resume-session-on-login";
 import { getSessionProfile } from "@/lib/auth/session";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 
@@ -15,5 +16,10 @@ export default async function LoginPage({
     redirect(safeRedirectPathAfterLogin(next, profile.role));
   }
 
-  return <LoginForm errorCode={error} nextPath={next} />;
+  return (
+    <>
+      <ResumeSessionOnLogin nextPath={next} />
+      <LoginForm errorCode={error} nextPath={next} />
+    </>
+  );
 }

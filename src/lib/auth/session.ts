@@ -50,11 +50,33 @@ export async function lookupSessionProfile(): Promise<ProfileLookupResult> {
   } = await supabase.auth.getUser();
 
   if (userError) {
+    const jwtProblem =
+      userError.message?.toLowerCase().includes("jwt") ||
+      userError.message?.toLowerCase().includes("token") ||
+      userError.code === "bad_jwt";
+    if (jwtProblem) {
+      return { status: "no_session", message: userError.message, code: userError.code };
+    }
     return { status: "no_session", message: userError.message, code: userError.code };
   }
   if (!user) {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      const retry = await supabase.auth.getUser();
+      if (retry.data.user) {
+        return lookupSessionProfileWithUser(supabase, retry.data.user);
+      }
+    }
     return { status: "no_session" };
   }
+
+  return lookupSessionProfileWithUser(supabase, user);
+}
+
+async function lookupSessionProfileWithUser(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  user: { id: string },
+): Promise<ProfileLookupResult> {
 
   type UserProfileRow = {
     id: string;
@@ -107,21 +129,26 @@ type LoginRedirectReason =
   | "profile_missing"
   | "profile_inactive"
   | "profile_access"
-  | "session_invalid";
+  | "session_invalid"
+  | "sign_in";
 
 function redirectToLogin(reason: LoginRedirectReason, nextPath?: string): never {
-  const params = new URLSearchParams({ error: reason });
+  const params = new URLSearchParams();
+  if (reason !== "sign_in") {
+    params.set("error", reason);
+  }
   if (nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")) {
     params.set("next", nextPath);
   }
-  redirect(`/login?${params.toString()}`);
+  const q = params.toString();
+  redirect(q ? `/login?${q}` : "/login");
 }
 
 export async function requireProfile(nextPath?: string): Promise<SessionProfile> {
   const result = await lookupSessionProfile();
 
   if (result.status === "no_session") {
-    redirectToLogin("session_invalid", nextPath);
+    redirectToLogin("sign_in", nextPath);
   }
   if (result.status === "db_error") {
     redirectToLogin("profile_access", nextPath);

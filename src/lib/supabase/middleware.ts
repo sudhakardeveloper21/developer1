@@ -12,8 +12,14 @@ type CookieToSet = { name: string; value: string; options: CookieOptions };
 export async function updateSession(
   request: NextRequest,
   env: SupabasePublicEnv,
+  pathname: string,
 ): Promise<{ response: NextResponse; user: User | null }> {
-  let response = NextResponse.next({ request });
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", pathname);
+
+  let response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
 
   const supabase = createServerClient(env.url, env.anonKey, {
     cookies: {
@@ -21,15 +27,15 @@ export async function updateSession(
         return request.cookies.getAll();
       },
       setAll(cookiesToSet: CookieToSet[]) {
-        try {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        } catch {
-          // Request cookies can be read-only on some runtimes; response cookies still apply.
-        }
-        response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options),
-        );
+        cookiesToSet.forEach(({ name, value, options }) => {
+          response.cookies.set(name, value, options);
+        });
+        response = NextResponse.next({
+          request: { headers: requestHeaders },
+        });
+        cookiesToSet.forEach(({ name, value, options }) => {
+          response.cookies.set(name, value, options);
+        });
       },
     },
   });

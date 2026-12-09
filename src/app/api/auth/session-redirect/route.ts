@@ -5,10 +5,13 @@ import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 import { mergeSessionCookiesFromRequest } from "@/lib/supabase/route-session";
 import { createClient } from "@/lib/supabase/server";
 
-function loginRedirect(request: NextRequest, error: string, next?: string | null) {
+function loginRedirect(request: NextRequest, error: string | null, next?: string | null) {
   const url = request.nextUrl.clone();
   url.pathname = "/login";
-  const params = new URLSearchParams({ error });
+  const params = new URLSearchParams();
+  if (error && error !== "sign_in") {
+    params.set("error", error);
+  }
   if (next && next.startsWith("/") && !next.startsWith("//")) {
     params.set("next", next);
   }
@@ -40,7 +43,7 @@ export async function GET(request: NextRequest) {
     if (wantsRedirect) {
       return mergeSessionCookiesFromRequest(
         request,
-        NextResponse.redirect(loginRedirect(request, "session_invalid", next)),
+        NextResponse.redirect(loginRedirect(request, null, next)),
       );
     }
     return NextResponse.json(

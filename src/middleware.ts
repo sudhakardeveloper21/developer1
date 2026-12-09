@@ -60,11 +60,7 @@ export async function middleware(request: NextRequest) {
   }
 
   try {
-    const headers = new Headers(request.headers);
-    headers.set("x-pathname", pathname);
-    const sessionRequest = new NextRequest(request, { headers });
-
-    const { response, user } = await updateSession(sessionRequest, env);
+    const { response, user } = await updateSession(request, env, pathname);
 
     if (isPublic) return response;
 

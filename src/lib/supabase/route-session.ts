@@ -28,6 +28,13 @@ export async function mergeSessionCookiesFromRequest(
     },
   });
 
-  await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      await supabase.auth.refreshSession();
+      await supabase.auth.getUser();
+    }
+  }
   return response;
 }

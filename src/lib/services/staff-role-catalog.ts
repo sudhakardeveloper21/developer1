@@ -83,7 +83,12 @@ function parseCatalog(value: unknown): StaffRoleCatalogEntry[] | null {
 }
 
 export async function getStaffRoleCatalog(orgId: string): Promise<StaffRoleCatalogEntry[]> {
-  const admin = createAdminClient();
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return filterAdminStaffRoleCatalog(catalogFromDefaults());
+  }
   const { data } = await admin
     .from("app_settings")
     .select("value")

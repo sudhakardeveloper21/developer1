@@ -63,7 +63,11 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
 
   const completeLoginRedirect = useCallback(async () => {
     const supabase = createClient();
-    await supabase.auth.getSession();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      setInlineError("Sign-in succeeded but the session was not saved. Try again or use another browser.");
+      return;
+    }
 
     try {
       await fetch("/api/auth/ensure-demo-profile", { method: "POST", credentials: "include" });
