@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { createClient, middlewareValidatedUserId } from "@/lib/supabase/server";
+import { createClient, trustedAuthUserId } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/constants/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -45,7 +45,7 @@ function mapProfileRow(profile: {
 /** Loads the signed-in user's app profile with an explicit failure reason. */
 async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
   const supabase = await createClient();
-  const middlewareUserId = await middlewareValidatedUserId();
+  const middlewareUserId = await trustedAuthUserId();
 
   const {
     data: { user },
@@ -148,9 +148,15 @@ function redirectToLogin(reason: LoginRedirectReason, nextPath?: string): never 
 }
 
 export async function requireProfile(nextPath?: string): Promise<SessionProfile> {
+  const trustedId = await trustedAuthUserId();
   const result = await lookupSessionProfile();
 
   if (result.status === "no_session") {
+    if (trustedId) {
+      const supabase = await createClient();
+      const retry = await lookupSessionProfileWithUser(supabase, { id: trustedId });
+      if (retry.status === "ok") return retry.profile;
+    }
     redirectToLogin("sign_in", nextPath);
   }
   if (result.status === "db_error") {

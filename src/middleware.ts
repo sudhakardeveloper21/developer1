@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabasePublicEnv } from "@/lib/env";
 import { updateSession } from "@/lib/supabase/middleware";
+import { AUTH_USER_ID_COOKIE, isTrustedUserId } from "@/lib/auth/middleware-user";
 
 const PUBLIC_API_PREFIXES = ["/api/webhooks", "/api/cron", "/api/payments", "/api/auth"];
 
@@ -26,7 +27,7 @@ function isProtectedPage(pathname: string): boolean {
 
 function mergeSessionCookies(target: NextResponse, sessionResponse: NextResponse): NextResponse {
   sessionResponse.cookies.getAll().forEach((cookie) => {
-    target.cookies.set(cookie.name, cookie.value);
+    target.cookies.set(cookie);
   });
   return target;
 }
@@ -68,7 +69,9 @@ export async function middleware(request: NextRequest) {
       if (pathname.startsWith("/api/")) {
         return response;
       }
-      if (isProtectedPage(pathname)) {
+      const trustedCookie = request.cookies.get(AUTH_USER_ID_COOKIE)?.value;
+      const allowTrusted = isTrustedUserId(trustedCookie);
+      if (isProtectedPage(pathname) && !allowTrusted) {
         const url = request.nextUrl.clone();
         url.pathname = "/login";
         url.searchParams.set("next", pathname);

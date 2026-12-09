@@ -62,15 +62,11 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
   }, [resendIn]);
 
   const completeLoginRedirect = useCallback(async () => {
-    const supabase = createClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      setInlineError("Sign-in succeeded but the session was not saved. Try again or use another browser.");
-      return;
-    }
-
     try {
-      await fetch("/api/auth/ensure-demo-profile", { method: "POST", credentials: "include" });
+      await fetch("/api/auth/ensure-demo-profile", {
+        method: "POST",
+        credentials: "same-origin",
+      });
     } catch {
       /* optional bootstrap */
     }
@@ -78,7 +74,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
     const params = new URLSearchParams();
     if (nextPath?.startsWith("/")) params.set("next", nextPath);
 
-    // Full navigation so the server receives auth cookies and can refresh the session.
+    // Full navigation so HttpOnly auth cookies from server sign-in reach the app.
     const q = params.toString();
     window.location.assign(q ? `/api/auth/session-redirect?${q}` : "/api/auth/session-redirect");
   }, [nextPath]);
@@ -124,15 +120,16 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       return;
     }
     setVerifyLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.verifyOtp({
-      email,
-      token: otp,
-      type: "email",
+    const res = await fetch("/api/auth/verify-otp", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, token: otp }),
     });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
     setVerifyLoading(false);
-    if (error) {
-      setInlineError(messageForOtpVerifyError(error.message));
+    if (!res.ok) {
+      setInlineError(messageForOtpVerifyError(body.error ?? "Verification failed"));
       return;
     }
     setOtpStep("success");
@@ -149,14 +146,16 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       return;
     }
     setPasswordLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email: trimmed,
-      password,
+    const res = await fetch("/api/auth/sign-in", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: trimmed, password }),
     });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
     setPasswordLoading(false);
-    if (error) {
-      setInlineError(messageForPasswordSignInError(error.message));
+    if (!res.ok) {
+      setInlineError(messageForPasswordSignInError(body.error ?? "Sign-in failed"));
       return;
     }
     setEmail(trimmed);

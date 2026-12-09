@@ -3,21 +3,23 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import type { SupabasePublicEnv } from "@/lib/env";
 import {
+  AUTH_USER_ID_COOKIE,
+  authUserCookieOptions,
+  isTrustedUserId,
   MIDDLEWARE_USER_ID_HEADER,
   stripIncomingMiddlewareAuthHeaders,
 } from "@/lib/auth/middleware-user";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
-function copyResponseCookies(from: NextResponse, to: NextResponse) {
-  from.cookies.getAll().forEach((cookie) => {
-    to.cookies.set(cookie.name, cookie.value);
+function applyCookies(to: NextResponse, pending: CookieToSet[]) {
+  pending.forEach(({ name, value, options }) => {
+    to.cookies.set(name, value, options);
   });
 }
 
 /**
  * Refreshes the Supabase session and returns the response with updated auth cookies.
- * Edge-safe: never imports Node-only modules.
  */
 export async function updateSession(
   request: NextRequest,
@@ -28,11 +30,12 @@ export async function updateSession(
   stripIncomingMiddlewareAuthHeaders(requestHeaders);
   requestHeaders.set("x-pathname", pathname);
 
+  let pendingCookies: CookieToSet[] = [];
+  const secure = request.nextUrl.protocol === "https:";
+
   let response = NextResponse.next({
     request: { headers: requestHeaders },
   });
-
-  let pendingCookies: CookieToSet[] = [];
 
   const supabase = createServerClient(env.url, env.anonKey, {
     cookies: {
@@ -41,30 +44,34 @@ export async function updateSession(
       },
       setAll(cookiesToSet: CookieToSet[]) {
         pendingCookies = cookiesToSet;
-        cookiesToSet.forEach(({ name, value, options }) => {
-          response.cookies.set(name, value, options);
-        });
+        applyCookies(response, cookiesToSet);
       },
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user: User | null = null;
+  const first = await supabase.auth.getUser();
+  user = first.data.user;
 
-  if (user) {
+  if (!user) {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      await supabase.auth.refreshSession();
+      const retry = await supabase.auth.getUser();
+      user = retry.data.user;
+    }
+  }
+
+  if (user && isTrustedUserId(user.id)) {
     requestHeaders.set(MIDDLEWARE_USER_ID_HEADER, user.id);
     const nextResponse = NextResponse.next({
       request: { headers: requestHeaders },
     });
-    if (pendingCookies.length) {
-      pendingCookies.forEach(({ name, value, options }) => {
-        nextResponse.cookies.set(name, value, options);
-      });
-    } else {
-      copyResponseCookies(response, nextResponse);
-    }
+    applyCookies(nextResponse, pendingCookies);
+    nextResponse.cookies.set(AUTH_USER_ID_COOKIE, user.id, authUserCookieOptions(secure));
     response = nextResponse;
+  } else {
+    response.cookies.delete(AUTH_USER_ID_COOKIE);
   }
 
   return { response, user };

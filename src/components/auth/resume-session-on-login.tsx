@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createClient } from "@/lib/supabase/client";
 
-/** If auth cookies exist while the login page loaded, finish sign-in without showing the form again. */
+/** If HttpOnly auth cookies exist, finish sign-in via the server session endpoint. */
 export function ResumeSessionOnLogin({ nextPath }: { nextPath?: string }) {
   const attempted = useRef(false);
 
@@ -12,14 +11,16 @@ export function ResumeSessionOnLogin({ nextPath }: { nextPath?: string }) {
     attempted.current = true;
 
     void (async () => {
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.user) return;
-
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ redirect: "0" });
       if (nextPath?.startsWith("/")) params.set("next", nextPath);
-      const q = params.toString();
-      window.location.replace(q ? `/api/auth/session-redirect?${q}` : "/api/auth/session-redirect");
+      const res = await fetch(`/api/auth/session-redirect?${params}`, {
+        credentials: "same-origin",
+      });
+      if (!res.ok) return;
+      const body = (await res.json().catch(() => null)) as { path?: string } | null;
+      if (body?.path?.startsWith("/")) {
+        window.location.replace(body.path);
+      }
     })();
   }, [nextPath]);
 
