@@ -5,7 +5,10 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED_PREFIXES = [
   "application/pdf",
   "application/vnd.",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument",
   "text/csv",
+  "text/plain",
   "image/",
   "video/",
 ];

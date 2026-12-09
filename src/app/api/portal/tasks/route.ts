@@ -106,6 +106,8 @@ export async function POST(request: Request) {
       title: parsed.data.title,
       service_name: serviceName ?? "Custom request",
       package_name: packageName,
+      package_id: parsed.data.packageRef ?? null,
+      order_id: null,
       category: parsed.data.category,
       description: parsed.data.description,
       expected_deliverables: parsed.data.expectedDeliverables,

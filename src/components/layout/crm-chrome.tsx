@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth/session";
 import { CrmTopNavTabs } from "@/components/layout/crm-top-nav-tabs";
-import { CrmSideNav } from "@/components/layout/crm-side-nav";
+import { CrmSidebar } from "@/components/layout/crm-sidebar";
 import { Button } from "@/components/ui/button";
 
 export async function CrmChrome({ children }: { children: React.ReactNode }) {
@@ -27,9 +27,9 @@ export async function CrmChrome({ children }: { children: React.ReactNode }) {
         </div>
         <CrmTopNavTabs />
       </div>
-      <div className="mx-auto flex w-full max-w-7xl flex-1 gap-6 px-4 py-6 md:px-6">
-        <CrmSideNav />
-        <main className="min-w-0 flex-1">{children}</main>
+      <div className="flex flex-1">
+        <CrmSidebar role={profile.role} />
+        <main className="min-w-0 flex-1 bg-brand-crm px-4 py-6 md:px-8">{children}</main>
       </div>
     </div>
   );

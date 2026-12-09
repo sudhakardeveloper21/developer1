@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { href: "/crm", label: "Pipeline", match: ["/crm", "/crm/orders", "/crm/leads"] },
   { href: "/crm/subscriptions", label: "Subscriptions" },
-  { href: "/crm/clients", label: "Clients" },
   { href: "/crm/production", label: "Capacity" },
 ] as const;
 

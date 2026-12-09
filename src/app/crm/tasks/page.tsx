@@ -19,7 +19,7 @@ export default async function CrmClientTasksPage() {
     <div>
       <h1 className="text-xl font-semibold text-brand-navy">Client portal tasks</h1>
       <p className="mt-1 text-sm text-brand-dark/65">
-        Ad-hoc tasks submitted from the client portal. Production orders remain on the orders board.
+        Clients add tasks after you register them. Open a task to assign staff and move it through production.
       </p>
 
       {error ? (
@@ -47,7 +47,7 @@ export default async function CrmClientTasksPage() {
               return (
                 <tr key={row.id} className="border-b border-brand-border/80 last:border-0">
                   <td className="px-4 py-3">
-                    <Link href={`/portal/tasks/${row.id}`} className="font-medium text-brand-navy hover:underline">
+                    <Link href={`/crm/tasks/${row.id}`} className="font-medium text-brand-navy hover:underline">
                       {row.task_number}
                     </Link>
                     <p className="text-brand-dark/60">{row.title}</p>
