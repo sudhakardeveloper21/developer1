@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/constants/roles";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 export type SessionProfile = {
@@ -139,8 +140,15 @@ export async function requireProfile(nextPath?: string): Promise<SessionProfile>
   return result.profile;
 }
 
+async function currentPathForAuth(): Promise<string> {
+  const h = await headers();
+  const path = h.get("x-pathname");
+  if (path && path.startsWith("/") && !path.startsWith("//")) return path;
+  return "/crm";
+}
+
 export async function requireStaff(): Promise<SessionProfile> {
-  const profile = await requireProfile("/crm");
+  const profile = await requireProfile(await currentPathForAuth());
   if (profile.role === "client") redirect("/portal");
   return profile;
 }

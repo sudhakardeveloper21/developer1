@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getSupabasePublicEnv } from "@/lib/env";
 import { updateSession } from "@/lib/supabase/middleware";
 
@@ -60,13 +60,17 @@ export async function middleware(request: NextRequest) {
   }
 
   try {
-    const { response, user } = await updateSession(request, env);
+    const headers = new Headers(request.headers);
+    headers.set("x-pathname", pathname);
+    const sessionRequest = new NextRequest(request, { headers });
+
+    const { response, user } = await updateSession(sessionRequest, env);
 
     if (isPublic) return response;
 
     if (!user) {
       if (pathname.startsWith("/api/")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return response;
       }
       if (isProtectedPage(pathname)) {
         const url = request.nextUrl.clone();

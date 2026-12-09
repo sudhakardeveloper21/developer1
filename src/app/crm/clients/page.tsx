@@ -1,6 +1,5 @@
 import { requireStaff } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { formatINRFromPaise } from "@/lib/utils";
 import { canAdministerClientAccounts } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { CrmPageHeader } from "@/components/crm/crm-page-header";
@@ -14,7 +13,7 @@ export default async function ClientsPage() {
   const supabase = await createClient();
   const { data: clients } = await supabase
     .from("clients")
-    .select("id, business_name, business_category, contact_email, lifetime_value_paise")
+    .select("id, business_name, business_category, contact_name, contact_email")
     .eq("org_id", profile.orgId)
     .order("business_name");
 
@@ -30,9 +29,8 @@ export default async function ClientsPage() {
           <thead className="bg-brand-crm text-left">
             <tr>
               <th className="px-4 py-3">Business</th>
-              <th className="px-4 py-3">Domain</th>
-              <th className="px-4 py-3">Email</th>
-              <th className="px-4 py-3">LTV</th>
+              <th className="px-4 py-3">Domain / industry</th>
+              <th className="px-4 py-3">Contact</th>
             </tr>
           </thead>
           <tbody>
@@ -40,8 +38,10 @@ export default async function ClientsPage() {
               <tr key={c.id} className="border-t border-brand-border">
                 <td className="px-4 py-3 font-medium">{c.business_name}</td>
                 <td className="px-4 py-3">{c.business_category ?? "—"}</td>
-                <td className="px-4 py-3">{c.contact_email}</td>
-                <td className="px-4 py-3">{formatINRFromPaise(c.lifetime_value_paise)}</td>
+                <td className="px-4 py-3">
+                  <span className="block">{c.contact_name ?? "—"}</span>
+                  <span className="text-brand-dark/55">{c.contact_email}</span>
+                </td>
               </tr>
             ))}
           </tbody>

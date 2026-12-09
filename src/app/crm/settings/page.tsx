@@ -2,6 +2,8 @@ import { requireStaff } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions";
 import { getStaffRoleCatalog } from "@/lib/services/staff-role-catalog";
 import { StaffRolesEditor } from "@/components/crm/staff-roles-editor";
+import { AddAdminDialog } from "@/components/crm/add-admin-dialog";
+import { canAdministerStaffAccounts } from "@/lib/permissions";
 import { CrmPageHeader } from "@/components/crm/crm-page-header";
 
 export default async function SettingsPage() {
@@ -20,9 +22,21 @@ export default async function SettingsPage() {
         }
       />
 
+      {canManage && canAdministerStaffAccounts(profile.role) ? (
+        <section className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-brand-navy">Admins</h3>
+            <AddAdminDialog />
+          </div>
+          <p className="text-sm text-brand-dark/65">
+            Super Admins register staff and clients. Access is assigned when each account is created.
+          </p>
+        </section>
+      ) : null}
+
       {canManage ? (
         <section className="space-y-2">
-          <h3 className="text-sm font-semibold text-brand-navy">Staff roles</h3>
+          <h3 className="text-sm font-semibold text-brand-navy">Department roles</h3>
           <StaffRolesEditor initialRoles={roleCatalog} />
         </section>
       ) : null}

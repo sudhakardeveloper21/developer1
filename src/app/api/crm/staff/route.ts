@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireStaff } from "@/lib/auth/session";
+import { isApiAuthFailure, requireStaffForApi } from "@/lib/auth/api-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   getStaffRoleCatalog,
   isHiddenStaffAppRole,
+  isStaffDepartmentRole,
   resolveCatalogRole,
 } from "@/lib/services/staff-role-catalog";
 import { canAdministerStaffAccounts } from "@/lib/permissions";
@@ -17,7 +18,11 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const profile = await requireStaff();
+  const auth = await requireStaffForApi();
+  if (isApiAuthFailure(auth)) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const profile = auth;
   if (!canAdministerStaffAccounts(profile.role)) {
     return NextResponse.json({ error: "Only Super Admin can create staff accounts" }, { status: 403 });
   }
@@ -33,8 +38,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unknown role" }, { status: 400 });
   }
 
-  if (resolved.appRole === "super_admin" && profile.role !== "super_admin") {
-    return NextResponse.json({ error: "Only Super Admin can assign Super Admin" }, { status: 403 });
+  if (!isStaffDepartmentRole(resolved.appRole)) {
+    return NextResponse.json(
+      { error: "Use Settings → Add admin for admin accounts" },
+      { status: 400 },
+    );
   }
 
   if (resolved.appRole === "client") {

@@ -14,13 +14,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/hooks/use-toast";
 import type { StaffRoleCatalogEntry } from "@/lib/services/staff-role-catalog";
 
-export function AddStaffDialog({
-  roleOptions,
-  canAssignSuperAdmin,
-}: {
-  roleOptions: StaffRoleCatalogEntry[];
-  canAssignSuperAdmin: boolean;
-}) {
+export function AddStaffDialog({ roleOptions }: { roleOptions: StaffRoleCatalogEntry[] }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
@@ -28,9 +22,7 @@ export function AddStaffDialog({
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const options = roleOptions.filter(
-    (r) => canAssignSuperAdmin || r.appRole !== "super_admin",
-  );
+  const options = roleOptions;
 
   const reset = useCallback(() => {
     setEmail("");
@@ -45,6 +37,7 @@ export function AddStaffDialog({
     try {
       const res = await fetch("/api/crm/staff", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,

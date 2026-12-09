@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireStaff } from "@/lib/auth/session";
+import { isApiAuthFailure, requireStaffForApi } from "@/lib/auth/api-session";
 import { hasPermission } from "@/lib/permissions";
 import {
   filterAdminStaffRoleCatalog,
@@ -31,7 +31,11 @@ const putSchema = z.object({
 });
 
 export async function GET() {
-  const profile = await requireStaff();
+  const auth = await requireStaffForApi();
+  if (isApiAuthFailure(auth)) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const profile = auth;
   if (
     !hasPermission(profile.role, "org.manage") &&
     !hasPermission(profile.role, "team.manage") &&
@@ -45,7 +49,11 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  const profile = await requireStaff();
+  const auth = await requireStaffForApi();
+  if (isApiAuthFailure(auth)) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const profile = auth;
   if (!hasPermission(profile.role, "org.manage") && !hasPermission(profile.role, "*")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -67,8 +75,8 @@ export async function PUT(request: Request) {
   }
 
   for (const r of parsed.data.roles) {
-    if (isHiddenStaffAppRole(r.appRole as AppRole)) {
-      return NextResponse.json({ error: "Manager roles cannot be configured" }, { status: 400 });
+    if (isHiddenStaffAppRole(r.appRole as AppRole) || r.appRole === "super_admin") {
+      return NextResponse.json({ error: "Use Add admin for admin access" }, { status: 400 });
     }
   }
 

@@ -34,15 +34,19 @@ export default async function StaffPage() {
     .neq("role", "client")
     .order("full_name");
 
-  const canAssignSuperAdmin = profile.role === "super_admin";
-  const visibleTeam = (team ?? []).filter((u) => !isHiddenStaffAppRole(u.role as AppRole));
+  const visibleTeam = (team ?? []).filter(
+    (u) =>
+      !isHiddenStaffAppRole(u.role as AppRole) &&
+      u.role !== "super_admin" &&
+      u.role !== "client",
+  );
 
   return (
     <div className="space-y-4">
       <CrmPageHeader
         title="Staff"
         subtitle="Register employees with a role. After clients add tasks in the portal, assign staff on each task."
-        action={<AddStaffDialog roleOptions={catalog} canAssignSuperAdmin={canAssignSuperAdmin} />}
+        action={<AddStaffDialog roleOptions={catalog} />}
       />
       <div className="rounded-lg border border-brand-border bg-white">
         <table className="w-full text-sm">

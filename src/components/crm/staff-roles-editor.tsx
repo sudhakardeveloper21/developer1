@@ -12,7 +12,7 @@ import { INTERNAL_ROLES } from "@/lib/constants/roles";
 import { HIDDEN_STAFF_APP_ROLES } from "@/lib/permissions";
 
 const PERMISSION_BUNDLE_OPTIONS: { value: AppRole; label: string }[] = INTERNAL_ROLES.filter(
-  (r) => !HIDDEN_STAFF_APP_ROLES.includes(r),
+  (r) => !HIDDEN_STAFF_APP_ROLES.includes(r) && r !== "super_admin",
 ).map((r) => ({
   value: r,
   label: ROLE_LABELS[r],

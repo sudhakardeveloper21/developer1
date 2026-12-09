@@ -11,7 +11,7 @@ export default async function LoginPage({
   const { error, next } = await searchParams;
 
   const profile = await getSessionProfile();
-  if (profile && !error) {
+  if (profile) {
     redirect(safeRedirectPathAfterLogin(next, profile.role));
   }
 

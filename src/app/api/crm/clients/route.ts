@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireStaff } from "@/lib/auth/session";
+import { isApiAuthFailure, requireStaffForApi } from "@/lib/auth/api-session";
 import { canAdministerClientAccounts } from "@/lib/permissions";
 import { isClientDomain } from "@/lib/constants/client-domains";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -15,7 +15,11 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const profile = await requireStaff();
+  const auth = await requireStaffForApi();
+  if (isApiAuthFailure(auth)) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const profile = auth;
   if (!canAdministerClientAccounts(profile.role)) {
     return NextResponse.json({ error: "Only Super Admin can create client accounts" }, { status: 403 });
   }

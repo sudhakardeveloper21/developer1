@@ -27,20 +27,20 @@ export const DEFAULT_STAFF_ROLE_CATALOG: StaffRoleCatalogEntry[] = [
     description: "Campaigns & lead follow-up",
   },
   { id: "quality_analyst", label: "Quality analyst", appRole: "quality_analyst", description: "QA review" },
-  {
-    id: "super_admin",
-    label: "Super admin",
-    appRole: "super_admin",
-    description: "Full organization access",
-  },
 ];
+
+export function isStaffDepartmentRole(appRole: AppRole): boolean {
+  return (
+    !isHiddenStaffAppRole(appRole) && appRole !== "super_admin" && appRole !== "client"
+  );
+}
 
 export function isHiddenStaffAppRole(appRole: AppRole): boolean {
   return HIDDEN_STAFF_APP_ROLES.includes(appRole);
 }
 
 export function filterAdminStaffRoleCatalog(entries: StaffRoleCatalogEntry[]): StaffRoleCatalogEntry[] {
-  return entries.filter((e) => !isHiddenStaffAppRole(e.appRole));
+  return entries.filter((e) => isStaffDepartmentRole(e.appRole));
 }
 
 export function catalogFromDefaults(): StaffRoleCatalogEntry[] {

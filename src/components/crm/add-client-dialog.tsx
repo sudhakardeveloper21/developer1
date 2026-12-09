@@ -39,6 +39,7 @@ export function AddClientDialog() {
     try {
       const res = await fetch("/api/crm/clients", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           businessName,
