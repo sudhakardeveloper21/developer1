@@ -25,8 +25,8 @@ function isProtectedPage(pathname: string): boolean {
 }
 
 function mergeSessionCookies(target: NextResponse, sessionResponse: NextResponse): NextResponse {
-  sessionResponse.cookies.getAll().forEach(({ name, value }) => {
-    target.cookies.set(name, value);
+  sessionResponse.cookies.getAll().forEach((cookie) => {
+    target.cookies.set(cookie.name, cookie.value);
   });
   return target;
 }
@@ -72,7 +72,9 @@ export async function middleware(request: NextRequest) {
         const url = request.nextUrl.clone();
         url.pathname = "/login";
         url.searchParams.set("next", pathname);
-        return mergeSessionCookies(NextResponse.redirect(url), response);
+        const loginRedirect = NextResponse.redirect(url);
+        mergeSessionCookies(loginRedirect, response);
+        return loginRedirect;
       }
     }
 

@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { cache } from "react";
+import { createClient, middlewareValidatedUserId } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/constants/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -42,36 +43,38 @@ function mapProfileRow(profile: {
 }
 
 /** Loads the signed-in user's app profile with an explicit failure reason. */
-export async function lookupSessionProfile(): Promise<ProfileLookupResult> {
+async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
   const supabase = await createClient();
+  const middlewareUserId = await middlewareValidatedUserId();
+
   const {
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
 
-  if (userError) {
-    const jwtProblem =
-      userError.message?.toLowerCase().includes("jwt") ||
-      userError.message?.toLowerCase().includes("token") ||
-      userError.code === "bad_jwt";
-    if (jwtProblem) {
-      return { status: "no_session", message: userError.message, code: userError.code };
-    }
-    return { status: "no_session", message: userError.message, code: userError.code };
-  }
-  if (!user) {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session?.user) {
-      const retry = await supabase.auth.getUser();
-      if (retry.data.user) {
-        return lookupSessionProfileWithUser(supabase, retry.data.user);
-      }
-    }
-    return { status: "no_session" };
+  if (user) {
+    return lookupSessionProfileWithUser(supabase, user);
   }
 
-  return lookupSessionProfileWithUser(supabase, user);
+  if (middlewareUserId) {
+    return lookupSessionProfileWithUser(supabase, { id: middlewareUserId });
+  }
+
+  if (userError) {
+    return { status: "no_session", message: userError.message, code: userError.code };
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (session?.user) {
+    return lookupSessionProfileWithUser(supabase, session.user);
+  }
+
+  return { status: "no_session" };
 }
+
+export const lookupSessionProfile = cache(lookupSessionProfileUncached);
 
 async function lookupSessionProfileWithUser(
   supabase: Awaited<ReturnType<typeof createClient>>,

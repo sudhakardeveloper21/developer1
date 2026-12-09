@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { MIDDLEWARE_USER_ID_HEADER } from "@/lib/auth/middleware-user";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -26,4 +27,12 @@ export async function createClient() {
       },
     },
   );
+}
+
+/** User id validated in middleware on this request (avoids stale-cookie false logouts). */
+export async function middlewareValidatedUserId(): Promise<string | null> {
+  const h = await headers();
+  const id = h.get(MIDDLEWARE_USER_ID_HEADER);
+  if (id && /^[0-9a-f-]{36}$/i.test(id)) return id;
+  return null;
 }
