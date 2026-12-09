@@ -1,8 +1,9 @@
 import type { Session } from "@supabase/supabase-js";
 import type { CookieOptions } from "@supabase/ssr";
-import type { NextResponse } from "next/server";
+import { NextResponse, type NextResponse as NextResponseType } from "next/server";
 import type { ReadonlyRequestCookies } from "next/dist/server/web/spec-extension/adapters/request-cookies";
 import { createChunks, DEFAULT_COOKIE_OPTIONS, stringToBase64URL } from "@supabase/ssr";
+import { serialize } from "cookie";
 import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
 
 const BASE64_PREFIX = "base64-";
@@ -47,6 +48,16 @@ export function buildSupabaseAuthCookieSpecs(supabaseUrl: string, session: Sessi
   return specs;
 }
 
+function serializeSpec(spec: AuthCookieSpec): string {
+  return serialize(spec.name, spec.value, {
+    path: spec.options.path ?? "/",
+    secure: spec.options.secure,
+    sameSite: (spec.options.sameSite as "lax" | "strict" | "none" | undefined) ?? "lax",
+    httpOnly: spec.options.httpOnly,
+    maxAge: spec.options.maxAge,
+  });
+}
+
 function applySpecs(
   specs: AuthCookieSpec[],
   apply: (name: string, value: string, options: CookieOptions) => void,
@@ -54,9 +65,33 @@ function applySpecs(
   specs.forEach(({ name, value, options }) => apply(name, value, options));
 }
 
-/** Write Supabase auth cookies synchronously on a route handler redirect (serverless-safe). */
+export function countAuthTokenSpecs(specs: AuthCookieSpec[]): number {
+  return specs.filter((c) => c.name.includes("-auth-token") && c.value).length;
+}
+
+/** Raw Set-Cookie headers on a 303 — most reliable on Vercel redirect responses. */
+export function createSessionRedirectResponse(
+  redirectTo: URL,
+  supabaseUrl: string,
+  session: Session,
+): NextResponseType {
+  const specs = buildSupabaseAuthCookieSpecs(supabaseUrl, session);
+  const headers = new Headers();
+  headers.set("Location", redirectTo.toString());
+  headers.set("Cache-Control", "no-store");
+
+  const setCount = countAuthTokenSpecs(specs);
+  headers.set("X-Auth-Cookies-Set", String(setCount));
+
+  for (const spec of specs) {
+    headers.append("Set-Cookie", serializeSpec(spec));
+  }
+
+  return new NextResponse(null, { status: 303, headers });
+}
+
 export function persistSupabaseSessionOnResponse(
-  response: NextResponse,
+  response: NextResponseType,
   supabaseUrl: string,
   session: Session,
 ): void {
@@ -65,7 +100,6 @@ export function persistSupabaseSessionOnResponse(
   });
 }
 
-/** Next.js merges `cookies().set` into the outgoing Route Handler response (required on Vercel). */
 export function persistSupabaseSessionOnCookieStore(
   cookieStore: Pick<ReadonlyRequestCookies, "set">,
   supabaseUrl: string,
@@ -76,10 +110,6 @@ export function persistSupabaseSessionOnCookieStore(
   });
 }
 
-export function countSupabaseAuthCookiesOnResponse(response: NextResponse): number {
+export function countSupabaseAuthCookiesOnResponse(response: NextResponseType): number {
   return response.cookies.getAll().filter((c) => c.name.includes("-auth-token") && c.value).length;
-}
-
-export function countAuthTokenSpecs(specs: AuthCookieSpec[]): number {
-  return specs.filter((c) => c.name.includes("-auth-token") && c.value).length;
 }

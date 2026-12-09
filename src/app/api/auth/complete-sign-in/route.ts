@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
@@ -6,11 +5,14 @@ import { getSupabasePublicEnv, getAppUrl } from "@/lib/env";
 import { authDiag } from "@/lib/auth/diagnostics";
 import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
 import {
-  persistSupabaseSessionOnCookieStore,
-  persistSupabaseSessionOnResponse,
+  countAuthTokenSpecs,
+  buildSupabaseAuthCookieSpecs,
+  createSessionRedirectResponse,
 } from "@/lib/supabase/persist-session-cookies";
-import type { Session } from "@supabase/supabase-js";
 import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
+import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
+import type { AppRole } from "@/lib/constants/roles";
+import type { Session } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,8 +42,9 @@ function loginRedirect(error: string, next?: string | null) {
   return url;
 }
 
-function sessionRedirectUrl(next?: string | null) {
-  const url = new URL("/api/auth/session-redirect", getAppUrl());
+function accountIssueRedirect(code: string, next?: string | null) {
+  const url = new URL("/auth/account-issue", getAppUrl());
+  url.searchParams.set("code", code);
   if (next?.startsWith("/") && !next.startsWith("//")) {
     url.searchParams.set("next", next);
   }
@@ -90,7 +93,7 @@ async function parseSignInPayload(request: NextRequest): Promise<SignInPayload |
   return null;
 }
 
-/** Verify OTP or tokens, set auth cookies on the redirect, then session-redirect. */
+/** Verify OTP, emit raw Set-Cookie on 303, redirect straight to CRM/portal (one hop). */
 export async function POST(request: NextRequest) {
   const env = getSupabasePublicEnv();
   if (!env.ok) {
@@ -103,8 +106,6 @@ export async function POST(request: NextRequest) {
   }
 
   const next = request.nextUrl.searchParams.get("next");
-  const cookieStore = await cookies();
-  const redirectResponse = NextResponse.redirect(sessionRedirectUrl(next), 303);
 
   const supabase = createServerClient(env.url, env.anonKey, {
     cookieOptions: supabaseAuthCookieOptions(),
@@ -112,11 +113,8 @@ export async function POST(request: NextRequest) {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet: CookieToSet[]) {
-        cookiesToSet.forEach(({ name, value, options }) => {
-          cookieStore.set(name, value, options);
-          redirectResponse.cookies.set(name, value, options);
-        });
+      setAll() {
+        // Session is written explicitly on the redirect response below.
       },
     },
   });
@@ -151,22 +149,52 @@ export async function POST(request: NextRequest) {
     return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
   }
 
-  persistSupabaseSessionOnCookieStore(cookieStore, env.url, session);
-  persistSupabaseSessionOnResponse(redirectResponse, env.url, session);
+  const specs = buildSupabaseAuthCookieSpecs(env.url, session);
+  if (countAuthTokenSpecs(specs) === 0) {
+    return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
+  }
 
-  const responseCookieCount = redirectResponse.cookies
-    .getAll()
-    .filter((c) => c.name.includes("-auth-token") && c.value).length;
+  const authed = createServerClient(env.url, env.anonKey, {
+    cookieOptions: supabaseAuthCookieOptions(),
+    global: {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    },
+    cookies: {
+      getAll: () => [],
+      setAll: () => {},
+    },
+  });
+
+  const { data: profile, error: profileError } = await authed
+    .from("users")
+    .select("role, is_active")
+    .eq("id", session.user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    authDiag("complete-sign-in.profileError", { code: profileError.code });
+    return createSessionRedirectResponse(accountIssueRedirect("profile_access", next), env.url, session);
+  }
+
+  if (!profile?.role) {
+    return createSessionRedirectResponse(accountIssueRedirect("profile_missing", next), env.url, session);
+  }
+
+  if (profile.is_active === false) {
+    return createSessionRedirectResponse(accountIssueRedirect("profile_inactive", next), env.url, session);
+  }
+
+  const destination = new URL(
+    safeRedirectPathAfterLogin(next ?? undefined, profile.role as AppRole),
+    getAppUrl(),
+  );
 
   authDiag("complete-sign-in.ok", {
     via: payload.kind,
     userId: session.user.id,
-    responseCookieCount,
+    role: profile.role,
+    cookieSpecs: countAuthTokenSpecs(specs),
   });
 
-  if (responseCookieCount === 0) {
-    return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
-  }
-
-  return redirectResponse;
+  return createSessionRedirectResponse(destination, env.url, session);
 }
