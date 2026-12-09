@@ -13,6 +13,7 @@ import {
   messageForPasswordResetError,
 } from "@/lib/auth/password-errors";
 import { toast } from "@/hooks/use-toast";
+import { sessionRedirectUrl } from "@/lib/auth/complete-sign-in";
 import { cn } from "@/lib/utils";
 
 type SignInMethod = "otp" | "password";
@@ -78,7 +79,9 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOtp({
       email: trimmed,
-      options: { shouldCreateUser: false },
+      options: {
+        shouldCreateUser: false,
+      },
     });
     setSendLoading(false);
     if (error) {
@@ -98,41 +101,36 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
   async function verifyOtpSubmit(e: React.FormEvent) {
     e.preventDefault();
     setInlineError(null);
+    const trimmedEmail = email.trim().toLowerCase();
     const code = otp.replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH);
     if (code.length !== EMAIL_OTP_LENGTH) {
       setInlineError(`Enter the ${EMAIL_OTP_LENGTH}-digit code from your email.`);
       return;
     }
     setVerifyLoading(true);
-    const body = new FormData();
-    body.set("email", email);
-    body.set("token", code);
-    body.set("redirect", "1");
-    if (nextPath?.startsWith("/")) body.set("next", nextPath);
-
-    const res = await fetch("/api/auth/verify-otp", {
-      method: "POST",
-      body,
-      credentials: "same-origin",
-      redirect: "manual",
+    const supabase = createClient();
+    const { error } = await supabase.auth.verifyOtp({
+      email: trimmedEmail,
+      token: code,
+      type: "email",
     });
-    setVerifyLoading(false);
-
-    if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get("Location");
-      if (loc) {
-        window.location.assign(loc);
-        return;
-      }
-    }
-
-    if (res.ok) {
-      window.location.assign("/api/auth/session-redirect");
+    if (error) {
+      setVerifyLoading(false);
+      setInlineError(messageForOtpVerifyError(error.message));
       return;
     }
 
-    const json = (await res.json().catch(() => ({}))) as { error?: string };
-    setInlineError(messageForOtpVerifyError(json.error ?? "Verification failed"));
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      setVerifyLoading(false);
+      setInlineError(
+        "Code accepted but the session did not start. Request a new code, wait 60 seconds, then try again.",
+      );
+      return;
+    }
+
+    await fetch("/api/auth/establish-session", { method: "POST", credentials: "same-origin" });
+    window.location.assign(sessionRedirectUrl(nextPath));
   }
 
   async function sendPasswordReset(e: React.FormEvent) {
@@ -267,8 +265,10 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
             <>
             <form onSubmit={(e) => void verifyOtpSubmit(e)} className="space-y-5">
               <p className="text-center text-sm text-brand-dark/75">
-                Enter the code sent to{" "}
-                <span className="font-medium text-brand-navy">{maskEmail(email)}</span>
+                Enter the {EMAIL_OTP_LENGTH}-digit <strong>sign-in code</strong> from your newest
+                email to{" "}
+                <span className="font-medium text-brand-navy">{maskEmail(email)}</span>.
+                Password-reset emails use a link, not this code.
               </p>
               <OtpInput
                 length={EMAIL_OTP_LENGTH}
