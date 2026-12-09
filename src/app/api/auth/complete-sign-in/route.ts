@@ -4,6 +4,13 @@ import { getSupabasePublicEnv, getAppUrl } from "@/lib/env";
 import { authDiag } from "@/lib/auth/diagnostics";
 import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
+import {
+  countSupabaseAuthCookiesOnResponse,
+  persistSupabaseSessionOnResponse,
+} from "@/lib/supabase/persist-session-cookies";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const tokenSchema = z.object({
   access_token: z.string().min(1),
@@ -34,21 +41,6 @@ function sessionRedirectUrl(next?: string | null) {
     url.searchParams.set("next", next);
   }
   return url;
-}
-
-function authCookieCount(response: NextResponse): number {
-  return response.cookies.getAll().filter((c) => c.name.includes("-auth-token")).length;
-}
-
-/** @supabase/ssr applies Set-Cookie in an async SIGNED_IN handler — wait briefly. */
-async function waitForAuthCookiesOnResponse(response: NextResponse, maxMs = 5000): Promise<number> {
-  const start = Date.now();
-  while (Date.now() - start < maxMs) {
-    const count = authCookieCount(response);
-    if (count > 0) return count;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  return authCookieCount(response);
 }
 
 async function parseSignInPayload(request: NextRequest): Promise<SignInPayload | null> {
@@ -93,7 +85,7 @@ async function parseSignInPayload(request: NextRequest): Promise<SignInPayload |
   return null;
 }
 
-/** Verify OTP or accept tokens, set auth cookies on the redirect response, then session-redirect. */
+/** Verify OTP or tokens, set auth cookies on the redirect, then session-redirect. */
 export async function POST(request: NextRequest) {
   const env = getSupabasePublicEnv();
   if (!env.ok) {
@@ -109,8 +101,10 @@ export async function POST(request: NextRequest) {
   const response = NextResponse.redirect(sessionRedirectUrl(next), 303);
   const supabase = createRouteHandlerClient(request, response);
 
+  let session = null as Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"];
+
   if (payload.kind === "otp") {
-    const { error: otpError } = await supabase.auth.verifyOtp({
+    const { data, error: otpError } = await supabase.auth.verifyOtp({
       email: payload.email,
       token: payload.token,
       type: "email",
@@ -119,8 +113,9 @@ export async function POST(request: NextRequest) {
       authDiag("complete-sign-in.verifyOtp", { message: otpError.message, code: otpError.code });
       return NextResponse.redirect(loginRedirect("otp_invalid", next), 303);
     }
+    session = data.session;
   } else {
-    const { error: setError } = await supabase.auth.setSession({
+    const { data, error: setError } = await supabase.auth.setSession({
       access_token: payload.access_token,
       refresh_token: payload.refresh_token,
     });
@@ -128,23 +123,23 @@ export async function POST(request: NextRequest) {
       authDiag("complete-sign-in.setSession", { message: setError.message, code: setError.code });
       return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
     }
+    session = data.session;
   }
 
-  await supabase.auth.getUser();
-  const cookieCount = await waitForAuthCookiesOnResponse(response);
+  if (!session?.access_token || !session.refresh_token) {
+    authDiag("complete-sign-in.noSession", { via: payload.kind });
+    return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
+  }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  persistSupabaseSessionOnResponse(response, env.url, session);
 
   authDiag("complete-sign-in.ok", {
     via: payload.kind,
-    hasUser: Boolean(user?.id),
-    cookieCount,
+    userId: session.user.id,
+    cookieCount: countSupabaseAuthCookiesOnResponse(response),
   });
 
-  if (!user?.id || cookieCount === 0) {
-    authDiag("complete-sign-in.noCookies", { cookieCount, hasUser: Boolean(user?.id) });
+  if (countSupabaseAuthCookiesOnResponse(response) === 0) {
     return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
   }
 

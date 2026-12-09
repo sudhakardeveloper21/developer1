@@ -1,6 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { getSupabasePublicEnv } from "@/lib/env";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
+import {
+  countSupabaseAuthCookiesOnResponse,
+  persistSupabaseSessionOnResponse,
+} from "@/lib/supabase/persist-session-cookies";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const schema = z.object({
   email: z.string().email(),
@@ -46,10 +54,14 @@ export async function POST(request: NextRequest) {
 
   try {
     const supabase = createRouteHandlerClient(request, response);
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: parsed.data.email.trim().toLowerCase(),
       password: parsed.data.password,
     });
+    const env = getSupabasePublicEnv();
+    if (!error && data.session && env.ok) {
+      persistSupabaseSessionOnResponse(response, env.url, data.session);
+    }
     if (error) {
       if (useRedirect) {
         const login = new URL("/login", baseUrl);
@@ -59,6 +71,16 @@ export async function POST(request: NextRequest) {
       }
       return NextResponse.json({ error: error.message }, { status: 401 });
     }
+
+    if (
+      useRedirect &&
+      data.session &&
+      env.ok &&
+      countSupabaseAuthCookiesOnResponse(response) === 0
+    ) {
+      persistSupabaseSessionOnResponse(response, env.url, data.session);
+    }
+
     return response;
   } catch {
     return NextResponse.json({ error: "Sign-in service unavailable" }, { status: 503 });
