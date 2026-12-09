@@ -16,14 +16,8 @@ export async function createClient() {
         getAll() {
           return cookieStore.getAll();
         },
-        setAll(cookiesToSet: CookieToSet[]) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options),
-            );
-          } catch {
-            // Server Component — cookie writes happen in middleware / route handlers.
-          }
+        setAll(_cookiesToSet: CookieToSet[]) {
+          // Cookie writes belong in middleware and route handlers only.
         },
       },
     },

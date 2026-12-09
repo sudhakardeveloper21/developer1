@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { submitCompleteSignInForm } from "@/lib/auth/complete-sign-in-client";
 
 /** Recover when browser still has a Supabase session but server cookies are missing. */
 export function ResumeSessionOnLogin({ nextPath }: { nextPath?: string }) {
@@ -26,19 +24,6 @@ export function ResumeSessionOnLogin({ nextPath }: { nextPath?: string }) {
         return;
       }
 
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) return;
-
-      submitCompleteSignInForm(
-        {
-          access_token: session.access_token,
-          refresh_token: session.refresh_token,
-        },
-        nextPath,
-      );
     })();
   }, [nextPath]);
 

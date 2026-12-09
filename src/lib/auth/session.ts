@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { unstable_noStore as noStore } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/constants/roles";
 import { headers } from "next/headers";
@@ -53,6 +54,7 @@ type UserProfileRow = {
 };
 
 async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
+  noStore();
   const supabase = await createClient();
 
   const {
