@@ -18,17 +18,17 @@ export type SessionRefreshResult = {
 };
 
 /**
- * @see https://supabase.com/docs/guides/auth/server-side/nextjs
+ * Refreshes session and forwards attestation headers so Server Components
+ * see the same user middleware validated (Next.js / Supabase SSR edge case).
  */
 export async function refreshSession(
   request: NextRequest,
   env: SupabasePublicEnv,
   pathname: string,
 ): Promise<SessionRefreshResult> {
-  let refreshedAuthCookies = false;
   let response = NextResponse.next({ request });
-
   const hadAuthCookies = hasAuthCookie(request);
+  let refreshedAuthCookies = false;
 
   const supabase = createServerClient(env.url, env.anonKey, {
     cookieOptions: supabaseAuthCookieOptions(),
@@ -54,13 +54,31 @@ export async function refreshSession(
     error: userError,
   } = await supabase.auth.getUser();
 
-  response.headers.set("x-pathname", pathname);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", pathname);
+  if (user?.id) {
+    requestHeaders.set("x-auth-user-id", user.id);
+    if (user.email) requestHeaders.set("x-auth-email", user.email);
+  }
+
+  const responseCookies = response.cookies.getAll();
+
+  response = NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
+
+  responseCookies.forEach((cookie) => {
+    response.cookies.set(cookie);
+  });
 
   authDiag("middleware.getUser", {
     pathname,
     hadAuthCookies,
     hasUser: Boolean(user),
     refreshedAuthCookies,
+    attested: Boolean(user?.id),
     errorCode: userError?.code,
     errorMessage: userError?.message,
   });

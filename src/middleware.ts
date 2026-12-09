@@ -48,6 +48,18 @@ export async function middleware(request: NextRequest) {
       hadAuthCookies,
     });
 
+    if (
+      !isPublic &&
+      (pathname.startsWith("/crm") || pathname.startsWith("/portal")) &&
+      !user &&
+      !pathname.startsWith("/login")
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.searchParams.set("next", pathname);
+      return NextResponse.redirect(url);
+    }
+
     return response;
   } catch (error) {
     authDiag("middleware.error", {

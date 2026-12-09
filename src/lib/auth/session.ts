@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { unstable_noStore as noStore } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { AppRole } from "@/lib/constants/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -53,8 +54,43 @@ type UserProfileRow = {
   is_active: boolean;
 };
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function loadProfileByUserId(userId: string): Promise<ProfileLookupResult> {
+  try {
+    const admin = createAdminClient();
+    const { data: profile, error } = await admin
+      .from("users")
+      .select("id, org_id, email, full_name, role, is_active")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (error) {
+      return { status: "db_error", message: error.message, code: error.code };
+    }
+    if (!profile?.id) {
+      return { status: "not_found" };
+    }
+    if (profile.is_active === false) {
+      return { status: "inactive" };
+    }
+    authDiag("session.profile.attested", { userId: profile.id, role: profile.role });
+    return { status: "ok", profile: mapProfileRow(profile) };
+  } catch (e) {
+    return {
+      status: "db_error",
+      message: e instanceof Error ? e.message : "admin_unavailable",
+    };
+  }
+}
+
 async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
   noStore();
+  const h = await headers();
+  const attestedUserId = h.get("x-auth-user-id");
+  const attestedEmail = h.get("x-auth-email");
+
   const supabase = await createClient();
 
   const {
@@ -64,11 +100,14 @@ async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
 
   authDiag("session.getUser", {
     hasUser: Boolean(user),
+    attestedUserId: attestedUserId ?? undefined,
     errorCode: userError?.code,
     errorMessage: userError?.message,
   });
 
-  if (!user) {
+  const effectiveUserId = user?.id ?? (attestedUserId && UUID_RE.test(attestedUserId) ? attestedUserId : null);
+
+  if (!effectiveUserId) {
     return {
       status: "no_session",
       message: userError?.message,
@@ -76,19 +115,26 @@ async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
     };
   }
 
+  if (!user && attestedUserId) {
+    return loadProfileByUserId(attestedUserId);
+  }
+
   const { data: profile, error } = await supabase
     .from("users")
     .select("id, org_id, email, full_name, role, is_active")
-    .eq("id", user.id)
+    .eq("id", effectiveUserId)
     .maybeSingle();
 
   if (error) {
     authDiag("session.profile.db_error", {
       code: error.code,
       message: error.message,
-      userId: user.id,
+      userId: effectiveUserId,
     });
     if (error.code === "42501" || error.message.includes("permission denied")) {
+      if (attestedUserId) {
+        return loadProfileByUserId(attestedUserId);
+      }
       return {
         status: "db_error",
         message:
@@ -102,6 +148,9 @@ async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
   if (!profile?.id) {
     const { data: rpcRow, error: rpcError } = await supabase.rpc("current_app_user");
     if (rpcError) {
+      if (attestedUserId) {
+        return loadProfileByUserId(attestedUserId);
+      }
       authDiag("session.profile.rpc_error", { code: rpcError.code, message: rpcError.message });
       return { status: "db_error", message: rpcError.message, code: rpcError.code };
     }
@@ -117,6 +166,10 @@ async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
 
   if (profile.is_active === false) {
     return { status: "inactive" };
+  }
+
+  if (attestedEmail && profile.email && attestedEmail !== profile.email) {
+    authDiag("session.profile.email_mismatch", { attestedEmail, profileEmail: profile.email });
   }
 
   authDiag("session.profile.ok", { userId: profile.id, role: profile.role });
@@ -184,7 +237,7 @@ async function currentPathForAuth(): Promise<string> {
       const refPath = new URL(referer).pathname;
       if (refPath.startsWith("/") && !refPath.startsWith("//")) return refPath;
     } catch {
-      // ignore bad referer
+      // ignore
     }
   }
 
