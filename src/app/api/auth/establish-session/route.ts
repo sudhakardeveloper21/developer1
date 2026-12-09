@@ -31,9 +31,28 @@ export async function POST(request: NextRequest) {
   });
 
   const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (session) {
+    await supabase.auth.setSession({
+      access_token: session.access_token,
+      refresh_token: session.refresh_token,
+    });
+  }
+
+  let {
     data: { user },
     error,
   } = await supabase.auth.getUser();
+
+  if (!user && session) {
+    await supabase.auth.refreshSession();
+    ({
+      data: { user },
+      error,
+    } = await supabase.auth.getUser());
+  }
 
   authDiag("establish-session", {
     hasUser: Boolean(user),

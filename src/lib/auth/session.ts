@@ -55,10 +55,23 @@ type UserProfileRow = {
 async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
   const supabase = await createClient();
 
-  const {
+  let {
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
+
+  if (!user) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session) {
+      await supabase.auth.refreshSession();
+      ({
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser());
+    }
+  }
 
   authDiag("session.getUser", {
     hasUser: Boolean(user),

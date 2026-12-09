@@ -1,5 +1,5 @@
-import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import type { SupabasePublicEnv } from "@/lib/env";
 import { authDiag } from "@/lib/auth/diagnostics";
@@ -16,6 +16,10 @@ export type SessionRefreshResult = {
   hadAuthCookies: boolean;
 };
 
+/**
+ * Refreshes Supabase auth and forwards updated cookies on the request object.
+ * @see https://supabase.com/docs/guides/auth/server-side/nextjs
+ */
 export async function refreshSession(
   request: NextRequest,
   env: SupabasePublicEnv,
@@ -24,9 +28,8 @@ export async function refreshSession(
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pathname", pathname);
 
-  let response = NextResponse.next({
-    request: { headers: requestHeaders },
-  });
+  let refreshedAuthCookies = false;
+  let response = NextResponse.next({ request });
 
   const hadAuthCookies = hasAuthCookie(request);
 
@@ -36,12 +39,11 @@ export async function refreshSession(
         return request.cookies.getAll();
       },
       setAll(cookiesToSet: CookieToSet[]) {
+        refreshedAuthCookies = true;
         cookiesToSet.forEach(({ name, value }) => {
           request.cookies.set(name, value);
         });
-        response = NextResponse.next({
-          request: { headers: requestHeaders },
-        });
+        response = NextResponse.next({ request });
         cookiesToSet.forEach(({ name, value, options }) => {
           response.cookies.set(name, value, options);
         });
@@ -49,15 +51,37 @@ export async function refreshSession(
     },
   });
 
-  const {
+  let {
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
+
+  if (!user && hadAuthCookies) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session) {
+      await supabase.auth.refreshSession();
+      ({
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser());
+    }
+  }
+
+  if (!refreshedAuthCookies) {
+    response = NextResponse.next({
+      request: {
+        headers: requestHeaders,
+      },
+    });
+  }
 
   authDiag("middleware.getUser", {
     pathname,
     hadAuthCookies,
     hasUser: Boolean(user),
+    refreshedAuthCookies,
     errorCode: userError?.code,
     errorMessage: userError?.message,
   });
@@ -69,7 +93,6 @@ export async function refreshSession(
   };
 }
 
-/** Copy session cookies onto a redirect (required by Supabase SSR). */
 export function withSessionCookies(target: NextResponse, session: NextResponse): NextResponse {
   session.cookies.getAll().forEach((cookie) => {
     target.cookies.set(cookie);

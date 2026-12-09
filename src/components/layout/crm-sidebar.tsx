@@ -100,6 +100,7 @@ export function CrmSidebar({ role }: { role: AppRole }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 className={cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                   active ? "bg-white/15" : "hover:bg-white/10",
@@ -139,6 +140,7 @@ export function CrmSidebar({ role }: { role: AppRole }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 className={cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                   active ? "bg-white/15" : "hover:bg-white/10",

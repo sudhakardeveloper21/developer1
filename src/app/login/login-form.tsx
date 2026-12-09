@@ -129,7 +129,17 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       return;
     }
 
-    await fetch("/api/auth/establish-session", { method: "POST", credentials: "same-origin" });
+    const bridge = await fetch("/api/auth/establish-session", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    if (!bridge.ok) {
+      setVerifyLoading(false);
+      setInlineError(
+        "Signed in, but server cookies could not start. Refresh the page and try again, or use password sign-in.",
+      );
+      return;
+    }
     window.location.assign(sessionRedirectUrl(nextPath));
   }
 
