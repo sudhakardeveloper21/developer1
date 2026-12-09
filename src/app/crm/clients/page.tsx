@@ -4,6 +4,7 @@ import { canAdministerClientAccounts } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { CrmPageHeader } from "@/components/crm/crm-page-header";
 import { AddClientDialog } from "@/components/crm/add-client-dialog";
+import { RegisterClientForm } from "@/components/crm/register-client-form";
 
 export default async function ClientsPage() {
   const profile = await requireStaff();
@@ -24,12 +25,19 @@ export default async function ClientsPage() {
         subtitle="Register clients by domain (real estate, education, industry, …). They add tasks in the portal; you assign staff on Tasks."
         action={<AddClientDialog />}
       />
+      <section className="rounded-lg border border-brand-border bg-white p-4">
+        <h3 className="text-sm font-semibold text-brand-navy">Register client</h3>
+        <p className="mt-1 text-xs text-brand-dark/60">Choose a domain (real estate, education, industry, …).</p>
+        <div className="mt-4">
+          <RegisterClientForm />
+        </div>
+      </section>
       <div className="rounded-lg border border-brand-border bg-white">
         <table className="w-full text-sm">
           <thead className="bg-brand-crm text-left">
             <tr>
               <th className="px-4 py-3">Business</th>
-              <th className="px-4 py-3">Domain / industry</th>
+              <th className="px-4 py-3">Domain</th>
               <th className="px-4 py-3">Contact</th>
             </tr>
           </thead>

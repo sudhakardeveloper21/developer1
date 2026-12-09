@@ -1,6 +1,7 @@
 import type { AppRole } from "@/lib/constants/roles";
 import { INTERNAL_ROLES, ROLE_LABELS } from "@/lib/constants/roles";
 import { HIDDEN_STAFF_APP_ROLES } from "@/lib/permissions";
+import { STAFF_DEPARTMENT_OPTIONS } from "@/lib/constants/staff-departments";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const STAFF_ROLE_CATALOG_KEY = "staff_role_catalog";
@@ -44,7 +45,11 @@ export function filterAdminStaffRoleCatalog(entries: StaffRoleCatalogEntry[]): S
 }
 
 export function catalogFromDefaults(): StaffRoleCatalogEntry[] {
-  return DEFAULT_STAFF_ROLE_CATALOG.map((e) => ({ ...e }));
+  return STAFF_DEPARTMENT_OPTIONS.map((d) => ({
+    id: d.id,
+    label: d.label,
+    appRole: d.appRole,
+  }));
 }
 
 export function fallbackCatalogFromEnum(): StaffRoleCatalogEntry[] {

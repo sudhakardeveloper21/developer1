@@ -2,6 +2,7 @@
 export const CLIENT_DOMAIN_OPTIONS = [
   "Real estate",
   "Education",
+  "Industry",
   "Manufacturing & industry",
   "Healthcare",
   "Food & beverage",

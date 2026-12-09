@@ -8,6 +8,7 @@ import type { AppRole } from "@/lib/constants/roles";
 import { isHiddenStaffAppRole } from "@/lib/services/staff-role-catalog";
 import { CrmPageHeader } from "@/components/crm/crm-page-header";
 import { AddStaffDialog } from "@/components/crm/add-staff-dialog";
+import { RegisterStaffForm } from "@/components/crm/register-staff-form";
 
 function roleLabelForUser(
   catalog: Awaited<ReturnType<typeof getStaffRoleCatalog>>,
@@ -45,16 +46,23 @@ export default async function StaffPage() {
     <div className="space-y-4">
       <CrmPageHeader
         title="Staff"
-        subtitle="Register employees with a role. After clients add tasks in the portal, assign staff on each task."
+        subtitle="Pick a department from the dropdown when registering. Assign staff to client tasks on Tasks."
         action={<AddStaffDialog roleOptions={catalog} />}
       />
+      <section className="rounded-lg border border-brand-border bg-white p-4">
+        <h3 className="text-sm font-semibold text-brand-navy">Register staff</h3>
+        <p className="mt-1 text-xs text-brand-dark/60">Department sets what they can access in CRM.</p>
+        <div className="mt-4">
+          <RegisterStaffForm roleOptions={catalog} />
+        </div>
+      </section>
       <div className="rounded-lg border border-brand-border bg-white">
         <table className="w-full text-sm">
           <thead className="bg-brand-crm text-left">
             <tr>
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Email</th>
-              <th className="px-4 py-3">Role</th>
+              <th className="px-4 py-3">Department</th>
               <th className="px-4 py-3">Active</th>
             </tr>
           </thead>
