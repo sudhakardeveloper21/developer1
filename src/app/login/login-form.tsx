@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OtpInput } from "@/components/auth/otp-input";
 import { EMAIL_OTP_LENGTH, OTP_RESEND_SECONDS } from "@/lib/auth/otp";
-import { messageForOtpSendError, messageForOtpVerifyError } from "@/lib/auth/otp-errors";
+import { messageForOtpSendError } from "@/lib/auth/otp-errors";
 import {
   messageForPasswordResetError,
 } from "@/lib/auth/password-errors";
@@ -34,7 +34,6 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
   const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState("");
   const [sendLoading, setSendLoading] = useState(false);
-  const [verifyLoading, setVerifyLoading] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
 
@@ -58,24 +57,6 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
     const t = window.setTimeout(() => setResendIn((s) => s - 1), 1000);
     return () => window.clearTimeout(t);
   }, [resendIn]);
-
-  const completeLoginRedirect = useCallback(async () => {
-    try {
-      await fetch("/api/auth/ensure-demo-profile", {
-        method: "POST",
-        credentials: "same-origin",
-      });
-    } catch {
-      /* optional bootstrap */
-    }
-
-    const params = new URLSearchParams();
-    if (nextPath?.startsWith("/")) params.set("next", nextPath);
-
-    // Full navigation so HttpOnly auth cookies from server sign-in reach the app.
-    const q = params.toString();
-    window.location.assign(q ? `/api/auth/session-redirect?${q}` : "/api/auth/session-redirect");
-  }, [nextPath]);
 
   function validateEmail(): string | null {
     const trimmed = email.trim().toLowerCase();
@@ -109,29 +90,6 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       title: "Check your inbox",
       description: `We sent a ${EMAIL_OTP_LENGTH}-digit code to ${maskEmail(trimmed)}.`,
     });
-  }
-
-  async function verifyOtp() {
-    setInlineError(null);
-    if (otp.length !== EMAIL_OTP_LENGTH) {
-      setInlineError(`Enter the ${EMAIL_OTP_LENGTH}-digit code from your email.`);
-      return;
-    }
-    setVerifyLoading(true);
-    const res = await fetch("/api/auth/verify-otp", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, token: otp }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    setVerifyLoading(false);
-    if (!res.ok) {
-      setInlineError(messageForOtpVerifyError(body.error ?? "Verification failed"));
-      return;
-    }
-    setOtpStep("success");
-    await completeLoginRedirect();
   }
 
   async function sendPasswordReset(e: React.FormEvent) {
@@ -263,7 +221,14 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
           )}
 
           {showOtpFlow && otpStep === "otp" && (
-            <div className="space-y-5">
+            <>
+            <form method="POST" action="/api/auth/verify-otp" className="space-y-5">
+              <input type="hidden" name="email" value={email} />
+              <input type="hidden" name="token" value={otp} />
+              <input type="hidden" name="redirect" value="1" />
+              {nextPath?.startsWith("/") ? (
+                <input type="hidden" name="next" value={nextPath} />
+              ) : null}
               <p className="text-center text-sm text-brand-dark/75">
                 Enter the code sent to{" "}
                 <span className="font-medium text-brand-navy">{maskEmail(email)}</span>
@@ -272,23 +237,16 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
                 length={EMAIL_OTP_LENGTH}
                 value={otp}
                 onChange={setOtp}
-                disabled={verifyLoading}
+                disabled={false}
               />
               <Button
-                type="button"
+                type="submit"
                 className="h-11 w-full"
-                disabled={verifyLoading || otp.length !== EMAIL_OTP_LENGTH}
-                onClick={() => void verifyOtp()}
+                disabled={otp.length !== EMAIL_OTP_LENGTH}
               >
-                {verifyLoading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Verifying…
-                  </>
-                ) : (
-                  "Verify and sign in"
-                )}
+                Verify and sign in
               </Button>
+            </form>
               <div className="flex flex-col items-center gap-2 text-sm">
                 <Button
                   type="button"
@@ -311,7 +269,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
                   Use a different email
                 </button>
               </div>
-            </div>
+            </>
           )}
 
           {signInMethod === "password" && !forgotPassword && (
