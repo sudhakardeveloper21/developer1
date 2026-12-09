@@ -48,23 +48,10 @@ export async function refreshSession(
     },
   });
 
-  let {
+  const {
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
-
-  if (!user && hadAuthCookies) {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session) {
-      await supabase.auth.refreshSession();
-      ({
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser());
-    }
-  }
 
   response.headers.set("x-middleware-pathname", pathname);
 

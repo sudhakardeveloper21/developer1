@@ -13,7 +13,7 @@ import {
   messageForPasswordResetError,
 } from "@/lib/auth/password-errors";
 import { toast } from "@/hooks/use-toast";
-import { completeSignInWithTokens } from "@/lib/auth/complete-sign-in-client";
+import { submitCompleteSignInForm } from "@/lib/auth/complete-sign-in-client";
 import { cn } from "@/lib/utils";
 
 type SignInMethod = "otp" | "password";
@@ -129,19 +129,13 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       return;
     }
 
-    const result = await completeSignInWithTokens(
+    submitCompleteSignInForm(
       {
         access_token: session.access_token,
         refresh_token: session.refresh_token,
       },
       nextPath,
     );
-    if (result !== "ok") {
-      setVerifyLoading(false);
-      setInlineError(
-        "Signed in, but server cookies could not start. Refresh the page and try again, or use password sign-in.",
-      );
-    }
   }
 
   async function sendPasswordReset(e: React.FormEvent) {

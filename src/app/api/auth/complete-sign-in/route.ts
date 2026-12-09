@@ -72,6 +72,24 @@ async function resolveRole(
   return { ok: false, reason: "profile_missing" };
 }
 
+async function readTokenBody(request: NextRequest) {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    return bodySchema.safeParse(await request.json());
+  }
+  if (
+    contentType.includes("application/x-www-form-urlencoded") ||
+    contentType.includes("multipart/form-data")
+  ) {
+    const form = await request.formData();
+    return bodySchema.safeParse({
+      access_token: form.get("access_token"),
+      refresh_token: form.get("refresh_token"),
+    });
+  }
+  return bodySchema.safeParse(null);
+}
+
 /** OTP bridge: set HttpOnly cookies and redirect in one response. */
 export async function POST(request: NextRequest) {
   const env = getSupabasePublicEnv();
@@ -79,7 +97,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "configuration" }, { status: 503 });
   }
 
-  const parsed = bodySchema.safeParse(await request.json());
+  const parsed = await readTokenBody(request);
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
