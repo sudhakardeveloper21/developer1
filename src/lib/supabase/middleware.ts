@@ -18,7 +18,6 @@ export type SessionRefreshResult = {
 };
 
 /**
- * Refreshes Supabase auth and forwards updated cookies on the request object.
  * @see https://supabase.com/docs/guides/auth/server-side/nextjs
  */
 export async function refreshSession(
@@ -55,7 +54,7 @@ export async function refreshSession(
     error: userError,
   } = await supabase.auth.getUser();
 
-  response.headers.set("x-middleware-pathname", pathname);
+  response.headers.set("x-pathname", pathname);
 
   authDiag("middleware.getUser", {
     pathname,

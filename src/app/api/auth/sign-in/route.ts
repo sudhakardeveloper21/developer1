@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
 
@@ -23,7 +23,7 @@ async function parseBody(request: Request) {
   };
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const parsed = schema.safeParse(await parseBody(request));
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid email or password" }, { status: 400 });
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     : NextResponse.json({ ok: true });
 
   try {
-    const supabase = await createRouteHandlerClient(response);
+    const supabase = createRouteHandlerClient(request, response);
     const { error } = await supabase.auth.signInWithPassword({
       email: parsed.data.email.trim().toLowerCase(),
       password: parsed.data.password,

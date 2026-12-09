@@ -21,7 +21,7 @@ function loginRedirect(request: NextRequest, error: string | null, next?: string
 }
 
 async function attachSessionToResponse(request: NextRequest, response: NextResponse) {
-  const supabase = await createRouteHandlerClient(response);
+  const supabase = createRouteHandlerClient(request, response);
   await supabase.auth.getUser();
   return response;
 }

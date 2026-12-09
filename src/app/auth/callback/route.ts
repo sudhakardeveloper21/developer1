@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
 
   const finish = async (
     sessionResponse: NextResponse,
-    supabase: Awaited<ReturnType<typeof createRouteHandlerClient>>,
+    supabase: ReturnType<typeof createRouteHandlerClient>,
   ) => {
     const {
       data: { user },
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
   if (tokenHash && otpType) {
     const sessionResponse = NextResponse.redirect(new URL(safeNext, origin));
     try {
-      const supabase = await createRouteHandlerClient(sessionResponse);
+      const supabase = createRouteHandlerClient(request, sessionResponse);
       const { error } = await supabase.auth.verifyOtp({
         token_hash: tokenHash,
         type: otpType as EmailOtpType,
@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
   if (code) {
     const sessionResponse = NextResponse.redirect(new URL(safeNext, origin));
     try {
-      const supabase = await createRouteHandlerClient(sessionResponse);
+      const supabase = createRouteHandlerClient(request, sessionResponse);
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) {
         authDiag("callback.exchange.error", { message: error.message });

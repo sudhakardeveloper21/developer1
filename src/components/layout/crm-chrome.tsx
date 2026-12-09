@@ -1,12 +1,16 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth/session";
+import type { SessionProfile } from "@/lib/auth/session";
 import { CrmTopNavTabs } from "@/components/layout/crm-top-nav-tabs";
 import { CrmSidebar } from "@/components/layout/crm-sidebar";
 import { Button } from "@/components/ui/button";
 
-export async function CrmChrome({ children }: { children: React.ReactNode }) {
-  const profile = await requireStaff();
-
+export function CrmChrome({
+  profile,
+  children,
+}: {
+  profile: SessionProfile;
+  children: React.ReactNode;
+}) {
   return (
     <div className="crm-shell flex min-h-screen flex-col">
       <div className="bg-brand-navy text-white">

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
 
@@ -6,7 +6,7 @@ const schema = z.object({
   password: z.string().min(8),
 });
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const parsed = schema.safeParse(await request.json());
   if (!parsed.success) {
     return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
 
   const response = NextResponse.json({ ok: true });
   try {
-    const supabase = await createRouteHandlerClient(response);
+    const supabase = createRouteHandlerClient(request, response);
     const {
       data: { user },
     } = await supabase.auth.getUser();

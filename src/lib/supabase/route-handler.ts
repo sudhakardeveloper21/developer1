@@ -1,25 +1,23 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { type NextRequest, NextResponse } from "next/server";
 import { getSupabasePublicEnv } from "@/lib/env";
-import { NextResponse } from "next/server";
+import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
-/** Supabase client for Route Handlers (can read/write auth cookies). */
-export async function createRouteHandlerClient(response: NextResponse) {
+/** Supabase client for route handlers — read request cookies, write response cookies. */
+export function createRouteHandlerClient(request: NextRequest, response: NextResponse) {
   const env = getSupabasePublicEnv();
   if (!env.ok) throw new Error("Supabase not configured");
 
-  const cookieStore = await cookies();
-
   return createServerClient(env.url, env.anonKey, {
+    cookieOptions: supabaseAuthCookieOptions(),
     cookies: {
       getAll() {
-        return cookieStore.getAll();
+        return request.cookies.getAll();
       },
       setAll(cookiesToSet: CookieToSet[]) {
         cookiesToSet.forEach(({ name, value, options }) => {
-          cookieStore.set(name, value, options);
           response.cookies.set(name, value, options);
         });
       },

@@ -175,7 +175,7 @@ export async function requireProfile(nextPath?: string): Promise<SessionProfile>
 
 async function currentPathForAuth(): Promise<string> {
   const h = await headers();
-  const path = h.get("x-pathname");
+  const path = h.get("x-pathname") ?? h.get("x-middleware-pathname");
   if (path && path.startsWith("/") && !path.startsWith("//")) return path;
 
   const referer = h.get("referer");

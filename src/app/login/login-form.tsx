@@ -83,16 +83,16 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
     const trimmed = validateEmail();
     if (!trimmed) return;
     setSendLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOtp({
-      email: trimmed,
-      options: {
-        shouldCreateUser: false,
-      },
+    const res = await fetch("/api/auth/send-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ email: trimmed }),
     });
     setSendLoading(false);
-    if (error) {
-      setInlineError(messageForOtpSendError(error.message));
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      setInlineError(messageForOtpSendError(body?.error ?? "Could not send code."));
       return;
     }
     setEmail(trimmed);
