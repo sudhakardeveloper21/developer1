@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -26,16 +25,23 @@ export default function UpdatePasswordPage() {
       return;
     }
     setLoading(true);
-    const supabase = createClient();
-    const { error: updateError } = await supabase.auth.updateUser({ password });
+    const res = await fetch("/api/auth/update-password", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
     setLoading(false);
-    if (updateError) {
-      setError(updateError.message);
+    if (!res.ok) {
+      setError(body.error ?? "Could not save password. Open the email link again.");
       return;
     }
     setDone(true);
-    const res = await fetch("/api/auth/session-redirect?redirect=0");
-    const data = (await res.json()) as { path?: string };
+    const redirect = await fetch("/api/auth/session-redirect?redirect=0", {
+      credentials: "same-origin",
+    });
+    const data = (await redirect.json()) as { path?: string };
     if (data.path) window.location.assign(data.path);
     else window.location.assign("/login");
   }
