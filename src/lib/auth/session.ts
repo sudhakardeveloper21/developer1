@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { createClient, trustedAuthUserId } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { AppRole } from "@/lib/constants/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -47,17 +48,36 @@ async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
   const supabase = await createClient();
   const middlewareUserId = await trustedAuthUserId();
 
-  const {
+  let {
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
+
+  if (!user) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session) {
+      await supabase.auth.refreshSession();
+      ({
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser());
+    }
+  }
 
   if (user) {
     return lookupSessionProfileWithUser(supabase, user);
   }
 
   if (middlewareUserId) {
-    return lookupSessionProfileWithUser(supabase, { id: middlewareUserId });
+    const trusted = await lookupSessionProfileWithUser(supabase, { id: middlewareUserId });
+    if (trusted.status !== "db_error") {
+      return trusted;
+    }
+    const adminTrusted = await lookupSessionProfileWithAdmin(middlewareUserId);
+    if (adminTrusted) return adminTrusted;
+    return trusted;
   }
 
   if (userError) {
@@ -75,6 +95,26 @@ async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
 }
 
 export const lookupSessionProfile = cache(lookupSessionProfileUncached);
+
+async function lookupSessionProfileWithAdmin(userId: string): Promise<ProfileLookupResult | null> {
+  try {
+    const admin = createAdminClient();
+    const { data: profile, error } = await admin
+      .from("users")
+      .select("id, org_id, email, full_name, role, is_active")
+      .eq("id", userId)
+      .maybeSingle();
+    if (error || !profile?.id) {
+      return null;
+    }
+    if (profile.is_active === false) {
+      return { status: "inactive" };
+    }
+    return { status: "ok", profile: mapProfileRow(profile) };
+  } catch {
+    return null;
+  }
+}
 
 async function lookupSessionProfileWithUser(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -99,6 +139,11 @@ async function lookupSessionProfileWithUser(
   let row: UserProfileRow | null = profile;
 
   if (error || !row) {
+    const adminFallback = await lookupSessionProfileWithAdmin(user.id);
+    if (adminFallback) {
+      return adminFallback;
+    }
+
     const { data: rpcRow, error: rpcError } = await supabase.rpc("current_app_user");
     if (rpcError || !rpcRow) {
       if (error) {

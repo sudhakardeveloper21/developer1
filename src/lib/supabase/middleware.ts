@@ -62,6 +62,11 @@ export async function updateSession(
     }
   }
 
+  const trustedFromRequest = request.cookies.get(AUTH_USER_ID_COOKIE)?.value;
+  const hasSupabaseSessionCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.includes("-auth-token"));
+
   if (user && isTrustedUserId(user.id)) {
     requestHeaders.set(MIDDLEWARE_USER_ID_HEADER, user.id);
     const nextResponse = NextResponse.next({
@@ -70,7 +75,19 @@ export async function updateSession(
     applyCookies(nextResponse, pendingCookies);
     nextResponse.cookies.set(AUTH_USER_ID_COOKIE, user.id, authUserCookieOptions(secure));
     response = nextResponse;
-  } else {
+  } else if (isTrustedUserId(trustedFromRequest)) {
+    requestHeaders.set(MIDDLEWARE_USER_ID_HEADER, trustedFromRequest);
+    const nextResponse = NextResponse.next({
+      request: { headers: requestHeaders },
+    });
+    applyCookies(nextResponse, pendingCookies);
+    nextResponse.cookies.set(
+      AUTH_USER_ID_COOKIE,
+      trustedFromRequest,
+      authUserCookieOptions(secure),
+    );
+    response = nextResponse;
+  } else if (!hasSupabaseSessionCookie) {
     response.cookies.delete(AUTH_USER_ID_COOKIE);
   }
 

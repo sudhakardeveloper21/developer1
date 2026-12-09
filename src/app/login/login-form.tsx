@@ -11,7 +11,6 @@ import { EMAIL_OTP_LENGTH, OTP_RESEND_SECONDS } from "@/lib/auth/otp";
 import { messageForOtpSendError, messageForOtpVerifyError } from "@/lib/auth/otp-errors";
 import {
   messageForPasswordResetError,
-  messageForPasswordSignInError,
 } from "@/lib/auth/password-errors";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -36,7 +35,6 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
   const [otp, setOtp] = useState("");
   const [sendLoading, setSendLoading] = useState(false);
   const [verifyLoading, setVerifyLoading] = useState(false);
-  const [passwordLoading, setPasswordLoading] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
 
@@ -132,33 +130,6 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       setInlineError(messageForOtpVerifyError(body.error ?? "Verification failed"));
       return;
     }
-    setOtpStep("success");
-    await completeLoginRedirect();
-  }
-
-  async function signInWithPassword(e: React.FormEvent) {
-    e.preventDefault();
-    setInlineError(null);
-    const trimmed = validateEmail();
-    if (!trimmed) return;
-    if (!password) {
-      setInlineError("Enter your password.");
-      return;
-    }
-    setPasswordLoading(true);
-    const res = await fetch("/api/auth/sign-in", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: trimmed, password }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    setPasswordLoading(false);
-    if (!res.ok) {
-      setInlineError(messageForPasswordSignInError(body.error ?? "Sign-in failed"));
-      return;
-    }
-    setEmail(trimmed);
     setOtpStep("success");
     await completeLoginRedirect();
   }
@@ -344,12 +315,17 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
           )}
 
           {signInMethod === "password" && !forgotPassword && (
-            <form onSubmit={signInWithPassword} className="space-y-4">
+            <form method="POST" action="/api/auth/sign-in" className="space-y-4">
+              {nextPath?.startsWith("/") ? (
+                <input type="hidden" name="next" value={nextPath} />
+              ) : null}
+              <input type="hidden" name="redirect" value="1" />
               <label className="block text-sm font-medium text-brand-navy" htmlFor="login-email-pw">
                 Email
               </label>
               <Input
                 id="login-email-pw"
+                name="email"
                 type="email"
                 required
                 autoComplete="email"
@@ -364,6 +340,7 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
               <div className="relative">
                 <Input
                   id="login-password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
                   required
                   autoComplete="current-password"
@@ -381,15 +358,8 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-              <Button type="submit" className="h-11 w-full" disabled={passwordLoading}>
-                {passwordLoading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Signing in…
-                  </>
-                ) : (
-                  "Sign in"
-                )}
+              <Button type="submit" className="h-11 w-full">
+                Sign in
               </Button>
               <button
                 type="button"
