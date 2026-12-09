@@ -8,13 +8,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OtpInput } from "@/components/auth/otp-input";
 import { EMAIL_OTP_LENGTH, OTP_RESEND_SECONDS } from "@/lib/auth/otp";
-import { messageForOtpSendError, messageForOtpVerifyError } from "@/lib/auth/otp-errors";
+import { messageForOtpSendError } from "@/lib/auth/otp-errors";
 import {
   messageForPasswordResetError,
 } from "@/lib/auth/password-errors";
 import { toast } from "@/hooks/use-toast";
-import { submitCompleteSignInForm } from "@/lib/auth/complete-sign-in-client";
 import { cn } from "@/lib/utils";
+
+function completeSignInAction(nextPath?: string): string {
+  const params = new URLSearchParams();
+  if (nextPath?.startsWith("/") && !nextPath.startsWith("//")) {
+    params.set("next", nextPath);
+  }
+  const q = params.toString();
+  return q ? `/api/auth/complete-sign-in?${q}` : "/api/auth/complete-sign-in";
+}
 
 type SignInMethod = "otp" | "password";
 type OtpStep = "email" | "otp" | "success";
@@ -35,7 +43,6 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
   const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState("");
   const [sendLoading, setSendLoading] = useState(false);
-  const [verifyLoading, setVerifyLoading] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
 
@@ -96,46 +103,6 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       title: "Check your inbox",
       description: `We sent a ${EMAIL_OTP_LENGTH}-digit code to ${maskEmail(trimmed)}.`,
     });
-  }
-
-  async function verifyOtpSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setInlineError(null);
-    const trimmedEmail = email.trim().toLowerCase();
-    const code = otp.replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH);
-    if (code.length !== EMAIL_OTP_LENGTH) {
-      setInlineError(`Enter the ${EMAIL_OTP_LENGTH}-digit code from your email.`);
-      return;
-    }
-    setVerifyLoading(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.verifyOtp({
-      email: trimmedEmail,
-      token: code,
-      type: "email",
-    });
-    if (error) {
-      setVerifyLoading(false);
-      setInlineError(messageForOtpVerifyError(error.message));
-      return;
-    }
-
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      setVerifyLoading(false);
-      setInlineError(
-        "Code accepted but the session did not start. Request a new code, wait 60 seconds, then try again.",
-      );
-      return;
-    }
-
-    submitCompleteSignInForm(
-      {
-        access_token: session.access_token,
-        refresh_token: session.refresh_token,
-      },
-      nextPath,
-    );
   }
 
   async function sendPasswordReset(e: React.FormEvent) {
@@ -268,32 +235,37 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
 
           {showOtpFlow && otpStep === "otp" && (
             <>
-            <form onSubmit={(e) => void verifyOtpSubmit(e)} className="space-y-5">
+            <form
+              method="POST"
+              action={completeSignInAction(nextPath)}
+              className="space-y-5"
+              onSubmit={(e) => {
+                const code = otp.replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH);
+                if (code.length !== EMAIL_OTP_LENGTH) {
+                  e.preventDefault();
+                  setInlineError(`Enter the ${EMAIL_OTP_LENGTH}-digit code from your email.`);
+                }
+              }}
+            >
+              <input type="hidden" name="email" value={email.trim().toLowerCase()} />
+              <input
+                type="hidden"
+                name="token"
+                value={otp.replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH)}
+              />
               <p className="text-center text-sm text-brand-dark/75">
                 Enter the {EMAIL_OTP_LENGTH}-digit <strong>sign-in code</strong> from your newest
                 email to{" "}
                 <span className="font-medium text-brand-navy">{maskEmail(email)}</span>.
                 Password-reset emails use a link, not this code.
               </p>
-              <OtpInput
-                length={EMAIL_OTP_LENGTH}
-                value={otp}
-                onChange={setOtp}
-                disabled={verifyLoading}
-              />
+              <OtpInput length={EMAIL_OTP_LENGTH} value={otp} onChange={setOtp} />
               <Button
                 type="submit"
                 className="h-11 w-full"
-                disabled={verifyLoading || otp.replace(/\D/g, "").length !== EMAIL_OTP_LENGTH}
+                disabled={otp.replace(/\D/g, "").length !== EMAIL_OTP_LENGTH}
               >
-                {verifyLoading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Verifying…
-                  </>
-                ) : (
-                  "Verify and sign in"
-                )}
+                Verify and sign in
               </Button>
             </form>
               <div className="flex flex-col items-center gap-2 text-sm">

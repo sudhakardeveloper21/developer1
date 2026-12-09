@@ -6,14 +6,25 @@ import { getSupabasePublicEnv } from "@/lib/env";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 import { ensureDemoPortalProfile } from "@/lib/auth/ensure-demo-portal-profile";
 import { authDiag } from "@/lib/auth/diagnostics";
+import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
 import type { AppRole } from "@/lib/constants/roles";
+import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
-const bodySchema = z.object({
+const tokenSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1),
 });
+
+const otpSchema = z.object({
+  email: z.string().email(),
+  token: z.string().min(EMAIL_OTP_LENGTH).max(12),
+});
+
+type SignInPayload =
+  | { kind: "otp"; email: string; token: string }
+  | { kind: "tokens"; access_token: string; refresh_token: string };
 
 function loginUrl(request: NextRequest, error: string, next?: string | null) {
   const url = request.nextUrl.clone();
@@ -25,11 +36,7 @@ function loginUrl(request: NextRequest, error: string, next?: string | null) {
   return url;
 }
 
-function redirectWithCookies(
-  request: NextRequest,
-  pathOrUrl: URL,
-  cookiesToSet: CookieToSet[],
-): NextResponse {
+function redirectWithCookies(pathOrUrl: URL, cookiesToSet: CookieToSet[]): NextResponse {
   const response = NextResponse.redirect(pathOrUrl, 303);
   cookiesToSet.forEach(({ name, value, options }) => {
     response.cookies.set(name, value, options);
@@ -72,33 +79,57 @@ async function resolveRole(
   return { ok: false, reason: "profile_missing" };
 }
 
-async function readTokenBody(request: NextRequest) {
+async function parseSignInPayload(request: NextRequest): Promise<SignInPayload | null> {
   const contentType = request.headers.get("content-type") ?? "";
+
   if (contentType.includes("application/json")) {
-    return bodySchema.safeParse(await request.json());
+    const raw = await request.json();
+    const otp = otpSchema.safeParse(raw);
+    if (otp.success) {
+      return {
+        kind: "otp",
+        email: otp.data.email.trim().toLowerCase(),
+        token: otp.data.token.replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH),
+      };
+    }
+    const tokens = tokenSchema.safeParse(raw);
+    if (tokens.success) return { kind: "tokens", ...tokens.data };
+    return null;
   }
+
   if (
     contentType.includes("application/x-www-form-urlencoded") ||
     contentType.includes("multipart/form-data")
   ) {
     const form = await request.formData();
-    return bodySchema.safeParse({
+    const email = String(form.get("email") ?? "").trim().toLowerCase();
+    const tokenRaw = String(form.get("token") ?? "");
+    if (email && tokenRaw) {
+      const token = tokenRaw.replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH);
+      if (token.length === EMAIL_OTP_LENGTH && z.string().email().safeParse(email).success) {
+        return { kind: "otp", email, token };
+      }
+    }
+    const tokens = tokenSchema.safeParse({
       access_token: form.get("access_token"),
       refresh_token: form.get("refresh_token"),
     });
+    if (tokens.success) return { kind: "tokens", ...tokens.data };
+    return null;
   }
-  return bodySchema.safeParse(null);
+
+  return null;
 }
 
-/** OTP bridge: set HttpOnly cookies and redirect in one response. */
+/** Verify OTP or accept tokens, set auth cookies, redirect to CRM/portal. */
 export async function POST(request: NextRequest) {
   const env = getSupabasePublicEnv();
   if (!env.ok) {
     return NextResponse.json({ error: "configuration" }, { status: 503 });
   }
 
-  const parsed = await readTokenBody(request);
-  if (!parsed.success) {
+  const payload = await parseSignInPayload(request);
+  if (!payload) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
 
@@ -106,6 +137,7 @@ export async function POST(request: NextRequest) {
   const pendingCookies: CookieToSet[] = [];
 
   const supabase = createServerClient(env.url, env.anonKey, {
+    cookieOptions: supabaseAuthCookieOptions(),
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -116,14 +148,25 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  const { error: setError } = await supabase.auth.setSession({
-    access_token: parsed.data.access_token,
-    refresh_token: parsed.data.refresh_token,
-  });
-
-  if (setError) {
-    authDiag("complete-sign-in.setSession", { message: setError.message, code: setError.code });
-    return redirectWithCookies(request, loginUrl(request, "session_invalid", next), pendingCookies);
+  if (payload.kind === "otp") {
+    const { error: otpError } = await supabase.auth.verifyOtp({
+      email: payload.email,
+      token: payload.token,
+      type: "email",
+    });
+    if (otpError) {
+      authDiag("complete-sign-in.verifyOtp", { message: otpError.message, code: otpError.code });
+      return redirectWithCookies(loginUrl(request, "otp_invalid", next), pendingCookies);
+    }
+  } else {
+    const { error: setError } = await supabase.auth.setSession({
+      access_token: payload.access_token,
+      refresh_token: payload.refresh_token,
+    });
+    if (setError) {
+      authDiag("complete-sign-in.setSession", { message: setError.message, code: setError.code });
+      return redirectWithCookies(loginUrl(request, "session_invalid", next), pendingCookies);
+    }
   }
 
   const {
@@ -133,12 +176,12 @@ export async function POST(request: NextRequest) {
 
   if (!user) {
     authDiag("complete-sign-in.noUser", { message: userError?.message, code: userError?.code });
-    return redirectWithCookies(request, loginUrl(request, "session_invalid", next), pendingCookies);
+    return redirectWithCookies(loginUrl(request, "session_invalid", next), pendingCookies);
   }
 
   const roleResult = await resolveRole(supabase, user.id, user.email ?? "");
   if (!roleResult.ok) {
-    return redirectWithCookies(request, loginUrl(request, roleResult.reason, next), pendingCookies);
+    return redirectWithCookies(loginUrl(request, roleResult.reason, next), pendingCookies);
   }
 
   const path = safeRedirectPathAfterLogin(next ?? undefined, roleResult.role);
@@ -146,7 +189,8 @@ export async function POST(request: NextRequest) {
     path,
     role: roleResult.role,
     cookieCount: pendingCookies.length,
+    via: payload.kind,
   });
 
-  return redirectWithCookies(request, new URL(path, request.url), pendingCookies);
+  return redirectWithCookies(new URL(path, request.url), pendingCookies);
 }

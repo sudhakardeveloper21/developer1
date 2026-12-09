@@ -3,6 +3,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import type { SupabasePublicEnv } from "@/lib/env";
 import { authDiag } from "@/lib/auth/diagnostics";
+import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -31,6 +32,7 @@ export async function refreshSession(
   const hadAuthCookies = hasAuthCookie(request);
 
   const supabase = createServerClient(env.url, env.anonKey, {
+    cookieOptions: supabaseAuthCookieOptions(),
     cookies: {
       getAll() {
         return request.cookies.getAll();
