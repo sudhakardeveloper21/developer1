@@ -188,6 +188,17 @@ async function currentPathForAuth(): Promise<string> {
   const h = await headers();
   const path = h.get("x-pathname");
   if (path && path.startsWith("/") && !path.startsWith("//")) return path;
+
+  const referer = h.get("referer");
+  if (referer) {
+    try {
+      const refPath = new URL(referer).pathname;
+      if (refPath.startsWith("/") && !refPath.startsWith("//")) return refPath;
+    } catch {
+      // ignore bad referer
+    }
+  }
+
   return "/crm";
 }
 

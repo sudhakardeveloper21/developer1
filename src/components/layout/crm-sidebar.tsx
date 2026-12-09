@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
@@ -97,10 +96,9 @@ export function CrmSidebar({ role }: { role: AppRole }) {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
             return (
-              <Link
+              <a
                 key={item.href}
                 href={item.href}
-                prefetch={false}
                 className={cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                   active ? "bg-white/15" : "hover:bg-white/10",
@@ -108,7 +106,7 @@ export function CrmSidebar({ role }: { role: AppRole }) {
               >
                 <Icon className="h-4 w-4" />
                 {item.label}
-              </Link>
+              </a>
             );
           })}
         {NAV.filter((item) => item.section === "more").some(
@@ -137,10 +135,9 @@ export function CrmSidebar({ role }: { role: AppRole }) {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
             return (
-              <Link
+              <a
                 key={item.href}
                 href={item.href}
-                prefetch={false}
                 className={cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                   active ? "bg-white/15" : "hover:bg-white/10",
@@ -148,7 +145,7 @@ export function CrmSidebar({ role }: { role: AppRole }) {
               >
                 <Icon className="h-4 w-4" />
                 {item.label}
-              </Link>
+              </a>
             );
           })}
       </nav>

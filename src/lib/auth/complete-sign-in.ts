@@ -9,13 +9,12 @@ export function sessionRedirectUrl(nextPath?: string): string {
 }
 
 /** Bridge browser Supabase session to server cookies, then navigate. */
-export async function establishServerSessionAndRedirect(nextPath?: string): Promise<
-  "ok" | "no_session"
-> {
-  const res = await fetch("/api/auth/establish-session", {
-    method: "POST",
-    credentials: "same-origin",
-  });
+export async function establishServerSessionAndRedirect(
+  session: { access_token: string; refresh_token: string },
+  nextPath?: string,
+): Promise<"ok" | "no_session"> {
+  const { establishServerSession } = await import("@/lib/auth/establish-session-client");
+  const res = await establishServerSession(session);
   if (!res.ok) {
     return "no_session";
   }

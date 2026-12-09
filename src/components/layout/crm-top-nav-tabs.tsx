@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
@@ -21,17 +20,16 @@ export function CrmTopNavTabs() {
           ("match" in tab &&
             tab.match?.some((m) => pathname === m || pathname.startsWith(`${m}/`)));
         return (
-          <Link
+          <a
             key={tab.href}
             href={tab.href}
-            prefetch={false}
             className={cn(
               "whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
               active ? "bg-white/15 text-white" : "text-white/75 hover:bg-white/10",
             )}
           >
             {tab.label}
-          </Link>
+          </a>
         );
       })}
     </nav>

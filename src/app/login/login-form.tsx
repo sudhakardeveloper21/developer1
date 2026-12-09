@@ -14,6 +14,7 @@ import {
 } from "@/lib/auth/password-errors";
 import { toast } from "@/hooks/use-toast";
 import { sessionRedirectUrl } from "@/lib/auth/complete-sign-in";
+import { establishServerSession } from "@/lib/auth/establish-session-client";
 import { cn } from "@/lib/utils";
 
 type SignInMethod = "otp" | "password";
@@ -129,9 +130,9 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
       return;
     }
 
-    const bridge = await fetch("/api/auth/establish-session", {
-      method: "POST",
-      credentials: "same-origin",
+    const bridge = await establishServerSession({
+      access_token: session.access_token,
+      refresh_token: session.refresh_token,
     });
     if (!bridge.ok) {
       setVerifyLoading(false);

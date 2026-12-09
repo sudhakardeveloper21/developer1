@@ -25,9 +25,6 @@ export async function refreshSession(
   env: SupabasePublicEnv,
   pathname: string,
 ): Promise<SessionRefreshResult> {
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-pathname", pathname);
-
   let refreshedAuthCookies = false;
   let response = NextResponse.next({ request });
 
@@ -69,13 +66,7 @@ export async function refreshSession(
     }
   }
 
-  if (!refreshedAuthCookies) {
-    response = NextResponse.next({
-      request: {
-        headers: requestHeaders,
-      },
-    });
-  }
+  response.headers.set("x-middleware-pathname", pathname);
 
   authDiag("middleware.getUser", {
     pathname,
