@@ -18,9 +18,20 @@ function isPublicApi(pathname: string): boolean {
   );
 }
 
+const AUTH_COOKIE_HANDOFF = new Set([
+  "/api/auth/complete-sign-in",
+  "/api/auth/sign-in",
+  "/api/auth/session-redirect",
+]);
+
 /** Refresh Supabase session cookies only — authorization happens in layouts / route handlers. */
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (AUTH_COOKIE_HANDOFF.has(pathname)) {
+    return NextResponse.next();
+  }
+
   const isPublic = isPublicPage(pathname) || isPublicApi(pathname);
 
   const env = getSupabasePublicEnv();

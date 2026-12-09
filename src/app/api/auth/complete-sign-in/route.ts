@@ -1,13 +1,16 @@
+import { cookies } from "next/headers";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSupabasePublicEnv, getAppUrl } from "@/lib/env";
 import { authDiag } from "@/lib/auth/diagnostics";
 import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
-import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
 import {
-  countSupabaseAuthCookiesOnResponse,
+  persistSupabaseSessionOnCookieStore,
   persistSupabaseSessionOnResponse,
 } from "@/lib/supabase/persist-session-cookies";
+import type { Session } from "@supabase/supabase-js";
+import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +28,8 @@ const otpSchema = z.object({
 type SignInPayload =
   | { kind: "otp"; email: string; token: string }
   | { kind: "tokens"; access_token: string; refresh_token: string };
+
+type CookieToSet = { name: string; value: string; options: CookieOptions };
 
 function loginRedirect(error: string, next?: string | null) {
   const url = new URL("/login", getAppUrl());
@@ -98,10 +103,25 @@ export async function POST(request: NextRequest) {
   }
 
   const next = request.nextUrl.searchParams.get("next");
-  const response = NextResponse.redirect(sessionRedirectUrl(next), 303);
-  const supabase = createRouteHandlerClient(request, response);
+  const cookieStore = await cookies();
+  const redirectResponse = NextResponse.redirect(sessionRedirectUrl(next), 303);
 
-  let session = null as Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"];
+  const supabase = createServerClient(env.url, env.anonKey, {
+    cookieOptions: supabaseAuthCookieOptions(),
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet: CookieToSet[]) {
+        cookiesToSet.forEach(({ name, value, options }) => {
+          cookieStore.set(name, value, options);
+          redirectResponse.cookies.set(name, value, options);
+        });
+      },
+    },
+  });
+
+  let session: Session | null = null;
 
   if (payload.kind === "otp") {
     const { data, error: otpError } = await supabase.auth.verifyOtp({
@@ -113,7 +133,7 @@ export async function POST(request: NextRequest) {
       authDiag("complete-sign-in.verifyOtp", { message: otpError.message, code: otpError.code });
       return NextResponse.redirect(loginRedirect("otp_invalid", next), 303);
     }
-    session = data.session;
+    session = data.session ?? (await supabase.auth.getSession()).data.session;
   } else {
     const { data, error: setError } = await supabase.auth.setSession({
       access_token: payload.access_token,
@@ -131,17 +151,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
   }
 
-  persistSupabaseSessionOnResponse(response, env.url, session);
+  persistSupabaseSessionOnCookieStore(cookieStore, env.url, session);
+  persistSupabaseSessionOnResponse(redirectResponse, env.url, session);
+
+  const responseCookieCount = redirectResponse.cookies
+    .getAll()
+    .filter((c) => c.name.includes("-auth-token") && c.value).length;
 
   authDiag("complete-sign-in.ok", {
     via: payload.kind,
     userId: session.user.id,
-    cookieCount: countSupabaseAuthCookiesOnResponse(response),
+    responseCookieCount,
   });
 
-  if (countSupabaseAuthCookiesOnResponse(response) === 0) {
+  if (responseCookieCount === 0) {
     return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
   }
 
-  return response;
+  return redirectResponse;
 }

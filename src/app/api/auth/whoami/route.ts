@@ -18,6 +18,10 @@ export async function GET(request: NextRequest) {
     routeGetUser: Boolean(user?.id),
     profileStatus: profile.status,
     authCookieCount,
-    attestedUserId: request.headers.get("x-auth-user-id") ?? null,
+    host: request.nextUrl.host,
+    note:
+      authCookieCount === 0
+        ? "No auth cookies on this request — open after OTP login while on /crm, not from /login."
+        : undefined,
   });
 }

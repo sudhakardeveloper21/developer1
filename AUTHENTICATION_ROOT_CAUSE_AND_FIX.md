@@ -98,4 +98,4 @@ Redeploy that commit in Vercel dashboard.
 
 ## Production deployment
 
-Record the commit SHA from the deploy triggered after this rebuild (`git log -1 --oneline` on `main`).
+**Auth rebuild commit:** `b31652454de5e5699f26117f89932caf2daecee1` (`main`)
