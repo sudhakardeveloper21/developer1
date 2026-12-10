@@ -1,12 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import { authAbsoluteUrl, getSupabasePublicEnv, getSessionSigningSecret } from "@/lib/env";
-import {
-  htmlRedirectTo,
-  htmlRedirectWithAppSession,
-  redirectWithAppSession,
-} from "@/lib/auth/app-session-redirect";
-import { buildLoginHandoffQuery } from "@/lib/auth/login-handoff";
+import { redirectToAuthComplete } from "@/lib/auth/redirect-to-auth-complete";
+import { htmlRedirectWithAppSession, redirectWithAppSession } from "@/lib/auth/app-session-redirect";
 import { persistServerAppSession } from "@/lib/auth/app-session-store";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 import type { AppRole } from "@/lib/constants/roles";
@@ -79,41 +75,20 @@ export async function finishLoginWithSession(
     const sessionPayload = await persistServerAppSession(session);
 
     if (profileError) {
-      return loginSuccessResponse(
-        accountIssueRedirect(appBase, "profile_access", next),
-        sessionPayload,
-        delivery,
-      );
+      const dest = accountIssueRedirect(appBase, "profile_access", next);
+      return redirectToAuthComplete(appBase, sessionPayload, `${dest.pathname}${dest.search}`);
     }
     if (!profile?.role) {
-      return loginSuccessResponse(
-        accountIssueRedirect(appBase, "profile_missing", next),
-        sessionPayload,
-        delivery,
-      );
+      const dest = accountIssueRedirect(appBase, "profile_missing", next);
+      return redirectToAuthComplete(appBase, sessionPayload, `${dest.pathname}${dest.search}`);
     }
     if (profile.is_active === false) {
-      return loginSuccessResponse(
-        accountIssueRedirect(appBase, "profile_inactive", next),
-        sessionPayload,
-        delivery,
-      );
+      const dest = accountIssueRedirect(appBase, "profile_inactive", next);
+      return redirectToAuthComplete(appBase, sessionPayload, `${dest.pathname}${dest.search}`);
     }
 
     const destinationPath = safeRedirectPathAfterLogin(next ?? undefined, profile.role as AppRole);
-
-    if (sessionPayload.v === 3) {
-      const handoff = buildLoginHandoffQuery(sessionPayload.sid, sessionPayload.exp);
-      const finalize = authAbsoluteUrl(appBase, "/auth/complete");
-      finalize.searchParams.set("sid", handoff.sid);
-      finalize.searchParams.set("exp", handoff.exp);
-      finalize.searchParams.set("sig", handoff.sig);
-      finalize.searchParams.set("next", destinationPath);
-      return htmlRedirectTo(finalize);
-    }
-
-    const destination = authAbsoluteUrl(appBase, destinationPath);
-    return loginSuccessResponse(destination, sessionPayload, delivery);
+    return redirectToAuthComplete(appBase, sessionPayload, destinationPath);
   } catch (err) {
     if (err instanceof AppSessionConfigError) {
       return authConfigurationResponse("finish-login", err.code, err.message);

@@ -24,7 +24,6 @@ function applySessionCookie(response: NextResponse, payload: AppSessionPayload):
     sameSite: opts.sameSite,
     maxAge: opts.maxAge,
   });
-  response.headers.append("Set-Cookie", buildAppSessionSetCookieHeader(payload));
   response.headers.set("X-Auth-Cookies-Set", "1");
   response.headers.set("X-Session-Mode", sessionModeHeader(payload));
   response.headers.set("X-Cc-Session-Bytes", String(Buffer.byteLength(value, "utf8")));

@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   const resolvedAppUrl = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
 
   return NextResponse.json({
-    authBuild: "20251210-auth-complete-hop",
+    authBuild: "20251210-auth-complete-page",
     routeGetUser: Boolean(user?.id),
     profileStatus: profile.status,
     authCookieCount: supabaseAuthCookieCount,
@@ -39,6 +39,11 @@ export async function GET(request: NextRequest) {
     sessionVersion: appSession?.v ?? null,
     appSessionCookieName: APP_SESSION_COOKIE,
     host: request.nextUrl.host,
+    forwardedHost: request.headers.get("x-forwarded-host"),
+    cookieProbeNames: request.cookies
+      .getAll()
+      .map((c) => c.name)
+      .filter((n) => n.startsWith("cc_")),
     config: {
       nextPublicAppUrlSet: Boolean(configuredAppUrl),
       resolvedAppUrl,
