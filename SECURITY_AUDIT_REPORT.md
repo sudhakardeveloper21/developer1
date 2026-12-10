@@ -101,4 +101,4 @@ Required env (auth): `NEXT_PUBLIC_APP_URL` (full `https://…` URL), `SESSION_SE
 
 ## Deployment commit
 
-*(Set after `git push` — e.g. `security: postcss override and audit report`)*
+**`0b221eb`** — `security: patch postcss via npm overrides for Next.js bundle.`
