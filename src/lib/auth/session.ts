@@ -158,6 +158,9 @@ function redirectToAccountIssue(
 
 async function currentPathForAuth(): Promise<string> {
   const h = await headers();
+  const invokePath = h.get("x-cc-pathname");
+  if (invokePath && isBrowserNavigationPath(invokePath)) return invokePath;
+
   const referer = h.get("referer");
   if (referer) {
     try {

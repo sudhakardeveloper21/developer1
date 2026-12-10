@@ -49,7 +49,9 @@ export async function middleware(request: NextRequest) {
   }
 
   try {
-    return await updateSession(request, env);
+    const response = await updateSession(request, env);
+    response.headers.set("x-cc-pathname", pathname);
+    return response;
   } catch {
     if (isPublic) return NextResponse.next();
     return NextResponse.next();

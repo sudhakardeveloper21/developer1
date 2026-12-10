@@ -16,6 +16,32 @@ export async function createClient() {
   }
 
   const cookieStore = await cookies();
+  const hasSupabaseAuthCookies = cookieStore
+    .getAll()
+    .some((c) => c.name.includes("-auth-token") && c.value);
+
+  // Prefer official @supabase/ssr cookies when present — middleware keeps them fresh.
+  // Stale cc_session v2 refresh tokens must not override a valid Supabase cookie jar.
+  if (hasSupabaseAuthCookies) {
+    return createServerClient(env.url, env.anonKey, {
+      cookieOptions: supabaseAuthCookieOptions(),
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet: CookieToSet[]) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              cookieStore.set(name, value, options);
+            });
+          } catch {
+            // Server Components cannot always write cookies; middleware handles refresh.
+          }
+        },
+      },
+    });
+  }
+
   const appSession = readAppSessionFromCookies(cookieStore);
 
   if (appSession) {
