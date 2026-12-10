@@ -26,13 +26,30 @@ export function getSupabasePublicEnv():
   return { ok: true, url, anonKey };
 }
 
+/** Add https:// when env is set to a bare hostname (common Hostinger misconfiguration). */
+export function normalizeAppBaseUrl(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\/$/, "");
+  if (!trimmed) return null;
+
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (!parsed.hostname) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 /** Explicit public site URL (required on self-hosted / Hostinger). */
 export function getConfiguredAppUrl(): string | null {
   const configured =
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     process.env.APP_URL?.trim();
   if (!configured) return null;
-  return configured.replace(/\/$/, "");
+  return normalizeAppBaseUrl(configured);
 }
 
 export function getAppUrl(): string {
@@ -41,6 +58,11 @@ export function getAppUrl(): string {
   const vercel = process.env.VERCEL_URL?.trim();
   if (vercel) return `https://${vercel}`;
   return "http://localhost:3000";
+}
+
+export function authAbsoluteUrl(appBase: string, path: string): URL {
+  const normalized = normalizeAppBaseUrl(appBase) ?? normalizeAppBaseUrl(getAppUrl()) ?? "http://localhost:3000";
+  return new URL(path, normalized.endsWith("/") ? normalized : `${normalized}/`);
 }
 
 /**
@@ -93,4 +115,12 @@ export function isProductionCookieContext(): boolean {
   const app = getConfiguredAppUrl();
   if (app?.startsWith("https://")) return true;
   return false;
+}
+
+export function isAppUrlMisconfigured(): boolean {
+  const raw =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    process.env.APP_URL?.trim();
+  if (!raw) return false;
+  return getConfiguredAppUrl() === null;
 }

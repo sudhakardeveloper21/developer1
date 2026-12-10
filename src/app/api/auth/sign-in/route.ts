@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { resolveAppUrlForAuth, getSessionSigningSecret } from "@/lib/env";
+import {
+  authAbsoluteUrl,
+  resolveAppUrlForAuth,
+  getSessionSigningSecret,
+  isAppUrlMisconfigured,
+} from "@/lib/env";
 import { createAuthApiClient } from "@/lib/supabase/auth-api";
 import { finishLoginWithSession } from "@/lib/auth/finish-login";
 import { authConfigurationResponse, logAuthRouteError } from "@/lib/auth/auth-route-error";
@@ -46,6 +51,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (isAppUrlMisconfigured()) {
+      return authConfigurationResponse(
+        "sign-in",
+        "app_url_invalid",
+        "Set NEXT_PUBLIC_APP_URL to your public site URL (https://your-domain.com).",
+      );
+    }
+
     const next =
       typeof parsed.data.next === "string" && parsed.data.next.startsWith("/")
         ? parsed.data.next
@@ -60,7 +73,7 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       if (useRedirect) {
-        const login = new URL("/login", appBase);
+        const login = authAbsoluteUrl(appBase, "/login");
         login.searchParams.set("error", "auth");
         if (next) login.searchParams.set("next", next);
         return NextResponse.redirect(login, 303);

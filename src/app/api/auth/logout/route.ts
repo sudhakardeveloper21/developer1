@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server";
-import { resolveAppUrlForAuth } from "@/lib/env";
+import { authAbsoluteUrl, resolveAppUrlForAuth } from "@/lib/env";
 import { redirectClearingAppSession } from "@/lib/auth/app-session-redirect";
 import { readAppSessionFromCookies } from "@/lib/auth/app-session";
 import { revokeServerAppSession } from "@/lib/auth/app-session-store";
@@ -12,5 +12,5 @@ export async function GET(request: NextRequest) {
     await revokeServerAppSession(appSession.sid);
   }
   const appBase = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
-  return redirectClearingAppSession(new URL("/login", appBase));
+  return redirectClearingAppSession(authAbsoluteUrl(appBase, "/login"));
 }

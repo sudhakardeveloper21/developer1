@@ -1,6 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { getSupabasePublicEnv, resolveAppUrlForAuth, getSessionSigningSecret } from "@/lib/env";
+import {
+  authAbsoluteUrl,
+  getSupabasePublicEnv,
+  isAppUrlMisconfigured,
+  resolveAppUrlForAuth,
+  getSessionSigningSecret,
+} from "@/lib/env";
 import { authDiag } from "@/lib/auth/diagnostics";
 import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
 import { createAuthApiClient } from "@/lib/supabase/auth-api";
@@ -25,7 +31,7 @@ type SignInPayload =
   | { kind: "tokens"; access_token: string; refresh_token: string };
 
 function loginRedirect(appBase: string, error: string, next?: string | null) {
-  const url = new URL("/login", appBase);
+  const url = authAbsoluteUrl(appBase, "/login");
   url.searchParams.set("error", error);
   if (next?.startsWith("/") && !next.startsWith("//")) {
     url.searchParams.set("next", next);
@@ -93,6 +99,14 @@ export async function POST(request: NextRequest) {
         "complete-sign-in",
         "session_secret_missing",
         "Set SESSION_SECRET on the server (Hostinger env / .env).",
+      );
+    }
+
+    if (isAppUrlMisconfigured()) {
+      return authConfigurationResponse(
+        "complete-sign-in",
+        "app_url_invalid",
+        "Set NEXT_PUBLIC_APP_URL to your public site URL (https://your-domain.com).",
       );
     }
 

@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
-import { getSupabasePublicEnv, getSessionSigningSecret } from "@/lib/env";
+import { authAbsoluteUrl, getSupabasePublicEnv, getSessionSigningSecret } from "@/lib/env";
 import { redirectWithAppSession } from "@/lib/auth/app-session-redirect";
 import { persistServerAppSession } from "@/lib/auth/app-session-store";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
@@ -10,14 +10,14 @@ import { AppSessionConfigError } from "@/lib/auth/app-session-core";
 import { authConfigurationResponse, logAuthRouteError } from "@/lib/auth/auth-route-error";
 
 function accountIssueRedirect(appBase: string, code: string, next?: string | null) {
-  const url = new URL("/auth/account-issue", appBase);
+  const url = authAbsoluteUrl(appBase, "/auth/account-issue");
   url.searchParams.set("code", code);
   if (next?.startsWith("/") && !next.startsWith("//")) url.searchParams.set("next", next);
   return url;
 }
 
 function loginRedirect(appBase: string, error: string, next?: string | null) {
-  const url = new URL("/login", appBase);
+  const url = authAbsoluteUrl(appBase, "/login");
   url.searchParams.set("error", error);
   if (next?.startsWith("/") && !next.startsWith("//")) url.searchParams.set("next", next);
   return url;
@@ -70,9 +70,9 @@ export async function finishLoginWithSession(
       return redirectWithAppSession(accountIssueRedirect(appBase, "profile_inactive", next), sessionPayload);
     }
 
-    const destination = new URL(
-      safeRedirectPathAfterLogin(next ?? undefined, profile.role as AppRole),
+    const destination = authAbsoluteUrl(
       appBase,
+      safeRedirectPathAfterLogin(next ?? undefined, profile.role as AppRole),
     );
 
     return redirectWithAppSession(destination, sessionPayload);
