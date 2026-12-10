@@ -5,7 +5,6 @@ import {
   getSupabasePublicEnv,
   isAppUrlMisconfigured,
   resolveAppUrlForAuth,
-  getSessionSigningSecret,
 } from "@/lib/env";
 import { authDiag } from "@/lib/auth/diagnostics";
 import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
@@ -110,14 +109,6 @@ export async function POST(request: NextRequest) {
         "complete-sign-in",
         "supabase_public_missing",
         "NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are required.",
-      );
-    }
-
-    if (!getSessionSigningSecret()) {
-      return authConfigurationResponse(
-        "complete-sign-in",
-        "session_secret_missing",
-        "Set SESSION_SECRET on the server (Hostinger env / .env).",
       );
     }
 

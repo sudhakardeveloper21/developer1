@@ -1,12 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
-import { authAbsoluteUrl, getSupabasePublicEnv, getSessionSigningSecret } from "@/lib/env";
-import { htmlRedirectWithAppSession } from "@/lib/auth/app-session-redirect";
-import { persistServerAppSession } from "@/lib/auth/app-session-store";
+import { authAbsoluteUrl, getSupabasePublicEnv } from "@/lib/env";
+import { createSessionRedirectResponse } from "@/lib/supabase/persist-session-cookies";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 import type { AppRole } from "@/lib/constants/roles";
 import { NextResponse } from "next/server";
-import { AppSessionConfigError } from "@/lib/auth/app-session-core";
 import { authConfigurationResponse, logAuthRouteError } from "@/lib/auth/auth-route-error";
 
 function accountIssueRedirect(appBase: string, code: string, next?: string | null) {
@@ -23,30 +21,22 @@ function loginRedirect(appBase: string, error: string, next?: string | null) {
   return url;
 }
 
-function loginSuccessResponse(
+function redirectWithSupabaseSession(
   appBase: string,
   destinationPath: string,
-  sessionPayload: Awaited<ReturnType<typeof persistServerAppSession>>,
-  supabaseSession: Session,
+  session: Session,
   supabaseUrl: string,
 ) {
   const destination = authAbsoluteUrl(appBase, destinationPath);
-  return htmlRedirectWithAppSession(destination, sessionPayload, supabaseSession, supabaseUrl);
+  return createSessionRedirectResponse(destination, supabaseUrl, session);
 }
 
+/** After OTP/password: set Supabase auth cookies only, then redirect. */
 export async function finishLoginWithSession(
   session: Session,
   next: string | null | undefined,
   appBase: string,
 ): Promise<NextResponse> {
-  if (!getSessionSigningSecret()) {
-    return authConfigurationResponse(
-      "finish-login",
-      "session_secret_missing",
-      "Set SESSION_SECRET on the server (32+ random bytes).",
-    );
-  }
-
   const env = getSupabasePublicEnv();
   if (!env.ok) {
     return authConfigurationResponse(
@@ -68,52 +58,42 @@ export async function finishLoginWithSession(
       .eq("id", session.user.id)
       .maybeSingle();
 
-    const sessionPayload = await persistServerAppSession(session);
-
     if (profileError) {
       logAuthRouteError("finish-login.profile", profileError, {
         code: profileError.code,
         userId: session.user.id,
       });
       const dest = accountIssueRedirect(appBase, "profile_access", next);
-      return loginSuccessResponse(
+      return redirectWithSupabaseSession(
         appBase,
         `${dest.pathname}${dest.search}`,
-        sessionPayload,
         session,
         env.url,
       );
     }
     if (!profile?.role) {
       const dest = accountIssueRedirect(appBase, "profile_missing", next);
-      return loginSuccessResponse(
+      return redirectWithSupabaseSession(
         appBase,
         `${dest.pathname}${dest.search}`,
-        sessionPayload,
         session,
         env.url,
       );
     }
     if (profile.is_active === false) {
       const dest = accountIssueRedirect(appBase, "profile_inactive", next);
-      return loginSuccessResponse(
+      return redirectWithSupabaseSession(
         appBase,
         `${dest.pathname}${dest.search}`,
-        sessionPayload,
         session,
         env.url,
       );
     }
 
     const destinationPath = safeRedirectPathAfterLogin(next ?? undefined, profile.role as AppRole);
-    return loginSuccessResponse(appBase, destinationPath, sessionPayload, session, env.url);
+    return redirectWithSupabaseSession(appBase, destinationPath, session, env.url);
   } catch (err) {
-    if (err instanceof AppSessionConfigError) {
-      return authConfigurationResponse("finish-login", err.code, err.message);
-    }
     logAuthRouteError("finish-login", err, { userId: session.user.id });
-    const res = NextResponse.redirect(loginRedirect(appBase, "session_invalid", next), 303);
-    res.headers.set("X-Auth-Error", "finish_login_failed");
-    return res;
+    return NextResponse.redirect(loginRedirect(appBase, "session_invalid", next), 303);
   }
 }

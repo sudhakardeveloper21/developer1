@@ -13,7 +13,7 @@ function isPublicPage(pathname: string): boolean {
 }
 
 function isPublicApi(pathname: string): boolean {
-  return ["/api/webhooks", "/api/cron", "/api/payments", "/api/auth"].some(
+  return ["/api/webhooks", "/api/cron", "/api/payments", "/api/plans", "/api/auth"].some(
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );
 }

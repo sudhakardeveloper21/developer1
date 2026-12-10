@@ -29,25 +29,30 @@ export default function StorefrontPage() {
     <div className="min-h-screen bg-brand-cream">
       <PublicNav variant="opening" />
 
-      {/* Hero */}
-      <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-2 md:items-center md:px-6 md:py-14 lg:py-16">
+      {/* Hero — Phase 1 refresh */}
+      <section className="relative overflow-hidden">
+        <div
+          className="absolute inset-0 bg-gradient-to-br from-[#0f2744] via-[#163c6d] to-[#1a4d7a] opacity-[0.97]"
+          aria-hidden
+        />
+        <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-2 md:items-center md:px-6 md:py-20 lg:py-24">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand-navy">
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-white/70">
             AI RUNS FAST. HUMANS RUN DEEP.
           </p>
-          <h1 className="mt-4 text-[1.75rem] font-bold leading-[1.15] text-brand-navy sm:text-4xl lg:text-[2.5rem]">
-            Brand shoots, creatives
+          <h1 className="mt-4 text-[1.75rem] font-bold leading-[1.12] text-white sm:text-4xl lg:text-[2.65rem]">
+            Premium AI brand creative
             <br />
-            and AI agents at a fixed price.
+            at a fixed price.
           </h1>
-          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-brand-dark/70">
-            Pick a package, fill one brief, track every step online. Made in Visakhapatnam by the
-            Urban Nexus team.
+          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-white/80">
+            Pick a package, sign in, activate your plan in the portal—no payment gateway in Phase 1.
+            Made in Visakhapatnam by Urban Nexus.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button
               size="lg"
-              className="h-11 rounded-full px-6 text-sm font-semibold"
+              className="h-11 rounded-full bg-white px-6 text-sm font-semibold text-brand-navy hover:bg-white/90"
               asChild
             >
               <Link href="/checkout?package=spark">Start with Spark · ₹12,999</Link>
@@ -55,7 +60,7 @@ export default function StorefrontPage() {
             <Button
               size="lg"
               variant="outline"
-              className="h-11 rounded-full border-brand-navy bg-white px-6 text-sm font-semibold text-brand-navy hover:bg-white"
+              className="h-11 rounded-full border-white/40 bg-transparent px-6 text-sm font-semibold text-white hover:bg-white/10"
               asChild
             >
               <Link href="#packages">See all packages</Link>
@@ -74,6 +79,7 @@ export default function StorefrontPage() {
               [{label}]
             </div>
           ))}
+        </div>
         </div>
       </section>
 

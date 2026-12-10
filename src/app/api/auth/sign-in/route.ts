@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   authAbsoluteUrl,
   resolveAppUrlForAuth,
-  getSessionSigningSecret,
   isAppUrlMisconfigured,
 } from "@/lib/env";
 import { createAuthApiClient } from "@/lib/supabase/auth-api";
@@ -41,14 +40,6 @@ export async function POST(request: NextRequest) {
     const parsed = schema.safeParse(await parseBody(request));
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 400 });
-    }
-
-    if (!getSessionSigningSecret()) {
-      return authConfigurationResponse(
-        "sign-in",
-        "session_secret_missing",
-        "Set SESSION_SECRET on the server.",
-      );
     }
 
     if (isAppUrlMisconfigured()) {

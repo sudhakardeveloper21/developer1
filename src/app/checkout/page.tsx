@@ -55,14 +55,15 @@ function CheckoutForm() {
   const isDemo = paymentMode === "demo";
 
   async function pay() {
-    if (isDemo && !email) {
+    if (!email) {
       toast({ title: "Email required", description: "Use the email on your client account." });
       return;
     }
     setLoading(true);
-    const res = await fetch("/api/payments/create-order", {
+    const res = await fetch("/api/plans/activate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
       body: JSON.stringify({
         packageCode,
         clientEmail: email,
@@ -79,39 +80,16 @@ function CheckoutForm() {
     }
 
     if (!res.ok) {
-      toast({ title: "Checkout unavailable", description: data.error ?? "Try again later" });
+      toast({ title: "Could not activate plan", description: data.error ?? "Try again later" });
       return;
     }
 
-    if (data.mode === "demo" && data.redirectUrl) {
+    if (data.redirectUrl) {
       window.location.href = data.redirectUrl;
       return;
     }
 
-    if (!data.razorpayOrderId) {
-      toast({
-        title: "Payments not configured",
-        description: data.error ?? `Total would be ${formatINRFromPaise(totalPaise)} incl. GST`,
-      });
-      return;
-    }
-
-    const RazorpayCtor = (window as unknown as { Razorpay?: new (o: unknown) => { open: () => void } })
-      .Razorpay;
-    if (!RazorpayCtor) {
-      toast({ title: "Add Razorpay checkout.js for live payments" });
-      return;
-    }
-
-    new RazorpayCtor({
-      key: data.keyId,
-      amount: data.amount,
-      currency: data.currency,
-      order_id: data.razorpayOrderId,
-      name: "Content Club",
-      description: data.package.name,
-      prefill: { email, name },
-    }).open();
+    toast({ title: "Plan activated", description: "Open your client portal to continue." });
   }
 
   return (
@@ -123,7 +101,7 @@ function CheckoutForm() {
           <span className="mx-2">·</span>
           <span className="font-medium text-brand-navy">2 · Brief</span>
           <span className="mx-2">·</span>
-          <span>3 · Pay</span>
+          <span>3 · Activate</span>
         </p>
         <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_340px]">
           <section className="rounded-lg border border-brand-border bg-white p-5 md:p-6">
@@ -214,14 +192,11 @@ function CheckoutForm() {
                 onChange={(e) => setEmail(e.target.value)}
               />
               <Button className="mt-4 w-full" disabled={loading || !email || !name} onClick={pay}>
-                {isDemo
-                  ? `Place demo order (${formatINRFromPaise(totalPaise)} — no charge)`
-                  : `Pay ${formatINRFromPaise(totalPaise)} with Razorpay`}
+                {loading ? "Activating…" : `Continue — activate plan (${formatINRFromPaise(totalPaise)})`}
               </Button>
               <p className="mt-2 text-center text-xs text-brand-dark/55">
-                {isDemo
-                  ? "Sign in with your client account. No payment is collected in demo mode."
-                  : "UPI, cards and netbanking. GST invoice by email."}
+                Sign in with your client account. Your plan goes live in the portal—no online payment in
+                this build.
               </p>
               <button
                 type="button"
