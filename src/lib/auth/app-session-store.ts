@@ -5,7 +5,7 @@ import { cache } from "react";
 import { tryCreateAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublicEnv } from "@/lib/env";
 import type { AppSessionPayload } from "@/lib/auth/app-session-core";
-import { packAppSession } from "@/lib/auth/app-session-core";
+import { encodeAppSession, packAppSession } from "@/lib/auth/app-session-core";
 import { logAuthRouteError } from "@/lib/auth/auth-route-error";
 import { authDiag } from "@/lib/auth/diagnostics";
 
@@ -35,7 +35,10 @@ export async function persistServerAppSession(session: Session): Promise<AppSess
         code: error.code,
         hint: "fallback_v2_cookie",
       });
-      return packAppSession(session);
+      const v2 = packAppSession(session);
+      const bytes = Buffer.byteLength(encodeAppSession(v2), "utf8");
+      authDiag("persistServerAppSession.v2_fallback", { bytes, tooLarge: bytes > 3800 });
+      return v2;
     }
 
     return { v: 3, sid, sub: session.user.id, exp };

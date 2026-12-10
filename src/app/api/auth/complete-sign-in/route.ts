@@ -156,7 +156,8 @@ export async function POST(request: NextRequest) {
       appBaseConfigured: Boolean(process.env.NEXT_PUBLIC_APP_URL?.trim()),
     });
 
-    return await finishLoginWithSession(session, next, appBase);
+    // HTML 200 + Set-Cookie: Hostinger/reverse proxies often drop cookies on 303 redirects.
+    return await finishLoginWithSession(session, next, appBase, "html");
   } catch (err) {
     logAuthRouteError("complete-sign-in", err, { appBaseHost: request.nextUrl.host });
     return NextResponse.json(

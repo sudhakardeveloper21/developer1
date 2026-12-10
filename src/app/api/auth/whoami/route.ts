@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { lookupSessionProfile } from "@/lib/auth/session";
-import { APP_SESSION_COOKIE, readAppSessionFromCookies } from "@/lib/auth/app-session";
+import { readAppSessionFromCookies } from "@/lib/auth/app-session";
+import { APP_SESSION_COOKIE } from "@/lib/auth/app-session-cookie";
 import { createClient } from "@/lib/supabase/server";
 import {
   getConfiguredAppUrl,
@@ -10,6 +11,8 @@ import {
 } from "@/lib/env";
 
 export async function GET(request: NextRequest) {
+  const rawCookie = request.cookies.get(APP_SESSION_COOKIE)?.value;
+  const hadCcSessionCookie = Boolean(rawCookie);
   const appSession = readAppSessionFromCookies(request.cookies);
   const supabase = await createClient();
   const {
@@ -25,15 +28,15 @@ export async function GET(request: NextRequest) {
   const configuredAppUrl = getConfiguredAppUrl();
   const resolvedAppUrl = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
 
-  let sessionVersion: number | null = null;
-  if (appSession) sessionVersion = appSession.v;
-
   return NextResponse.json({
+    authBuild: "20251210-html-cookie",
     routeGetUser: Boolean(user?.id),
     profileStatus: profile.status,
     authCookieCount: supabaseAuthCookieCount,
     appSession: Boolean(appSession),
-    sessionVersion,
+    hadCcSessionCookie,
+    ccSessionDecodeOk: Boolean(appSession),
+    sessionVersion: appSession?.v ?? null,
     appSessionCookieName: APP_SESSION_COOKIE,
     host: request.nextUrl.host,
     config: {
@@ -42,5 +45,10 @@ export async function GET(request: NextRequest) {
       sessionSecretSet: Boolean(getSessionSigningSecret()),
       serviceRoleSet: hasServiceRoleKey(),
     },
+    hint: hadCcSessionCookie
+      ? appSession
+        ? "Cookie present and valid."
+        : "Cookie sent but signature invalid or expired — re-login."
+      : "No cc_session cookie on this request — open this URL in the same tab after OTP login.",
   });
 }

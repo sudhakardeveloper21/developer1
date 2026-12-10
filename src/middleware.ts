@@ -23,6 +23,7 @@ const AUTH_COOKIE_HANDOFF = new Set([
   "/api/auth/complete-sign-in",
   "/api/auth/sign-in",
   "/api/auth/session-redirect",
+  "/api/auth/whoami",
 ]);
 
 export async function middleware(request: NextRequest) {

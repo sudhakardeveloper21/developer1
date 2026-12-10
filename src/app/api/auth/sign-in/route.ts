@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    return await finishLoginWithSession(data.session, next ?? null, appBase);
+    return await finishLoginWithSession(data.session, next ?? null, appBase, "html");
   } catch (err) {
     logAuthRouteError("sign-in", err);
     return NextResponse.json({ error: "server_error", code: "sign_in_unhandled" }, { status: 500 });
