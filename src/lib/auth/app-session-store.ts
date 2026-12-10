@@ -7,6 +7,7 @@ import { getSupabasePublicEnv } from "@/lib/env";
 import type { AppSessionPayload } from "@/lib/auth/app-session-core";
 import { packAppSession } from "@/lib/auth/app-session-core";
 import { logAuthRouteError } from "@/lib/auth/auth-route-error";
+import { authDiag } from "@/lib/auth/diagnostics";
 
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7;
 
@@ -32,14 +33,14 @@ export async function persistServerAppSession(session: Session): Promise<AppSess
     if (error) {
       logAuthRouteError("persistServerAppSession", error, {
         code: error.code,
-        hint: "fallback_v1_cookie",
+        hint: "fallback_v2_cookie",
       });
       return packAppSession(session);
     }
 
     return { v: 3, sid, sub: session.user.id, exp };
   } catch (err) {
-    logAuthRouteError("persistServerAppSession", err, { hint: "fallback_v1_cookie" });
+    logAuthRouteError("persistServerAppSession", err, { hint: "fallback_v2_cookie" });
     return packAppSession(session);
   }
 }
@@ -54,44 +55,83 @@ export async function revokeServerAppSession(sid: string): Promise<void> {
   }
 }
 
-async function accessTokenForPayloadUncached(payload: AppSessionPayload): Promise<string | null> {
-  if (payload.v === 1) {
-    return payload.at;
-  }
-
+async function refreshAccessFromRefreshToken(
+  refreshToken: string,
+): Promise<{ accessToken: string; refreshToken: string } | null> {
   const env = getSupabasePublicEnv();
-  if (!env.ok) return null;
-
-  let refreshToken: string | null = null;
-  try {
-    const admin = tryCreateAdminClient();
-    if (!admin) return null;
-
-    const { data: row, error } = await admin
-      .from("app_sessions")
-      .select("refresh_token, user_id, expires_at")
-      .eq("id", payload.sid)
-      .maybeSingle();
-
-    if (error || !row?.refresh_token || row.user_id !== payload.sub) return null;
-    if (new Date(row.expires_at).getTime() < Date.now()) return null;
-    refreshToken = row.refresh_token;
-  } catch {
-    return null;
-  }
+  if (!env.ok || !refreshToken) return null;
 
   const supabase = createClient(env.url, env.anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  if (!refreshToken) return null;
+  const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+  if (error || !data.session?.access_token || !data.session.refresh_token) {
+    authDiag("app_session.refresh_failed", { message: error?.message, code: error?.code });
+    return null;
+  }
 
-  const { data, error: refreshError } = await supabase.auth.refreshSession({
-    refresh_token: refreshToken,
-  });
+  return {
+    accessToken: data.session.access_token,
+    refreshToken: data.session.refresh_token,
+  };
+}
 
-  if (refreshError || !data.session?.access_token) return null;
-  return data.session.access_token;
+async function accessTokenForPayloadUncached(payload: AppSessionPayload): Promise<string | null> {
+  const env = getSupabasePublicEnv();
+  if (!env.ok) return null;
+
+  // Legacy v1: try access JWT first, then refresh.
+  if (payload.v === 1 && payload.at) {
+    const supabase = createClient(env.url, env.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await supabase.auth.getUser(payload.at);
+    if (!error && data.user) return payload.at;
+    const refreshed = await refreshAccessFromRefreshToken(payload.rt);
+    return refreshed?.accessToken ?? null;
+  }
+
+  if (payload.v === 2) {
+    const refreshed = await refreshAccessFromRefreshToken(payload.rt);
+    return refreshed?.accessToken ?? null;
+  }
+
+  if (payload.v === 3) {
+    try {
+      const admin = tryCreateAdminClient();
+      if (!admin) return null;
+
+      const { data: row, error } = await admin
+        .from("app_sessions")
+        .select("refresh_token, user_id, expires_at")
+        .eq("id", payload.sid)
+        .maybeSingle();
+
+      if (error || !row?.refresh_token || row.user_id !== payload.sub) return null;
+      if (new Date(row.expires_at).getTime() < Date.now()) return null;
+
+      const refreshed = await refreshAccessFromRefreshToken(row.refresh_token);
+      if (!refreshed) return null;
+
+      if (refreshed.refreshToken !== row.refresh_token) {
+        await admin
+          .from("app_sessions")
+          .update({
+            refresh_token: refreshed.refreshToken,
+            expires_at: new Date(Date.now() + SESSION_MAX_AGE_SEC * 1000).toISOString(),
+          })
+          .eq("id", payload.sid);
+      }
+
+      return refreshed.accessToken;
+    } catch (err) {
+      logAuthRouteError("accessToken.v3", err);
+      return null;
+    }
+  }
+
+  return null;
 }
 
 export const accessTokenForAppSession = cache(accessTokenForPayloadUncached);

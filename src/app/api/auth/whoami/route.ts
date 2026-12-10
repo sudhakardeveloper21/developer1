@@ -25,11 +25,15 @@ export async function GET(request: NextRequest) {
   const configuredAppUrl = getConfiguredAppUrl();
   const resolvedAppUrl = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
 
+  let sessionVersion: number | null = null;
+  if (appSession) sessionVersion = appSession.v;
+
   return NextResponse.json({
     routeGetUser: Boolean(user?.id),
     profileStatus: profile.status,
     authCookieCount: supabaseAuthCookieCount,
     appSession: Boolean(appSession),
+    sessionVersion,
     appSessionCookieName: APP_SESSION_COOKIE,
     host: request.nextUrl.host,
     config: {

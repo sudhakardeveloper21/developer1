@@ -17,6 +17,13 @@ export type AppSessionPayload =
       exp: number;
     }
   | {
+      /** Compact cookie: refresh token only (no oversized access JWT). */
+      v: 2;
+      sub: string;
+      rt: string;
+      exp: number;
+    }
+  | {
       v: 3;
       sid: string;
       sub: string;
@@ -35,12 +42,11 @@ export class AppSessionConfigError extends Error {
   }
 }
 
-/** Legacy v1 cookie (tokens inline). Prefer `persistServerAppSession` for v3. */
+/** Compact signed cookie — refresh token only (fits browser cookie limits). */
 export function packAppSession(session: Session): AppSessionPayload {
   return {
-    v: 1,
+    v: 2,
     sub: session.user.id,
-    at: session.access_token,
     rt: session.refresh_token,
     exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SEC,
   };
@@ -51,6 +57,7 @@ export function isAppSessionPayload(raw: unknown): raw is AppSessionPayload {
   const p = raw as AppSessionPayload;
   if (p.exp < Math.floor(Date.now() / 1000)) return false;
   if (p.v === 1) return Boolean(p.sub && p.at && p.rt);
+  if (p.v === 2) return Boolean(p.sub && p.rt);
   if (p.v === 3) return Boolean(p.sub && p.sid);
   return false;
 }

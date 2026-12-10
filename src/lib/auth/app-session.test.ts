@@ -30,12 +30,14 @@ describe("app-session", () => {
     else process.env.SESSION_SECRET = prev;
   });
 
-  it("round-trips signed session payload (v1)", () => {
+  it("round-trips compact v2 session payload", () => {
     const packed = packAppSession(session);
+    expect(packed.v).toBe(2);
     const token = encodeAppSession(packed);
+    expect(token.length).toBeLessThan(1200);
     const decoded = decodeAppSession(token);
     expect(decoded?.sub).toBe(session.user.id);
-    if (decoded?.v === 1) expect(decoded.at).toBe(session.access_token);
+    if (decoded?.v === 2) expect(decoded.rt).toBe(session.refresh_token);
   });
 
   it("round-trips compact v3 session id payload", () => {
