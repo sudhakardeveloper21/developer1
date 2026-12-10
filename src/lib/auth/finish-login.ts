@@ -1,7 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import { authAbsoluteUrl, getSupabasePublicEnv, getSessionSigningSecret } from "@/lib/env";
-import { htmlRedirectWithAppSession, redirectWithAppSession } from "@/lib/auth/app-session-redirect";
+import {
+  htmlRedirectTo,
+  htmlRedirectWithAppSession,
+  redirectWithAppSession,
+} from "@/lib/auth/app-session-redirect";
+import { buildLoginHandoffQuery } from "@/lib/auth/login-handoff";
 import { persistServerAppSession } from "@/lib/auth/app-session-store";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 import type { AppRole } from "@/lib/constants/roles";
@@ -95,11 +100,19 @@ export async function finishLoginWithSession(
       );
     }
 
-    const destination = authAbsoluteUrl(
-      appBase,
-      safeRedirectPathAfterLogin(next ?? undefined, profile.role as AppRole),
-    );
+    const destinationPath = safeRedirectPathAfterLogin(next ?? undefined, profile.role as AppRole);
 
+    if (sessionPayload.v === 3) {
+      const handoff = buildLoginHandoffQuery(sessionPayload.sid, sessionPayload.exp);
+      const finalize = authAbsoluteUrl(appBase, "/auth/complete");
+      finalize.searchParams.set("sid", handoff.sid);
+      finalize.searchParams.set("exp", handoff.exp);
+      finalize.searchParams.set("sig", handoff.sig);
+      finalize.searchParams.set("next", destinationPath);
+      return htmlRedirectTo(finalize);
+    }
+
+    const destination = authAbsoluteUrl(appBase, destinationPath);
     return loginSuccessResponse(destination, sessionPayload, delivery);
   } catch (err) {
     if (err instanceof AppSessionConfigError) {

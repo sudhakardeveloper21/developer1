@@ -38,13 +38,33 @@ export function redirectWithAppSession(redirectTo: URL, payload: AppSessionPaylo
   return response;
 }
 
+function signingInHtml(target: string, extraScript?: string): string {
+  const probe =
+    extraScript ??
+    `setTimeout(function(){fetch("/api/auth/whoami",{credentials:"include"}).then(function(r){return r.json()}).then(function(d){if(!d.hadCcSessionCookie&&!d.appSession){document.body.insertAdjacentHTML("beforeend",'<p style="color:#b45309;margin-top:1rem">Session cookie was not saved. Try another browser or disable strict blocking for this site.</p>');}}).catch(function(){});},1200);`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta http-equiv="refresh" content="0;url=${target.replace(/"/g, "&quot;")}"/><title>Signing in</title></head><body><p>Signing you in… <a href="${target.replace(/"/g, "&quot;")}">Continue</a></p><script>location.replace(${JSON.stringify(target)});${probe}</script></body></html>`;
+}
+
+/** HTML 200 redirect without Set-Cookie (login handoff hop). */
+export function htmlRedirectTo(redirectTo: URL): NextResponse {
+  const target = redirectTo.toString();
+  return new NextResponse(signingInHtml(target, ""), {
+    status: 200,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Auth-Handoff": "1",
+    },
+  });
+}
+
 /**
  * HTML 200 + auto-redirect — some hosts strip Set-Cookie on 303 responses.
  * Use for login form POST (OTP / password).
  */
 export function htmlRedirectWithAppSession(redirectTo: URL, payload: AppSessionPayload): NextResponse {
   const target = redirectTo.toString();
-  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta http-equiv="refresh" content="0;url=${target.replace(/"/g, "&quot;")}"/><title>Signing in</title></head><body><p>Signing you in… <a href="${target.replace(/"/g, "&quot;")}">Continue</a></p><script>location.replace(${JSON.stringify(target)});</script></body></html>`;
+  const html = signingInHtml(target);
   const response = new NextResponse(html, {
     status: 200,
     headers: {
