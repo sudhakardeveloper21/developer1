@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authAbsoluteUrl, getSupabasePublicEnv, resolveAppUrlForAuth } from "@/lib/env";
-import { htmlRedirectWithAppSession } from "@/lib/auth/app-session-redirect";
+import { redirectWithAppSession } from "@/lib/auth/app-session-redirect";
 import {
   resolveCompleteSession,
   safeNextPath,
@@ -10,10 +10,26 @@ import { supabaseSessionFromAppPayload } from "@/lib/auth/app-session-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Login handoff: set cc_session in a Route Handler (not a page — Next.js forbids cookies() there). */
+/**
+ * Login callback at /auth/complete — Route Handler only.
+ *
+ * Next.js does not allow cookies().set() in page.tsx, layouts, or Server Components
+ * (especially before redirect()). OAuth `?code=` exchange lives in /auth/callback.
+ *
+ * This handler resolves a signed handoff (`cc` or `sid` query), writes session cookies
+ * on the NextResponse, then redirects to the dashboard.
+ */
 export async function GET(request: NextRequest) {
   const appBase = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
-  const sp = request.nextUrl.searchParams;
+  const url = request.nextUrl;
+  const sp = url.searchParams;
+
+  const hasHandoff = Boolean(sp.get("cc")?.trim() || sp.get("sid")?.trim());
+  if (!hasHandoff) {
+    const loginUrl = authAbsoluteUrl(appBase, "/login");
+    loginUrl.searchParams.set("error", "missing_code");
+    return NextResponse.redirect(loginUrl, 303);
+  }
 
   const payload = await resolveCompleteSession({
     cc: sp.get("cc"),
@@ -22,10 +38,9 @@ export async function GET(request: NextRequest) {
     sig: sp.get("sig"),
   });
 
-  const loginUrl = authAbsoluteUrl(appBase, "/login");
-  loginUrl.searchParams.set("error", "session_invalid");
-
   if (!payload) {
+    const loginUrl = authAbsoluteUrl(appBase, "/login");
+    loginUrl.searchParams.set("error", "session_invalid");
     return NextResponse.redirect(loginUrl, 303);
   }
 
@@ -42,7 +57,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const response = htmlRedirectWithAppSession(
+  const response = redirectWithAppSession(
     destination,
     payload,
     supabaseSession,

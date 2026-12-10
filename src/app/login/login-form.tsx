@@ -59,9 +59,11 @@ export function LoginForm({ errorCode, nextPath }: { errorCode?: string; nextPat
           ? "Your account is inactive. Contact an administrator."
           : errorCode === "profile_access"
             ? "We could not read your profile (database permissions). Run SUPABASE_FIX_USERS_RLS.sql in the Supabase SQL Editor, or contact Urban Nexus support."
-            : errorCode === "session_invalid"
-              ? "Your sign-in session could not be verified. Complete OTP verification again."
-              : null;
+        : errorCode === "missing_code"
+          ? "The sign-in link was incomplete. Start again from the login page."
+          : errorCode === "session_invalid"
+          ? "Your sign-in session could not be verified. Complete OTP verification again."
+          : null;
 
   useEffect(() => {
     if (resendIn <= 0) return;

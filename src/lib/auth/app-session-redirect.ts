@@ -30,12 +30,34 @@ function applySessionCookie(response: NextResponse, payload: AppSessionPayload):
   response.headers.set("X-Cc-Session-Bytes", String(Buffer.byteLength(value, "utf8")));
 }
 
-/** 303 redirect with session cookie (Next.js cookies + raw Set-Cookie for reverse proxies). */
-export function redirectWithAppSession(redirectTo: URL, payload: AppSessionPayload): NextResponse {
+/** Attach cc_session + optional Supabase SSR cookies on a Route Handler response. */
+export function attachAppSessionCookies(
+  response: NextResponse,
+  payload: AppSessionPayload,
+  supabaseSession?: Session | null,
+  supabaseUrl?: string,
+): NextResponse {
+  applySessionCookie(response, payload);
+  if (supabaseSession && supabaseUrl) {
+    persistSupabaseSessionOnResponse(response, supabaseUrl, supabaseSession);
+    response.headers.set(
+      "X-Supabase-Auth-Cookies-Set",
+      String(response.cookies.getAll().filter((c) => c.name.includes("-auth-token") && c.value).length),
+    );
+  }
+  return response;
+}
+
+/** 303 redirect with session cookie — use in Route Handlers only (not page.tsx). */
+export function redirectWithAppSession(
+  redirectTo: URL,
+  payload: AppSessionPayload,
+  supabaseSession?: Session | null,
+  supabaseUrl?: string,
+): NextResponse {
   const response = NextResponse.redirect(redirectTo, 303);
   response.headers.set("Cache-Control", "no-store");
-  applySessionCookie(response, payload);
-  return response;
+  return attachAppSessionCookies(response, payload, supabaseSession, supabaseUrl);
 }
 
 function signingInHtml(target: string, extraScript?: string): string {
@@ -77,15 +99,7 @@ export function htmlRedirectWithAppSession(
       "Cache-Control": "no-store",
     },
   });
-  applySessionCookie(response, payload);
-  if (supabaseSession && supabaseUrl) {
-    persistSupabaseSessionOnResponse(response, supabaseUrl, supabaseSession);
-    response.headers.set(
-      "X-Supabase-Auth-Cookies-Set",
-      String(response.cookies.getAll().filter((c) => c.name.includes("-auth-token") && c.value).length),
-    );
-  }
-  return response;
+  return attachAppSessionCookies(response, payload, supabaseSession, supabaseUrl);
 }
 
 export function redirectClearingAppSession(redirectTo: URL): NextResponse {
