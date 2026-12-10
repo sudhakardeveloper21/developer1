@@ -33,12 +33,21 @@ export async function GET(request: NextRequest) {
   const destination = authAbsoluteUrl(appBase, next);
 
   const env = getSupabasePublicEnv();
-  const supabaseSession = env.ok ? await supabaseSessionFromAppPayload(payload) : null;
+  let supabaseSession = null;
+  if (env.ok) {
+    try {
+      supabaseSession = await supabaseSessionFromAppPayload(payload);
+    } catch {
+      supabaseSession = null;
+    }
+  }
 
-  return htmlRedirectWithAppSession(
+  const response = htmlRedirectWithAppSession(
     destination,
     payload,
     supabaseSession,
     env.ok ? env.url : undefined,
   );
+  response.headers.set("X-Auth-Complete", supabaseSession ? "ok" : "cc_only");
+  return response;
 }

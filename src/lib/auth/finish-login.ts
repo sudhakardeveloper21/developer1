@@ -1,8 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import { authAbsoluteUrl, getSupabasePublicEnv, getSessionSigningSecret } from "@/lib/env";
-import { redirectToAuthComplete } from "@/lib/auth/redirect-to-auth-complete";
-import { htmlRedirectWithAppSession, redirectWithAppSession } from "@/lib/auth/app-session-redirect";
+import { htmlRedirectWithAppSession } from "@/lib/auth/app-session-redirect";
 import { persistServerAppSession } from "@/lib/auth/app-session-store";
 import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
 import type { AppRole } from "@/lib/constants/roles";
@@ -24,24 +23,21 @@ function loginRedirect(appBase: string, error: string, next?: string | null) {
   return url;
 }
 
-/** After Supabase returns a session, resolve profile and redirect with cc_session cookie. */
-export type LoginCookieDelivery = "redirect" | "html";
-
 function loginSuccessResponse(
-  destination: URL,
-  payload: Awaited<ReturnType<typeof persistServerAppSession>>,
-  delivery: LoginCookieDelivery,
+  appBase: string,
+  destinationPath: string,
+  sessionPayload: Awaited<ReturnType<typeof persistServerAppSession>>,
+  supabaseSession: Session,
+  supabaseUrl: string,
 ) {
-  return delivery === "html"
-    ? htmlRedirectWithAppSession(destination, payload)
-    : redirectWithAppSession(destination, payload);
+  const destination = authAbsoluteUrl(appBase, destinationPath);
+  return htmlRedirectWithAppSession(destination, sessionPayload, supabaseSession, supabaseUrl);
 }
 
 export async function finishLoginWithSession(
   session: Session,
   next: string | null | undefined,
   appBase: string,
-  delivery: LoginCookieDelivery = "html",
 ): Promise<NextResponse> {
   if (!getSessionSigningSecret()) {
     return authConfigurationResponse(
@@ -80,19 +76,37 @@ export async function finishLoginWithSession(
         userId: session.user.id,
       });
       const dest = accountIssueRedirect(appBase, "profile_access", next);
-      return redirectToAuthComplete(appBase, sessionPayload, `${dest.pathname}${dest.search}`);
+      return loginSuccessResponse(
+        appBase,
+        `${dest.pathname}${dest.search}`,
+        sessionPayload,
+        session,
+        env.url,
+      );
     }
     if (!profile?.role) {
       const dest = accountIssueRedirect(appBase, "profile_missing", next);
-      return redirectToAuthComplete(appBase, sessionPayload, `${dest.pathname}${dest.search}`);
+      return loginSuccessResponse(
+        appBase,
+        `${dest.pathname}${dest.search}`,
+        sessionPayload,
+        session,
+        env.url,
+      );
     }
     if (profile.is_active === false) {
       const dest = accountIssueRedirect(appBase, "profile_inactive", next);
-      return redirectToAuthComplete(appBase, sessionPayload, `${dest.pathname}${dest.search}`);
+      return loginSuccessResponse(
+        appBase,
+        `${dest.pathname}${dest.search}`,
+        sessionPayload,
+        session,
+        env.url,
+      );
     }
 
     const destinationPath = safeRedirectPathAfterLogin(next ?? undefined, profile.role as AppRole);
-    return redirectToAuthComplete(appBase, sessionPayload, destinationPath);
+    return loginSuccessResponse(appBase, destinationPath, sessionPayload, session, env.url);
   } catch (err) {
     if (err instanceof AppSessionConfigError) {
       return authConfigurationResponse("finish-login", err.code, err.message);
