@@ -36,12 +36,29 @@ Custom middleware rebuilt `NextResponse.next({ request: { headers } })` after `g
 - Profile / DB errors redirected to `/login` with `session_invalid` / `profile_access`, conflating auth and authz.
 - `session-redirect` using RSC `cookies()` instead of route-handler cookie binding on redirects.
 
+## PHP-style session on Vercel (final fix)
+
+Vercel cannot run PHP for this app. Login now sets a **single signed HttpOnly cookie** `cc_session` (HMAC-SHA256 payload with Supabase access + refresh tokens), similar to `PHPSESSID` + server-side session data.
+
+| Piece | Path |
+|--------|------|
+| Sign / verify | `src/lib/auth/app-session-core.ts` |
+| Server-only re-export | `src/lib/auth/app-session.ts` |
+| Login redirect | `src/lib/auth/app-session-redirect.ts` → headers `X-Session-Mode: cc_session`, `X-Auth-Cookies-Set: 1` |
+| Finish login | `src/lib/auth/finish-login.ts` (OTP + password) |
+| Supabase on server | `src/lib/supabase/server.ts` uses `Authorization: Bearer` from `cc_session` |
+| Middleware | Skips Supabase refresh when `cc_session` is present (`app-session-cookie.ts`, edge-safe) |
+| Secret | `SESSION_SECRET` or fallback `CRON_SECRET` on Vercel |
+
+OTP and password both call `finishLoginWithSession()` → one `Set-Cookie: cc_session=...` on the 303 to `/crm` or portal.
+
 ## New architecture
 
 | Layer | Responsibility |
 |--------|----------------|
-| **Middleware** | Refresh Supabase session; propagate `Set-Cookie` only |
-| **Route handlers** | OTP/password sign-in; synchronous cookie persist; `session-redirect` |
+| **Middleware** | If `cc_session` present, pass through; else refresh Supabase cookies |
+| **Route handlers** | `createAuthApiClient()` + `finishLoginWithSession` → `cc_session` |
+| **`createClient()` (server)** | Prefer `cc_session` bearer; else Supabase SSR cookies |
 | **`requireProfile` / layouts** | Authentication + profile authorization |
 | **`/auth/account-issue`** | Signed-in user, profile/DB problems (not login) |
 | **`/access-denied`** | Wrong role (client vs staff) |
@@ -85,15 +102,16 @@ Redeploy that commit in Vercel dashboard.
 
 1. Incognito → https://content-club-crm-ef2f.vercel.app/login  
 2. Sign in → land on `/crm`  
-3. `GET /api/auth/whoami` → `authCookieCount >= 1`, `routeGetUser: true`, `profileStatus: "ok"`  
-4. Navigate Staff, Clients, Tasks, Settings; refresh each; open `/crm/staff` in a new tab  
+3. `GET /api/auth/whoami` → `appSession: true`, `routeGetUser: true`, `profileStatus: "ok"` (Supabase chunk cookies may be `0` when using `cc_session`)
+4. On `POST /api/auth/complete-sign-in`, response headers include `X-Session-Mode: cc_session` and `X-Auth-Cookies-Set: 1`; Application cookies show `cc_session`.  
+5. Navigate Staff, Clients, Tasks, Settings; refresh each; open `/crm/staff` in a new tab  
 
 **Manual OTP:** complete the code entry in the browser when prompted during automation.
 
 ## Remaining limitations
 
 - Full Playwright E2E against production OTP requires manual code entry or test-only auth secrets.
-- `@supabase/ssr` still uses deferred storage in generic server clients; sign-in routes **must** call `persistSupabaseSessionOnResponse` after session creation.
+- Primary session is `cc_session`; legacy Supabase cookie persist remains for older paths (`establish-session`, etc.).
 - Leaked-password protection in Supabase Auth remains disabled (security advisor WARN).
 
 ## Production deployment

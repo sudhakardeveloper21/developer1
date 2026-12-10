@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
@@ -96,7 +97,7 @@ export function CrmSidebar({ role }: { role: AppRole }) {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
             return (
-              <a
+              <Link
                 key={item.href}
                 href={item.href}
                 className={cn(
@@ -106,7 +107,7 @@ export function CrmSidebar({ role }: { role: AppRole }) {
               >
                 <Icon className="h-4 w-4" />
                 {item.label}
-              </a>
+              </Link>
             );
           })}
         {NAV.filter((item) => item.section === "more").some(
@@ -135,7 +136,7 @@ export function CrmSidebar({ role }: { role: AppRole }) {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
             return (
-              <a
+              <Link
                 key={item.href}
                 href={item.href}
                 className={cn(
@@ -145,7 +146,7 @@ export function CrmSidebar({ role }: { role: AppRole }) {
               >
                 <Icon className="h-4 w-4" />
                 {item.label}
-              </a>
+              </Link>
             );
           })}
       </nav>

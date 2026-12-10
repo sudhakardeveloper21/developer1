@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabasePublicEnv } from "@/lib/env";
 import { updateSession } from "@/lib/supabase/update-session";
+import { hasAppSessionCookie } from "@/lib/auth/app-session-cookie";
 
 function isPublicPage(pathname: string): boolean {
   if (pathname === "/") return true;
@@ -24,7 +25,6 @@ const AUTH_COOKIE_HANDOFF = new Set([
   "/api/auth/session-redirect",
 ]);
 
-/** Refresh Supabase session cookies only — authorization happens in layouts / route handlers. */
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -32,8 +32,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const isPublic = isPublicPage(pathname) || isPublicApi(pathname);
+  if (hasAppSessionCookie(request.cookies)) {
+    return NextResponse.next();
+  }
 
+  const isPublic = isPublicPage(pathname) || isPublicApi(pathname);
   const env = getSupabasePublicEnv();
   if (!env.ok) {
     if (isPublic) return NextResponse.next();

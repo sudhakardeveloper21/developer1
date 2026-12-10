@@ -1,7 +1,10 @@
+import { createClient as createSupabaseJs } from "@supabase/supabase-js";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabasePublicEnv } from "@/lib/env";
 import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
+import { readAppSessionFromCookies } from "@/lib/auth/app-session";
+import { accessTokenForAppSession } from "@/lib/auth/app-session-store";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -12,6 +15,17 @@ export async function createClient() {
   }
 
   const cookieStore = await cookies();
+  const appSession = readAppSessionFromCookies(cookieStore);
+
+  if (appSession) {
+    const accessToken = await accessTokenForAppSession(appSession);
+    if (accessToken) {
+      return createSupabaseJs(env.url, env.anonKey, {
+        global: { headers: { Authorization: `Bearer ${accessToken}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    }
+  }
 
   return createServerClient(env.url, env.anonKey, {
     cookieOptions: supabaseAuthCookieOptions(),

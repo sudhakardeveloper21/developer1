@@ -1,11 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { getAppUrl, getSupabasePublicEnv } from "@/lib/env";
-import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
-import {
-  countSupabaseAuthCookiesOnResponse,
-  persistSupabaseSessionOnResponse,
-} from "@/lib/supabase/persist-session-cookies";
+import { getAppUrl } from "@/lib/env";
+import { createAuthApiClient } from "@/lib/supabase/auth-api";
+import { finishLoginWithSession } from "@/lib/auth/finish-login";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,52 +34,35 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid email or password" }, { status: 400 });
   }
 
-  const baseUrl = new URL(getAppUrl());
-  const sessionParams = new URLSearchParams();
-  const next = parsed.data.next;
-  if (typeof next === "string" && next.startsWith("/") && !next.startsWith("//")) {
-    sessionParams.set("next", next);
-  }
-  const sessionPath = sessionParams.toString()
-    ? `/api/auth/session-redirect?${sessionParams}`
-    : "/api/auth/session-redirect";
+  const next =
+    typeof parsed.data.next === "string" && parsed.data.next.startsWith("/")
+      ? parsed.data.next
+      : undefined;
   const useRedirect = parsed.data.redirect === true || parsed.data.redirect === "1";
 
-  const response = useRedirect
-    ? NextResponse.redirect(new URL(sessionPath, baseUrl), 303)
-    : NextResponse.json({ ok: true });
+  const supabase = createAuthApiClient();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: parsed.data.email.trim().toLowerCase(),
+    password: parsed.data.password,
+  });
 
-  try {
-    const supabase = createRouteHandlerClient(request, response);
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: parsed.data.email.trim().toLowerCase(),
-      password: parsed.data.password,
-    });
-    const env = getSupabasePublicEnv();
-    if (!error && data.session && env.ok) {
-      persistSupabaseSessionOnResponse(response, env.url, data.session);
+  if (error) {
+    if (useRedirect) {
+      const login = new URL("/login", getAppUrl());
+      login.searchParams.set("error", "auth");
+      if (next) login.searchParams.set("next", next);
+      return NextResponse.redirect(login, 303);
     }
-    if (error) {
-      if (useRedirect) {
-        const login = new URL("/login", baseUrl);
-        login.searchParams.set("error", "auth");
-        if (next?.startsWith("/")) login.searchParams.set("next", next);
-        return NextResponse.redirect(login, 303);
-      }
-      return NextResponse.json({ error: error.message }, { status: 401 });
-    }
-
-    if (
-      useRedirect &&
-      data.session &&
-      env.ok &&
-      countSupabaseAuthCookiesOnResponse(response) === 0
-    ) {
-      persistSupabaseSessionOnResponse(response, env.url, data.session);
-    }
-
-    return response;
-  } catch {
-    return NextResponse.json({ error: "Sign-in service unavailable" }, { status: 503 });
+    return NextResponse.json({ error: error.message }, { status: 401 });
   }
+
+  if (!data.session) {
+    return NextResponse.json({ error: "no_session" }, { status: 401 });
+  }
+
+  if (!useRedirect) {
+    return NextResponse.json({ ok: true });
+  }
+
+  return finishLoginWithSession(data.session, next ?? null);
 }

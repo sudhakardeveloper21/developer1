@@ -1,14 +1,15 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSupabasePublicEnv } from "@/lib/env";
-import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
+import { createAuthApiClient } from "@/lib/supabase/auth-api";
+
+export const runtime = "nodejs";
 
 const schema = z.object({
   email: z.string().email(),
 });
 
-/** Send sign-in OTP without writing browser session cookies. */
+/** Send sign-in OTP (no cookies). */
 export async function POST(request: NextRequest) {
   const env = getSupabasePublicEnv();
   if (!env.ok) {
@@ -20,20 +21,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "invalid_email" }, { status: 400 });
   }
 
-  const response = NextResponse.json({ ok: true });
-
-  const supabase = createServerClient(env.url, env.anonKey, {
-    cookieOptions: supabaseAuthCookieOptions(),
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll() {
-        // Do not persist pre-auth cookies; session is set in complete-sign-in only.
-      },
-    },
-  });
-
+  const supabase = createAuthApiClient();
   const { error } = await supabase.auth.signInWithOtp({
     email: parsed.data.email.trim().toLowerCase(),
     options: { shouldCreateUser: false },
@@ -43,5 +31,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  return response;
+  return NextResponse.json({ ok: true });
 }

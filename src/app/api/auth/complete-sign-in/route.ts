@@ -1,18 +1,10 @@
-import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSupabasePublicEnv, getAppUrl } from "@/lib/env";
 import { authDiag } from "@/lib/auth/diagnostics";
 import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
-import {
-  countAuthTokenSpecs,
-  buildSupabaseAuthCookieSpecs,
-  createSessionRedirectResponse,
-} from "@/lib/supabase/persist-session-cookies";
-import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
-import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
-import type { AppRole } from "@/lib/constants/roles";
-import type { Session } from "@supabase/supabase-js";
+import { createAuthApiClient } from "@/lib/supabase/auth-api";
+import { finishLoginWithSession } from "@/lib/auth/finish-login";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,20 +23,9 @@ type SignInPayload =
   | { kind: "otp"; email: string; token: string }
   | { kind: "tokens"; access_token: string; refresh_token: string };
 
-type CookieToSet = { name: string; value: string; options: CookieOptions };
-
 function loginRedirect(error: string, next?: string | null) {
   const url = new URL("/login", getAppUrl());
   url.searchParams.set("error", error);
-  if (next?.startsWith("/") && !next.startsWith("//")) {
-    url.searchParams.set("next", next);
-  }
-  return url;
-}
-
-function accountIssueRedirect(code: string, next?: string | null) {
-  const url = new URL("/auth/account-issue", getAppUrl());
-  url.searchParams.set("code", code);
   if (next?.startsWith("/") && !next.startsWith("//")) {
     url.searchParams.set("next", next);
   }
@@ -93,7 +74,6 @@ async function parseSignInPayload(request: NextRequest): Promise<SignInPayload |
   return null;
 }
 
-/** Verify OTP, emit raw Set-Cookie on 303, redirect straight to CRM/portal (one hop). */
 export async function POST(request: NextRequest) {
   const env = getSupabasePublicEnv();
   if (!env.ok) {
@@ -106,20 +86,9 @@ export async function POST(request: NextRequest) {
   }
 
   const next = request.nextUrl.searchParams.get("next");
+  const supabase = createAuthApiClient();
 
-  const supabase = createServerClient(env.url, env.anonKey, {
-    cookieOptions: supabaseAuthCookieOptions(),
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll() {
-        // Session is written explicitly on the redirect response below.
-      },
-    },
-  });
-
-  let session: Session | null = null;
+  let session = null as Awaited<ReturnType<typeof supabase.auth.verifyOtp>>["data"]["session"];
 
   if (payload.kind === "otp") {
     const { data, error: otpError } = await supabase.auth.verifyOtp({
@@ -129,72 +98,28 @@ export async function POST(request: NextRequest) {
     });
     if (otpError) {
       authDiag("complete-sign-in.verifyOtp", { message: otpError.message, code: otpError.code });
-      return NextResponse.redirect(loginRedirect("otp_invalid", next), 303);
+      const res = NextResponse.redirect(loginRedirect("otp_invalid", next), 303);
+      res.headers.set("X-Auth-Error", otpError.code ?? "otp_error");
+      return res;
     }
-    session = data.session ?? (await supabase.auth.getSession()).data.session;
+    session = data.session;
   } else {
     const { data, error: setError } = await supabase.auth.setSession({
       access_token: payload.access_token,
       refresh_token: payload.refresh_token,
     });
     if (setError) {
-      authDiag("complete-sign-in.setSession", { message: setError.message, code: setError.code });
       return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
     }
     session = data.session;
   }
 
   if (!session?.access_token || !session.refresh_token) {
-    authDiag("complete-sign-in.noSession", { via: payload.kind });
-    return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
+    const res = NextResponse.redirect(loginRedirect("session_invalid", next), 303);
+    res.headers.set("X-Auth-Error", "no_session_in_response");
+    return res;
   }
 
-  const specs = buildSupabaseAuthCookieSpecs(env.url, session);
-  if (countAuthTokenSpecs(specs) === 0) {
-    return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
-  }
-
-  const authed = createServerClient(env.url, env.anonKey, {
-    cookieOptions: supabaseAuthCookieOptions(),
-    global: {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    },
-    cookies: {
-      getAll: () => [],
-      setAll: () => {},
-    },
-  });
-
-  const { data: profile, error: profileError } = await authed
-    .from("users")
-    .select("role, is_active")
-    .eq("id", session.user.id)
-    .maybeSingle();
-
-  if (profileError) {
-    authDiag("complete-sign-in.profileError", { code: profileError.code });
-    return createSessionRedirectResponse(accountIssueRedirect("profile_access", next), env.url, session);
-  }
-
-  if (!profile?.role) {
-    return createSessionRedirectResponse(accountIssueRedirect("profile_missing", next), env.url, session);
-  }
-
-  if (profile.is_active === false) {
-    return createSessionRedirectResponse(accountIssueRedirect("profile_inactive", next), env.url, session);
-  }
-
-  const destination = new URL(
-    safeRedirectPathAfterLogin(next ?? undefined, profile.role as AppRole),
-    getAppUrl(),
-  );
-
-  authDiag("complete-sign-in.ok", {
-    via: payload.kind,
-    userId: session.user.id,
-    role: profile.role,
-    cookieSpecs: countAuthTokenSpecs(specs),
-  });
-
-  return createSessionRedirectResponse(destination, env.url, session);
+  authDiag("complete-sign-in.ok", { via: payload.kind, userId: session.user.id, mode: "cc_session" });
+  return finishLoginWithSession(session, next);
 }
