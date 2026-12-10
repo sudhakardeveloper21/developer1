@@ -2,10 +2,11 @@ import { randomUUID } from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import { cache } from "react";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tryCreateAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublicEnv } from "@/lib/env";
 import type { AppSessionPayload } from "@/lib/auth/app-session-core";
 import { packAppSession } from "@/lib/auth/app-session-core";
+import { logAuthRouteError } from "@/lib/auth/auth-route-error";
 
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7;
 
@@ -15,25 +16,38 @@ export async function persistServerAppSession(session: Session): Promise<AppSess
   const exp = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SEC;
   const expiresAt = new Date(exp * 1000).toISOString();
 
-  const admin = createAdminClient();
-  const { error } = await admin.from("app_sessions").insert({
-    id: sid,
-    user_id: session.user.id,
-    refresh_token: session.refresh_token,
-    expires_at: expiresAt,
-  });
+  try {
+    const admin = tryCreateAdminClient();
+    if (!admin) {
+      return packAppSession(session);
+    }
 
-  if (error) {
-    // Table missing or env issue — fall back to v1 inline tokens in cookie.
+    const { error } = await admin.from("app_sessions").insert({
+      id: sid,
+      user_id: session.user.id,
+      refresh_token: session.refresh_token,
+      expires_at: expiresAt,
+    });
+
+    if (error) {
+      logAuthRouteError("persistServerAppSession", error, {
+        code: error.code,
+        hint: "fallback_v1_cookie",
+      });
+      return packAppSession(session);
+    }
+
+    return { v: 3, sid, sub: session.user.id, exp };
+  } catch (err) {
+    logAuthRouteError("persistServerAppSession", err, { hint: "fallback_v1_cookie" });
     return packAppSession(session);
   }
-
-  return { v: 3, sid, sub: session.user.id, exp };
 }
 
 export async function revokeServerAppSession(sid: string): Promise<void> {
   try {
-    const admin = createAdminClient();
+    const admin = tryCreateAdminClient();
+    if (!admin) return;
     await admin.from("app_sessions").delete().eq("id", sid);
   } catch {
     // ignore
@@ -50,7 +64,9 @@ async function accessTokenForPayloadUncached(payload: AppSessionPayload): Promis
 
   let refreshToken: string | null = null;
   try {
-    const admin = createAdminClient();
+    const admin = tryCreateAdminClient();
+    if (!admin) return null;
+
     const { data: row, error } = await admin
       .from("app_sessions")
       .select("refresh_token, user_id, expires_at")

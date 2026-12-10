@@ -2,6 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { lookupSessionProfile } from "@/lib/auth/session";
 import { APP_SESSION_COOKIE, readAppSessionFromCookies } from "@/lib/auth/app-session";
 import { createClient } from "@/lib/supabase/server";
+import {
+  getConfiguredAppUrl,
+  getSessionSigningSecret,
+  hasServiceRoleKey,
+  resolveAppUrlForAuth,
+} from "@/lib/env";
 
 export async function GET(request: NextRequest) {
   const appSession = readAppSessionFromCookies(request.cookies);
@@ -16,6 +22,9 @@ export async function GET(request: NextRequest) {
     .filter((c) => c.name.includes("-auth-token"))
     .length;
 
+  const configuredAppUrl = getConfiguredAppUrl();
+  const resolvedAppUrl = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
+
   return NextResponse.json({
     routeGetUser: Boolean(user?.id),
     profileStatus: profile.status,
@@ -23,5 +32,11 @@ export async function GET(request: NextRequest) {
     appSession: Boolean(appSession),
     appSessionCookieName: APP_SESSION_COOKIE,
     host: request.nextUrl.host,
+    config: {
+      nextPublicAppUrlSet: Boolean(configuredAppUrl),
+      resolvedAppUrl,
+      sessionSecretSet: Boolean(getSessionSigningSecret()),
+      serviceRoleSet: hasServiceRoleKey(),
+    },
   });
 }

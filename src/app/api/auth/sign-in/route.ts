@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { getAppUrl } from "@/lib/env";
+import { resolveAppUrlForAuth, getSessionSigningSecret } from "@/lib/env";
 import { createAuthApiClient } from "@/lib/supabase/auth-api";
 import { finishLoginWithSession } from "@/lib/auth/finish-login";
+import { authConfigurationResponse, logAuthRouteError } from "@/lib/auth/auth-route-error";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,40 +30,55 @@ async function parseBody(request: Request) {
 }
 
 export async function POST(request: NextRequest) {
-  const parsed = schema.safeParse(await parseBody(request));
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid email or password" }, { status: 400 });
-  }
+  const appBase = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
 
-  const next =
-    typeof parsed.data.next === "string" && parsed.data.next.startsWith("/")
-      ? parsed.data.next
-      : undefined;
-  const useRedirect = parsed.data.redirect === true || parsed.data.redirect === "1";
-
-  const supabase = createAuthApiClient();
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: parsed.data.email.trim().toLowerCase(),
-    password: parsed.data.password,
-  });
-
-  if (error) {
-    if (useRedirect) {
-      const login = new URL("/login", getAppUrl());
-      login.searchParams.set("error", "auth");
-      if (next) login.searchParams.set("next", next);
-      return NextResponse.redirect(login, 303);
+  try {
+    const parsed = schema.safeParse(await parseBody(request));
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid email or password" }, { status: 400 });
     }
-    return NextResponse.json({ error: error.message }, { status: 401 });
-  }
 
-  if (!data.session) {
-    return NextResponse.json({ error: "no_session" }, { status: 401 });
-  }
+    if (!getSessionSigningSecret()) {
+      return authConfigurationResponse(
+        "sign-in",
+        "session_secret_missing",
+        "Set SESSION_SECRET on the server.",
+      );
+    }
 
-  if (!useRedirect) {
-    return NextResponse.json({ ok: true });
-  }
+    const next =
+      typeof parsed.data.next === "string" && parsed.data.next.startsWith("/")
+        ? parsed.data.next
+        : undefined;
+    const useRedirect = parsed.data.redirect === true || parsed.data.redirect === "1";
 
-  return finishLoginWithSession(data.session, next ?? null);
+    const supabase = createAuthApiClient();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: parsed.data.email.trim().toLowerCase(),
+      password: parsed.data.password,
+    });
+
+    if (error) {
+      if (useRedirect) {
+        const login = new URL("/login", appBase);
+        login.searchParams.set("error", "auth");
+        if (next) login.searchParams.set("next", next);
+        return NextResponse.redirect(login, 303);
+      }
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+
+    if (!data.session) {
+      return NextResponse.json({ error: "no_session" }, { status: 401 });
+    }
+
+    if (!useRedirect) {
+      return NextResponse.json({ ok: true });
+    }
+
+    return await finishLoginWithSession(data.session, next ?? null, appBase);
+  } catch (err) {
+    logAuthRouteError("sign-in", err);
+    return NextResponse.json({ error: "server_error", code: "sign_in_unhandled" }, { status: 500 });
+  }
 }

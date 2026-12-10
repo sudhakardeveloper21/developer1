@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { serialize } from "cookie";
 import type { Session } from "@supabase/supabase-js";
 import { APP_SESSION_COOKIE } from "@/lib/auth/app-session-cookie";
+import { getSessionSigningSecret, isProductionCookieContext } from "@/lib/env";
 
 export { APP_SESSION_COOKIE };
 
@@ -22,18 +23,16 @@ export type AppSessionPayload =
       exp: number;
     };
 
-function sessionSecret(): string {
-  const secret =
-    process.env.SESSION_SECRET?.trim() ||
-    process.env.CRON_SECRET?.trim();
-  if (!secret) {
-    throw new Error("SESSION_SECRET or CRON_SECRET must be set for app sessions");
-  }
-  return secret;
+function sign(payloadB64: string, secret: string): string {
+  return createHmac("sha256", secret).update(payloadB64).digest("base64url");
 }
 
-function sign(payloadB64: string): string {
-  return createHmac("sha256", sessionSecret()).update(payloadB64).digest("base64url");
+export class AppSessionConfigError extends Error {
+  readonly code = "session_secret_missing";
+  constructor() {
+    super("SESSION_SECRET or CRON_SECRET must be set for app sessions");
+    this.name = "AppSessionConfigError";
+  }
 }
 
 /** Legacy v1 cookie (tokens inline). Prefer `persistServerAppSession` for v3. */
@@ -57,8 +56,10 @@ export function isAppSessionPayload(raw: unknown): raw is AppSessionPayload {
 }
 
 export function encodeAppSession(payload: AppSessionPayload): string {
+  const secret = getSessionSigningSecret();
+  if (!secret) throw new AppSessionConfigError();
   const b64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  return `${b64}.${sign(b64)}`;
+  return `${b64}.${sign(b64, secret)}`;
 }
 
 export function decodeAppSession(token: string | undefined | null): AppSessionPayload | null {
@@ -67,7 +68,9 @@ export function decodeAppSession(token: string | undefined | null): AppSessionPa
   if (dot <= 0) return null;
   const b64 = token.slice(0, dot);
   const sig = token.slice(dot + 1);
-  const expected = sign(b64);
+  const secret = getSessionSigningSecret();
+  if (!secret) return null;
+  const expected = sign(b64, secret);
   try {
     const a = Buffer.from(sig);
     const b = Buffer.from(expected);
@@ -85,7 +88,7 @@ export function decodeAppSession(token: string | undefined | null): AppSessionPa
 }
 
 export function cookieOptions() {
-  const secure = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+  const secure = isProductionCookieContext();
   return {
     path: "/",
     httpOnly: true,

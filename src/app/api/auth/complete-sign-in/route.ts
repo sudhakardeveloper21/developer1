@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { getSupabasePublicEnv, getAppUrl } from "@/lib/env";
+import { getSupabasePublicEnv, resolveAppUrlForAuth, getSessionSigningSecret } from "@/lib/env";
 import { authDiag } from "@/lib/auth/diagnostics";
 import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
 import { createAuthApiClient } from "@/lib/supabase/auth-api";
 import { finishLoginWithSession } from "@/lib/auth/finish-login";
+import { authConfigurationResponse, logAuthRouteError } from "@/lib/auth/auth-route-error";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,8 +24,8 @@ type SignInPayload =
   | { kind: "otp"; email: string; token: string }
   | { kind: "tokens"; access_token: string; refresh_token: string };
 
-function loginRedirect(error: string, next?: string | null) {
-  const url = new URL("/login", getAppUrl());
+function loginRedirect(appBase: string, error: string, next?: string | null) {
+  const url = new URL("/login", appBase);
   url.searchParams.set("error", error);
   if (next?.startsWith("/") && !next.startsWith("//")) {
     url.searchParams.set("next", next);
@@ -75,51 +76,78 @@ async function parseSignInPayload(request: NextRequest): Promise<SignInPayload |
 }
 
 export async function POST(request: NextRequest) {
-  const env = getSupabasePublicEnv();
-  if (!env.ok) {
-    return NextResponse.json({ error: "configuration" }, { status: 503 });
-  }
+  const appBase = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
 
-  const payload = await parseSignInPayload(request);
-  if (!payload) {
-    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
-  }
+  try {
+    const env = getSupabasePublicEnv();
+    if (!env.ok) {
+      return authConfigurationResponse(
+        "complete-sign-in",
+        "supabase_public_missing",
+        "NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are required.",
+      );
+    }
 
-  const next = request.nextUrl.searchParams.get("next");
-  const supabase = createAuthApiClient();
+    if (!getSessionSigningSecret()) {
+      return authConfigurationResponse(
+        "complete-sign-in",
+        "session_secret_missing",
+        "Set SESSION_SECRET on the server (Hostinger env / .env).",
+      );
+    }
 
-  let session = null as Awaited<ReturnType<typeof supabase.auth.verifyOtp>>["data"]["session"];
+    const payload = await parseSignInPayload(request);
+    if (!payload) {
+      return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+    }
 
-  if (payload.kind === "otp") {
-    const { data, error: otpError } = await supabase.auth.verifyOtp({
-      email: payload.email,
-      token: payload.token,
-      type: "email",
-    });
-    if (otpError) {
-      authDiag("complete-sign-in.verifyOtp", { message: otpError.message, code: otpError.code });
-      const res = NextResponse.redirect(loginRedirect("otp_invalid", next), 303);
-      res.headers.set("X-Auth-Error", otpError.code ?? "otp_error");
+    const next = request.nextUrl.searchParams.get("next");
+    const supabase = createAuthApiClient();
+
+    let session = null as Awaited<ReturnType<typeof supabase.auth.verifyOtp>>["data"]["session"];
+
+    if (payload.kind === "otp") {
+      const { data, error: otpError } = await supabase.auth.verifyOtp({
+        email: payload.email,
+        token: payload.token,
+        type: "email",
+      });
+      if (otpError) {
+        authDiag("complete-sign-in.verifyOtp", { message: otpError.message, code: otpError.code });
+        const res = NextResponse.redirect(loginRedirect(appBase, "otp_invalid", next), 303);
+        res.headers.set("X-Auth-Error", otpError.code ?? "otp_error");
+        return res;
+      }
+      session = data.session;
+    } else {
+      const { data, error: setError } = await supabase.auth.setSession({
+        access_token: payload.access_token,
+        refresh_token: payload.refresh_token,
+      });
+      if (setError) {
+        return NextResponse.redirect(loginRedirect(appBase, "session_invalid", next), 303);
+      }
+      session = data.session;
+    }
+
+    if (!session?.access_token || !session.refresh_token) {
+      const res = NextResponse.redirect(loginRedirect(appBase, "session_invalid", next), 303);
+      res.headers.set("X-Auth-Error", "no_session_in_response");
       return res;
     }
-    session = data.session;
-  } else {
-    const { data, error: setError } = await supabase.auth.setSession({
-      access_token: payload.access_token,
-      refresh_token: payload.refresh_token,
+
+    authDiag("complete-sign-in.ok", {
+      via: payload.kind,
+      userId: session.user.id,
+      appBaseConfigured: Boolean(process.env.NEXT_PUBLIC_APP_URL?.trim()),
     });
-    if (setError) {
-      return NextResponse.redirect(loginRedirect("session_invalid", next), 303);
-    }
-    session = data.session;
-  }
 
-  if (!session?.access_token || !session.refresh_token) {
-    const res = NextResponse.redirect(loginRedirect("session_invalid", next), 303);
-    res.headers.set("X-Auth-Error", "no_session_in_response");
-    return res;
+    return await finishLoginWithSession(session, next, appBase);
+  } catch (err) {
+    logAuthRouteError("complete-sign-in", err, { appBaseHost: request.nextUrl.host });
+    return NextResponse.json(
+      { error: "server_error", code: "complete_sign_in_unhandled" },
+      { status: 500 },
+    );
   }
-
-  authDiag("complete-sign-in.ok", { via: payload.kind, userId: session.user.id, mode: "cc_session" });
-  return finishLoginWithSession(session, next);
 }

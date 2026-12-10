@@ -1,10 +1,10 @@
 import type { CookieOptions } from "@supabase/ssr";
+import { isProductionCookieContext } from "@/lib/env";
 
 export function supabaseAuthCookieOptions(): CookieOptions {
-  const production = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
   return {
     path: "/",
     sameSite: "lax",
-    secure: production,
+    secure: isProductionCookieContext(),
   };
 }
