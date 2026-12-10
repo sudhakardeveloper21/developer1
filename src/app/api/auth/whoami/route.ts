@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   const resolvedAppUrl = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
 
   return NextResponse.json({
-    authBuild: "20251210-supabase-cookie-first",
+    authBuild: "20251210-auth-fallback-v2",
     routeGetUser: Boolean(user?.id),
     profileStatus: profile.status,
     authCookieCount: supabaseAuthCookieCount,

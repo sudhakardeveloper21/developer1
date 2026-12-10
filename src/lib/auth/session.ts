@@ -1,4 +1,3 @@
-import { cache } from "react";
 import { unstable_noStore as noStore } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/constants/roles";
@@ -127,7 +126,9 @@ async function lookupSessionProfileUncached(): Promise<ProfileLookupResult> {
   return result;
 }
 
-export const lookupSessionProfile = cache(lookupSessionProfileUncached);
+export async function lookupSessionProfile(): Promise<ProfileLookupResult> {
+  return lookupSessionProfileUncached();
+}
 
 export async function getSessionProfile(): Promise<SessionProfile | null> {
   const result = await lookupSessionProfile();

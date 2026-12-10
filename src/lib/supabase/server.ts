@@ -9,52 +9,7 @@ import { authDiag } from "@/lib/auth/diagnostics";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
-export async function createClient() {
-  const env = getSupabasePublicEnv();
-  if (!env.ok) {
-    throw new Error("Supabase public env is not configured");
-  }
-
-  const cookieStore = await cookies();
-  const hasSupabaseAuthCookies = cookieStore
-    .getAll()
-    .some((c) => c.name.includes("-auth-token") && c.value);
-
-  // Prefer official @supabase/ssr cookies when present — middleware keeps them fresh.
-  // Stale cc_session v2 refresh tokens must not override a valid Supabase cookie jar.
-  if (hasSupabaseAuthCookies) {
-    return createServerClient(env.url, env.anonKey, {
-      cookieOptions: supabaseAuthCookieOptions(),
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet: CookieToSet[]) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          } catch {
-            // Server Components cannot always write cookies; middleware handles refresh.
-          }
-        },
-      },
-    });
-  }
-
-  const appSession = readAppSessionFromCookies(cookieStore);
-
-  if (appSession) {
-    const accessToken = await accessTokenForAppSession(appSession);
-    if (accessToken) {
-      return createSupabaseJs(env.url, env.anonKey, {
-        global: { headers: { Authorization: `Bearer ${accessToken}` } },
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-    }
-    authDiag("server.createClient.app_session_no_token", { v: appSession.v });
-  }
-
+function createCookieServerClient(cookieStore: Awaited<ReturnType<typeof cookies>>, env: { url: string; anonKey: string }) {
   return createServerClient(env.url, env.anonKey, {
     cookieOptions: supabaseAuthCookieOptions(),
     cookies: {
@@ -72,6 +27,47 @@ export async function createClient() {
       },
     },
   });
+}
+
+function createBearerClient(env: { url: string; anonKey: string }, accessToken: string) {
+  return createSupabaseJs(env.url, env.anonKey, {
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+/** Server Supabase client — prefers refreshed SSR cookies, falls back to cc_session bearer. */
+export async function createClient() {
+  const env = getSupabasePublicEnv();
+  if (!env.ok) {
+    throw new Error("Supabase public env is not configured");
+  }
+
+  const cookieStore = await cookies();
+  const hasSupabaseAuthCookies = cookieStore
+    .getAll()
+    .some((c) => c.name.includes("-auth-token") && c.value);
+
+  if (hasSupabaseAuthCookies) {
+    const ssr = createCookieServerClient(cookieStore, env);
+    const { data: { user } } = await ssr.auth.getUser();
+    if (user?.id) {
+      return ssr;
+    }
+    authDiag("server.createClient.ssr_no_user", { tryAppSession: true });
+  }
+
+  const appSession = readAppSessionFromCookies(cookieStore);
+  if (appSession) {
+    const accessToken = await accessTokenForAppSession(appSession);
+    if (accessToken) {
+      authDiag("server.createClient", { via: "cc_session", v: appSession.v });
+      return createBearerClient(env, accessToken);
+    }
+    authDiag("server.createClient.app_session_no_token", { v: appSession.v });
+  }
+
+  return createCookieServerClient(cookieStore, env);
 }
 
 export async function getVerifiedUser() {
