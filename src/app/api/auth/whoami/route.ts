@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   const resolvedAppUrl = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
 
   return NextResponse.json({
-    authBuild: "20251210-login-direct-cookies",
+    authBuild: "20251210-sanitize-login-next",
     routeGetUser: Boolean(user?.id),
     profileStatus: profile.status,
     authCookieCount: supabaseAuthCookieCount,

@@ -12,6 +12,8 @@ import { EMAIL_OTP_LENGTH } from "@/lib/auth/otp";
 import { createAuthApiClient } from "@/lib/supabase/auth-api";
 import { finishLoginWithSession } from "@/lib/auth/finish-login";
 import { authConfigurationResponse, logAuthRouteError } from "@/lib/auth/auth-route-error";
+import { sanitizeLoginNextPath } from "@/lib/auth/routing";
+import { readAppSessionFromCookies } from "@/lib/auth/app-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,10 +35,27 @@ type SignInPayload =
 function loginRedirect(appBase: string, error: string, next?: string | null) {
   const url = authAbsoluteUrl(appBase, "/login");
   url.searchParams.set("error", error);
-  if (next?.startsWith("/") && !next.startsWith("//")) {
-    url.searchParams.set("next", next);
-  }
+  const safe = sanitizeLoginNextPath(next);
+  if (safe) url.searchParams.set("next", safe);
   return url;
+}
+
+/** Browser refresh/back to this URL after POST — recover to dashboard instead of 405. */
+export async function GET(request: NextRequest) {
+  const appBase = resolveAppUrlForAuth(request.nextUrl.host, request.nextUrl.origin);
+  const next = sanitizeLoginNextPath(request.nextUrl.searchParams.get("next"));
+
+  const hasSession =
+    Boolean(readAppSessionFromCookies(request.cookies)) ||
+    request.cookies.getAll().some((c) => c.name.includes("-auth-token") && c.value);
+
+  if (hasSession) {
+    const resume = authAbsoluteUrl(appBase, "/api/auth/session-redirect");
+    if (next) resume.searchParams.set("next", next);
+    return NextResponse.redirect(resume, 303);
+  }
+
+  return NextResponse.redirect(loginRedirect(appBase, "session_invalid", next), 303);
 }
 
 async function parseSignInPayload(request: NextRequest): Promise<SignInPayload | null> {
@@ -115,7 +134,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "invalid_body" }, { status: 400 });
     }
 
-    const next = request.nextUrl.searchParams.get("next");
+    const next = sanitizeLoginNextPath(request.nextUrl.searchParams.get("next")) ?? null;
     const supabase = createAuthApiClient();
 
     let session = null as Awaited<ReturnType<typeof supabase.auth.verifyOtp>>["data"]["session"];

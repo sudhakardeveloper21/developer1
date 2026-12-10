@@ -14,12 +14,12 @@ import {
 } from "@/lib/auth/password-errors";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { sanitizeLoginNextPath } from "@/lib/auth/routing";
 
 function completeSignInAction(nextPath?: string): string {
   const params = new URLSearchParams();
-  if (nextPath?.startsWith("/") && !nextPath.startsWith("//")) {
-    params.set("next", nextPath);
-  }
+  const safe = sanitizeLoginNextPath(nextPath);
+  if (safe) params.set("next", safe);
   const q = params.toString();
   return q ? `/api/auth/complete-sign-in?${q}` : "/api/auth/complete-sign-in";
 }

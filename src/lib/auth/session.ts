@@ -5,6 +5,7 @@ import type { AppRole } from "@/lib/constants/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { authDiag } from "@/lib/auth/diagnostics";
+import { isBrowserNavigationPath } from "@/lib/auth/routing";
 
 export type SessionProfile = {
   id: string;
@@ -161,7 +162,7 @@ async function currentPathForAuth(): Promise<string> {
   if (referer) {
     try {
       const refPath = new URL(referer).pathname;
-      if (refPath.startsWith("/") && !refPath.startsWith("//")) return refPath;
+      if (isBrowserNavigationPath(refPath)) return refPath;
     } catch {
       // ignore
     }

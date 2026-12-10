@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isPathAllowedForRole, safeRedirectPathAfterLogin } from "@/lib/auth/routing";
+import {
+  isBrowserNavigationPath,
+  isPathAllowedForRole,
+  safeRedirectPathAfterLogin,
+  sanitizeLoginNextPath,
+} from "@/lib/auth/routing";
 
 describe("auth routing", () => {
   it("restricts portal to clients", () => {
@@ -10,6 +15,12 @@ describe("auth routing", () => {
   it("restricts crm to staff", () => {
     expect(isPathAllowedForRole("/crm", "sales_executive")).toBe(true);
     expect(isPathAllowedForRole("/crm", "client")).toBe(false);
+  });
+
+  it("rejects API and auth-handler paths for post-login redirect", () => {
+    expect(isBrowserNavigationPath("/api/auth/complete-sign-in")).toBe(false);
+    expect(sanitizeLoginNextPath("/api/auth/whoami")).toBeUndefined();
+    expect(safeRedirectPathAfterLogin("/api/auth/complete-sign-in", "super_admin")).toBe("/crm");
   });
 
   it("falls back when next path mismatches role", () => {

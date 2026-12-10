@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { LoginForm } from "@/app/login/login-form";
 import { ResumeSessionOnLogin } from "@/components/auth/resume-session-on-login";
 import { getSessionProfile } from "@/lib/auth/session";
-import { safeRedirectPathAfterLogin } from "@/lib/auth/routing";
+import { safeRedirectPathAfterLogin, sanitizeLoginNextPath } from "@/lib/auth/routing";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,8 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string; next?: string }>;
 }) {
-  const { error, next } = await searchParams;
+  const { error, next: rawNext } = await searchParams;
+  const next = sanitizeLoginNextPath(rawNext);
 
   const profile = await getSessionProfile();
   if (profile) {
