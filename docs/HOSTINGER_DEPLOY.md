@@ -22,7 +22,7 @@ Run **`supabase/sql/APP_SESSIONS_MIGRATION.sql`** once in Supabase SQL Editor if
 
 1. **hPanel** → **Websites** → your site → **Advanced** → **Git** (or **Deployments**).
 2. Connect **GitHub** → repo `content-club-crm`, branch **`main`**.
-3. **Build command:** `npm ci && npm run build`
+3. **Build command:** `npm ci && npm run build` (use `npm install && npm run build` if `package-lock.json` was regenerated for security-only bumps)
 4. **Start command:** `npm run start` (or `npx next start -p $PORT`)
 5. **Node version:** 22.x
 6. Click **Deploy** / **Redeploy** after pushes to `main`.
