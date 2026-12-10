@@ -58,6 +58,22 @@ export async function revokeServerAppSession(sid: string): Promise<void> {
   }
 }
 
+async function refreshFullSessionFromRefreshToken(refreshToken: string): Promise<Session | null> {
+  const env = getSupabasePublicEnv();
+  if (!env.ok || !refreshToken) return null;
+
+  const supabase = createClient(env.url, env.anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+  if (error || !data.session?.access_token) {
+    authDiag("app_session.refresh_failed", { message: error?.message, code: error?.code });
+    return null;
+  }
+  return data.session;
+}
+
 async function refreshAccessFromRefreshToken(
   refreshToken: string,
 ): Promise<{ accessToken: string; refreshToken: string } | null> {
@@ -138,3 +154,51 @@ async function accessTokenForPayloadUncached(payload: AppSessionPayload): Promis
 }
 
 export const accessTokenForAppSession = cache(accessTokenForPayloadUncached);
+
+async function refreshTokenForPayload(payload: AppSessionPayload): Promise<string | null> {
+  if (payload.v === 1 || payload.v === 2) return payload.rt;
+  if (payload.v === 3) {
+    try {
+      const admin = tryCreateAdminClient();
+      if (!admin) return null;
+      const { data: row, error } = await admin
+        .from("app_sessions")
+        .select("refresh_token, user_id, expires_at")
+        .eq("id", payload.sid)
+        .maybeSingle();
+      if (error || !row?.refresh_token || row.user_id !== payload.sub) return null;
+      if (new Date(row.expires_at).getTime() < Date.now()) return null;
+      return row.refresh_token;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Full Supabase session for writing @supabase/ssr auth cookies after login handoff. */
+export async function supabaseSessionFromAppPayload(payload: AppSessionPayload): Promise<Session | null> {
+  const refreshToken = await refreshTokenForPayload(payload);
+  if (!refreshToken) return null;
+  const session = await refreshFullSessionFromRefreshToken(refreshToken);
+  if (!session) return null;
+
+  if (payload.v === 3) {
+    try {
+      const admin = tryCreateAdminClient();
+      if (admin && session.refresh_token) {
+        await admin
+          .from("app_sessions")
+          .update({
+            refresh_token: session.refresh_token,
+            expires_at: new Date(Date.now() + SESSION_MAX_AGE_SEC * 1000).toISOString(),
+          })
+          .eq("id", payload.sid);
+      }
+    } catch {
+      // session still valid for cookies
+    }
+  }
+
+  return session;
+}

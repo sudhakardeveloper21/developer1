@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabasePublicEnv } from "@/lib/env";
 import { updateSession } from "@/lib/supabase/update-session";
-import { hasAppSessionCookie } from "@/lib/auth/app-session-cookie";
 
 function isPublicPage(pathname: string): boolean {
   if (pathname === "/") return true;
@@ -30,10 +29,6 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (AUTH_COOKIE_HANDOFF.has(pathname)) {
-    return NextResponse.next();
-  }
-
-  if (hasAppSessionCookie(request.cookies)) {
     return NextResponse.next();
   }
 

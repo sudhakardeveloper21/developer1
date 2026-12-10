@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
+import type { Session } from "@supabase/supabase-js";
 import {
   buildAppSessionClearCookieHeader,
-  buildAppSessionSetCookieHeader,
   encodeAppSession,
   cookieOptions,
   type AppSessionPayload,
 } from "@/lib/auth/app-session";
 import { APP_SESSION_COOKIE } from "@/lib/auth/app-session-cookie";
+import { persistSupabaseSessionOnResponse } from "@/lib/supabase/persist-session-cookies";
 
 function sessionModeHeader(payload: AppSessionPayload): string {
   if (payload.v === 3) return "cc_session_v3";
@@ -61,7 +62,12 @@ export function htmlRedirectTo(redirectTo: URL): NextResponse {
  * HTML 200 + auto-redirect — some hosts strip Set-Cookie on 303 responses.
  * Use for login form POST (OTP / password).
  */
-export function htmlRedirectWithAppSession(redirectTo: URL, payload: AppSessionPayload): NextResponse {
+export function htmlRedirectWithAppSession(
+  redirectTo: URL,
+  payload: AppSessionPayload,
+  supabaseSession?: Session | null,
+  supabaseUrl?: string,
+): NextResponse {
   const target = redirectTo.toString();
   const html = signingInHtml(target);
   const response = new NextResponse(html, {
@@ -72,6 +78,13 @@ export function htmlRedirectWithAppSession(redirectTo: URL, payload: AppSessionP
     },
   });
   applySessionCookie(response, payload);
+  if (supabaseSession && supabaseUrl) {
+    persistSupabaseSessionOnResponse(response, supabaseUrl, supabaseSession);
+    response.headers.set(
+      "X-Supabase-Auth-Cookies-Set",
+      String(response.cookies.getAll().filter((c) => c.name.includes("-auth-token") && c.value).length),
+    );
+  }
   return response;
 }
 

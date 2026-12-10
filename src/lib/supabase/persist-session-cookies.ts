@@ -113,3 +113,13 @@ export function persistSupabaseSessionOnCookieStore(
 export function countSupabaseAuthCookiesOnResponse(response: NextResponseType): number {
   return response.cookies.getAll().filter((c) => c.name.includes("-auth-token") && c.value).length;
 }
+
+export function clearSupabaseAuthCookiesOnResponse(response: NextResponseType, supabaseUrl: string): void {
+  const key = supabaseAuthStorageKey(supabaseUrl);
+  const merged = { ...DEFAULT_COOKIE_OPTIONS, ...supabaseAuthCookieOptions() };
+  const clearOpts = { ...merged, maxAge: 0 };
+  response.cookies.set(key, "", clearOpts);
+  for (let i = 0; i < 8; i++) {
+    response.cookies.set(`${key}.${i}`, "", clearOpts);
+  }
+}

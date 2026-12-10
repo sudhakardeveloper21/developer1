@@ -75,6 +75,10 @@ export async function finishLoginWithSession(
     const sessionPayload = await persistServerAppSession(session);
 
     if (profileError) {
+      logAuthRouteError("finish-login.profile", profileError, {
+        code: profileError.code,
+        userId: session.user.id,
+      });
       const dest = accountIssueRedirect(appBase, "profile_access", next);
       return redirectToAuthComplete(appBase, sessionPayload, `${dest.pathname}${dest.search}`);
     }

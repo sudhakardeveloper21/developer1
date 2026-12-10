@@ -5,6 +5,7 @@ import { getSupabasePublicEnv } from "@/lib/env";
 import { supabaseAuthCookieOptions } from "@/lib/supabase/auth-cookie-options";
 import { readAppSessionFromCookies } from "@/lib/auth/app-session";
 import { accessTokenForAppSession } from "@/lib/auth/app-session-store";
+import { authDiag } from "@/lib/auth/diagnostics";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -25,6 +26,7 @@ export async function createClient() {
         auth: { persistSession: false, autoRefreshToken: false },
       });
     }
+    authDiag("server.createClient.app_session_no_token", { v: appSession.v });
   }
 
   return createServerClient(env.url, env.anonKey, {

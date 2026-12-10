@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { authAbsoluteUrl, resolveAppUrlForAuth } from "@/lib/env";
+import { authAbsoluteUrl, getSupabasePublicEnv, resolveAppUrlForAuth } from "@/lib/env";
 import { htmlRedirectWithAppSession } from "@/lib/auth/app-session-redirect";
 import {
   resolveCompleteSession,
   safeNextPath,
 } from "@/lib/auth/resolve-complete-session";
+import { supabaseSessionFromAppPayload } from "@/lib/auth/app-session-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,5 +32,13 @@ export async function GET(request: NextRequest) {
   const next = safeNextPath(sp.get("next"));
   const destination = authAbsoluteUrl(appBase, next);
 
-  return htmlRedirectWithAppSession(destination, payload);
+  const env = getSupabasePublicEnv();
+  const supabaseSession = env.ok ? await supabaseSessionFromAppPayload(payload) : null;
+
+  return htmlRedirectWithAppSession(
+    destination,
+    payload,
+    supabaseSession,
+    env.ok ? env.url : undefined,
+  );
 }
