@@ -1,0 +1,7 @@
+Hello,
+
+This is an SMTP configuration test from {{ product_name }}.
+
+If you received this message, Gmail SMTP and the centralized email service are working.
+
+{% if app_url %}{{ app_url }}{% endif %}

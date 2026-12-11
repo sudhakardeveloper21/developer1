@@ -1,0 +1,25 @@
+{% extends "layouts/base_public.html" %}
+{% block body %}
+<div class="min-h-screen lg:grid lg:grid-cols-2">
+  <div class="hidden lg:flex flex-col justify-between bg-brand-primary px-10 py-12 text-white">
+    <div>
+      <p class="text-sm font-medium text-brand-secondary">Urban Nexus</p>
+      <h1 class="mt-2 text-3xl font-semibold tracking-tight">{{ PRODUCT_NAME }}</h1>
+      <p class="mt-4 max-w-md text-sm text-blue-100">Centralized creative operations, transparent workflows, and a premium client portal for content production teams.</p>
+    </div>
+    <div>
+      <ul class="space-y-3 text-sm text-blue-50">
+        <li class="flex items-center gap-2"><i data-lucide="workflow" class="h-4 w-4"></i> Eight-stage production workflow</li>
+        <li class="flex items-center gap-2"><i data-lucide="users" class="h-4 w-4"></i> Client, employee & admin workspaces</li>
+        <li class="flex items-center gap-2"><i data-lucide="shield-check" class="h-4 w-4"></i> Enterprise-grade CRM foundation (V1 UI)</li>
+      </ul>
+      <p class="mt-12 text-xs text-blue-200">Sign in with your workspace email and password.</p>
+    </div>
+  </div>
+  <main class="flex min-h-screen items-center justify-center px-4 py-10 sm:px-6">
+    <div class="w-full max-w-md">
+      {% block auth_content %}{% endblock %}
+    </div>
+  </main>
+</div>
+{% endblock %}

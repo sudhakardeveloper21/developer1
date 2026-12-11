@@ -1,0 +1,12 @@
+{% include "forms/modal_shell_start.html" with modal_id="modal-add-contract" modal_title="Add Contract" %}
+<form class="grid gap-4" method="post" action="{% url 'admin_portal:action_create_contract' %}">
+  {% csrf_token %}
+  <label class="block"><span class="label">Client</span>
+    <select name="client_id" class="input-field" required>{% for c in crm_clients %}<option value="{{ c.id }}">{{ c.label }}</option>{% endfor %}</select>
+  </label>
+  <label class="block"><span class="label">Title</span><input name="title" class="input-field" required></label>
+  <label class="block"><span class="label">Value</span><input name="value" type="number" step="0.01" class="input-field"></label>
+  <label class="block"><span class="label">Notes</span><textarea name="notes" class="input-field" rows="2"></textarea></label>
+  <div class="flex justify-end gap-2"><button type="button" class="btn-secondary" data-modal-close>Cancel</button><button type="submit" class="btn-primary">Create</button></div>
+</form>
+{% include "forms/modal_shell_end.html" %}

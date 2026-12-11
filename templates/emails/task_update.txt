@@ -1,0 +1,6 @@
+Hi {{ first_name }},
+
+Task {{ related_id }}
+{{ title }}
+{{ message }}
+{% if action_url %}{{ action_url }}{% endif %}

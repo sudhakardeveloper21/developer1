@@ -1,0 +1,17 @@
+{% if pagination %}
+<div class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-ink-secondary">
+  <p>Page {{ pagination.page }} of {{ pagination.num_pages }} ({{ pagination.total }} records)</p>
+  <div class="flex gap-2">
+    {% if pagination.has_previous %}
+    <a class="btn-secondary px-3 py-1.5 text-xs" href="?page={{ pagination.previous_page }}{% if list_q %}&q={{ list_q|urlencode }}{% endif %}{% if list_status %}&status={{ list_status|urlencode }}{% endif %}">Previous</a>
+  {% else %}
+    <span class="btn-secondary px-3 py-1.5 text-xs opacity-50">Previous</span>
+  {% endif %}
+    {% if pagination.has_next %}
+    <a class="btn-secondary px-3 py-1.5 text-xs" href="?page={{ pagination.next_page }}{% if list_q %}&q={{ list_q|urlencode }}{% endif %}{% if list_status %}&status={{ list_status|urlencode }}{% endif %}">Next</a>
+    {% else %}
+    <span class="btn-secondary px-3 py-1.5 text-xs opacity-50">Next</span>
+    {% endif %}
+  </div>
+</div>
+{% endif %}

@@ -1,0 +1,6 @@
+{% extends "emails/base.html" %}
+{% block email_body %}
+<p>Hi {{ first_name }},</p>
+<p>You have been assigned task <strong>{{ task_id }}</strong>: {{ title }}.</p>
+{% if action_url %}<p><a href="{{ action_url }}" style="color:#163C6D;">Open task</a></p>{% endif %}
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "emails/base.html" %}
+{% block email_body %}
+<p>Hi {{ first_name }},</p>
+<p>Order <strong>{{ order_id|default:related_id }}</strong> has been updated.</p>
+{% if stage %}<p>Current stage: <strong>{{ stage }}</strong></p>{% endif %}
+<p>{{ message }}</p>
+{% if action_url %}<p><a href="{{ action_url }}" style="color:#163C6D;">View order</a></p>{% endif %}
+{% endblock %}

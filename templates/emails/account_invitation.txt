@@ -1,0 +1,6 @@
+Hello{% if first_name %}, {{ first_name }}{% endif %},
+
+Activate your Content Club account:
+{{ activation_link }}
+
+This link expires in {{ expires_hours }} hours.

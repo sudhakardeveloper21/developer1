@@ -1,0 +1,106 @@
+{% if client_edit_url %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Edit client</h2>
+  <form class="mt-4 grid gap-3 sm:grid-cols-2" method="post" action="{{ client_edit_url }}">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">First name</span><input name="first_name" class="input-field" value="{{ record.first_name }}"></label>
+    <label class="text-sm"><span class="label">Last name</span><input name="last_name" class="input-field" value="{{ record.last_name }}"></label>
+    <label class="text-sm"><span class="label">Phone</span><input name="phone" class="input-field" value="{{ record.phone }}"></label>
+    <label class="text-sm"><span class="label">Company</span><input name="company_name" class="input-field" value="{{ record.company }}"></label>
+    <label class="text-sm"><span class="label">City</span><input name="city" class="input-field" value="{{ record.city }}"></label>
+    <div class="sm:col-span-2"><button type="submit" class="btn-primary">Save client</button></div>
+  </form>
+</section>
+{% endif %}
+{% if employee_edit_url %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Edit employee</h2>
+  <form class="mt-4 grid gap-3 sm:grid-cols-2" method="post" action="{{ employee_edit_url }}">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">First name</span><input name="first_name" class="input-field" value="{{ record.first_name }}"></label>
+    <label class="text-sm"><span class="label">Last name</span><input name="last_name" class="input-field" value="{{ record.last_name }}"></label>
+    <label class="text-sm"><span class="label">Phone</span><input name="phone" class="input-field" value="{{ record.phone }}"></label>
+    <label class="text-sm"><span class="label">Role</span><input name="role" class="input-field" value="{{ record.role }}"></label>
+    <label class="text-sm"><span class="label">Department</span><input name="department" class="input-field" value="{{ record.department }}"></label>
+    <label class="text-sm"><span class="label">Designation</span><input name="designation" class="input-field" value="{{ record.designation }}"></label>
+    <div class="sm:col-span-2"><button type="submit" class="btn-primary">Save employee</button></div>
+  </form>
+</section>
+{% endif %}
+{% if order_edit_url %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Edit order</h2>
+  <form class="mt-4 grid gap-3" method="post" action="{{ order_edit_url }}">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">Priority</span><input name="priority" class="input-field" value="{{ record.priority }}"></label>
+    <label class="text-sm"><span class="label">Requirements</span><textarea name="requirements" class="input-field" rows="4">{{ order_requirements|default:record.requirements }}</textarea></label>
+    <button type="submit" class="btn-primary">Save order</button>
+  </form>
+</section>
+{% endif %}
+{% if order_upload_url %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Order files</h2>
+  <form class="mt-3" method="post" action="{{ order_upload_url }}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="file" name="file" class="text-sm" required>
+    <label class="ml-3 text-xs"><input type="checkbox" name="client_visible" value="1"> Visible to client</label>
+    <button type="submit" class="btn-secondary ml-3 text-sm">Upload</button>
+  </form>
+  <ul class="mt-3 space-y-1 text-sm">
+    {% for file in order_attachments %}
+    <li><a class="text-brand-primary" href="{{ file.download_url }}">{{ file.name }}</a></li>
+    {% empty %}<li class="text-ink-secondary">No attachments yet.</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if lead_edit_url %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Edit lead</h2>
+  <form class="mt-4 grid gap-3 sm:grid-cols-2" method="post" action="{{ lead_edit_url }}">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">Name</span><input name="name" class="input-field" value="{{ record.name }}"></label>
+    <label class="text-sm"><span class="label">Status</span><input name="status" class="input-field" value="{{ record.status }}"></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Notes</span><textarea name="notes" class="input-field" rows="3">{{ record.notes }}</textarea></label>
+    <div class="sm:col-span-2"><button type="submit" class="btn-primary">Save lead</button></div>
+  </form>
+</section>
+{% endif %}
+{% if service_edit_url %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Edit service</h2>
+  <form class="mt-4 grid gap-3" method="post" action="{{ service_edit_url }}">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">Name</span><input name="name" class="input-field" value="{{ record.name }}"></label>
+    <label class="text-sm"><span class="label">Status</span><input name="status" class="input-field" value="{{ record.status }}"></label>
+    <label class="text-sm"><span class="label">Description</span><textarea name="description" class="input-field" rows="3">{{ record.description }}</textarea></label>
+    <button type="submit" class="btn-primary">Save service</button>
+  </form>
+</section>
+{% endif %}
+{% if package_edit_url %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Edit package</h2>
+  <form class="mt-4 grid gap-3 sm:grid-cols-2" method="post" action="{{ package_edit_url }}">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">Name</span><input name="name" class="input-field" value="{{ record.name }}"></label>
+    <label class="text-sm"><span class="label">Price</span><input name="base_price" class="input-field" value="{{ record.price }}"></label>
+    <label class="text-sm"><span class="label">Status</span><input name="status" class="input-field" value="{{ record.status }}"></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Description</span><textarea name="description" class="input-field" rows="3">{{ record.description }}</textarea></label>
+    <div class="sm:col-span-2"><button type="submit" class="btn-primary">Save package</button></div>
+  </form>
+</section>
+{% endif %}
+{% if contract_edit_url %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Edit contract</h2>
+  <form class="mt-4 grid gap-3 sm:grid-cols-2" method="post" action="{{ contract_edit_url }}">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">Title</span><input name="title" class="input-field" value="{{ record.title }}"></label>
+    <label class="text-sm"><span class="label">Status</span><input name="status" class="input-field" value="{{ record.status }}"></label>
+    <label class="text-sm"><span class="label">Value</span><input name="value" class="input-field" value="{{ record.value }}"></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Notes</span><textarea name="notes" class="input-field" rows="3">{{ record.notes }}</textarea></label>
+    <div class="sm:col-span-2"><button type="submit" class="btn-primary">Save contract</button></div>
+  </form>
+</section>
+{% endif %}

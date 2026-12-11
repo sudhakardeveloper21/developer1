@@ -1,1 +1,0 @@
-export const EXTRA_VIDEO_ADDON_CODE = "extra_video_15s";

@@ -1,0 +1,29 @@
+{% extends "layouts/base_dashboard.html" %}
+{% load cc_tags %}
+{% block title %}Production Board — {{ PRODUCT_NAME }}{% endblock %}
+{% block dashboard_content %}
+<p class="mb-4 text-sm text-ink-secondary">Drag cards between columns to preview workflow movement. Changes are not persisted in Version 1.</p>
+<div class="flex gap-4 overflow-x-auto pb-4">
+  {% for column in kanban_board %}
+  <section class="min-w-[260px] flex-1" data-kanban-column>
+    <header class="mb-3 flex items-center justify-between">
+      <h2 class="text-sm font-semibold text-ink-primary">{{ column.stage.label }}</h2>
+      <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-ink-secondary">{{ column.tasks|length }}</span>
+    </header>
+    <div class="space-y-3 rounded-xl bg-slate-50 p-3 min-h-[240px]" data-kanban-list>
+      {% for task in column.tasks %}
+      <article class="cursor-grab rounded-xl border border-border bg-white p-3 shadow-card" data-kanban-card="{{ task.id }}" draggable="true">
+        <p class="text-xs font-medium text-ink-secondary">{{ task.id }}</p>
+        <h3 class="mt-1 text-sm font-semibold">{{ task.title|truncatechars:48 }}</h3>
+        <p class="mt-1 text-xs text-ink-secondary">{{ task.client_name }}</p>
+        <div class="mt-3 flex items-center justify-between text-xs">
+          {% include "components/status_badge.html" with status=task.priority %}
+          <span class="text-ink-secondary">{{ task.due_date }}</span>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% load cc_tags %}
+<div class="card mb-4">
+  <form class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between" method="get">
+    <label class="relative w-full lg:max-w-md">
+      <span class="sr-only">Search list</span>
+      <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary"></i>
+      <input class="input-field pl-9" type="search" name="q" value="{{ list_q|default:'' }}" placeholder="Search records">
+    </label>
+    <div class="flex flex-wrap items-center justify-end gap-2 lg:justify-start">
+      <select name="status" class="input-field text-xs" onchange="this.form.submit()">
+        <option value="">All statuses</option>
+        {% for filter in list_filters %}
+        <option value="{{ filter }}" {% if list_status == filter %}selected{% endif %}>{{ filter }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn-secondary text-xs">Apply</button>
+      {% if add_modal_id %}
+      <button type="button" class="btn-primary text-xs sm:text-sm" data-open-modal="{{ add_modal_id }}">{{ add_button_label }}</button>
+      {% endif %}
+    </div>
+  </form>
+</div>
+<div class="card overflow-hidden p-0">
+  <div class="overflow-x-auto">
+    <table class="min-w-full text-left text-sm">
+      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-ink-secondary">
+        <tr>
+          {% for col in list_columns %}
+          <th class="px-4 py-3 font-semibold" scope="col">{{ col.label }}</th>
+          {% endfor %}
+          <th class="px-4 py-3" scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-border">
+        {% for row in records %}
+        <tr class="hover:bg-slate-50/70">
+          {% for col in list_columns %}
+          <td class="px-4 py-3 whitespace-nowrap">
+            {% if col.type == 'status' %}
+              {% include "components/status_badge.html" with status=row|lookup:col.key %}
+            {% elif col.type == 'inr' %}
+              {{ row|lookup:col.key|inr }}
+            {% else %}
+              {{ row|lookup:col.key }}
+            {% endif %}
+          </td>
+          {% endfor %}
+          <td class="px-4 py-3 text-right">
+            {% if row_actions %}
+              {% include "components/row_action_buttons.html" with detail_url=detail_url_base|add:row.id|add:"/" record_id=row.id entity_label=row_entity_label %}
+            {% else %}
+              <a href="{{ detail_url_base }}{{ row.id }}/" class="font-medium text-brand-primary hover:underline">View</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="12" class="px-4 py-12 text-center">
+            {% include "components/empty_state.html" with title=empty_title message=empty_message action_label="Back to dashboard" action_url=dashboard_url %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "components/pagination.html" %}
+</div>

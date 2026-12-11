@@ -1,0 +1,59 @@
+{% extends "layouts/base_dashboard.html" %}
+{% block title %}{{ record.name }} — Administrators{% endblock %}
+{% block dashboard_content %}
+{% if admin_edit_url %}
+<div class="card mb-6">
+  <h2 class="text-base font-semibold">Edit administrator</h2>
+  <form class="mt-4 grid gap-3 sm:grid-cols-2" method="post" action="{{ admin_edit_url }}">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">First name</span><input name="first_name" class="input-field"></label>
+    <label class="text-sm"><span class="label">Last name</span><input name="last_name" class="input-field"></label>
+    <label class="text-sm"><span class="label">Phone</span><input name="phone" class="input-field" value="{{ record.phone }}"></label>
+    <label class="text-sm"><span class="label">Department</span><input name="department" class="input-field" value="{{ record.department }}"></label>
+    <div class="sm:col-span-2"><button type="submit" class="btn-primary">Save</button></div>
+  </form>
+</div>
+{% endif %}
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="lg:col-span-2 card">
+    <h2 class="text-base font-semibold">Effective permissions (read-only)</h2>
+    <p class="mt-1 text-sm text-ink-secondary">Reflects centralized policy in <code>apps/accounts/permissions.py</code> for role <strong>{{ record.role }}</strong>. Not editable here.</p>
+    <div class="mt-4 overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead class="bg-slate-50 text-xs uppercase text-ink-secondary">
+          <tr>
+            <th class="px-3 py-2 text-left">Module</th>
+            <th class="px-3 py-2">View</th>
+            <th class="px-3 py-2">Create</th>
+            <th class="px-3 py-2">Edit</th>
+            <th class="px-3 py-2">Delete</th>
+            <th class="px-3 py-2">Approve</th>
+            <th class="px-3 py-2">Export</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border">
+          {% for row in permission_matrix %}
+          <tr>
+            <td class="px-3 py-2 font-medium">{{ row.module }}</td>
+            <td class="px-3 py-2 text-center">{% if row.cells.view %}✓{% else %}—{% endif %}</td>
+            <td class="px-3 py-2 text-center">{% if row.cells.create %}✓{% else %}—{% endif %}</td>
+            <td class="px-3 py-2 text-center">{% if row.cells.edit %}✓{% else %}—{% endif %}</td>
+            <td class="px-3 py-2 text-center">{% if row.cells.delete %}✓{% else %}—{% endif %}</td>
+            <td class="px-3 py-2 text-center">{% if row.cells.approve %}✓{% else %}—{% endif %}</td>
+            <td class="px-3 py-2 text-center">{% if row.cells.export %}✓{% else %}—{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card">
+    <h2 class="text-base font-semibold">{{ record.name }}</h2>
+    <dl class="mt-4 space-y-2 text-sm">
+      <div class="flex justify-between gap-3"><dt class="text-ink-secondary">Email</dt><dd>{{ record.email }}</dd></div>
+      <div class="flex justify-between gap-3"><dt class="text-ink-secondary">Role</dt><dd>{{ record.role }}</dd></div>
+      <div class="flex justify-between gap-3"><dt class="text-ink-secondary">Department</dt><dd>{{ record.department }}</dd></div>
+    </dl>
+  </div>
+</div>
+{% endblock %}

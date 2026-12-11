@@ -1,0 +1,451 @@
+{% extends "layouts/base_public.html" %}
+{% load static cc_tags %}
+{% block title %}Content Club — Brand shoots, creatives & AI agents{% endblock %}
+{% block extra_head %}
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'css/lp-content-club.css' %}">
+{% endblock %}
+{% block body %}
+<div
+  class="lp-page min-h-screen font-sans antialiased"
+  x-data="{
+    line: 'shoots',
+    tracker: 3,
+    packageKey: '{{ form.package_key|default:''|escapejs }}',
+    scrollEnquire() { document.getElementById('enquire')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+    pick(category, code, name, priceLabel) {
+      this.packageKey = category + '|' + code + '|' + name + '|' + priceLabel;
+      this.scrollEnquire();
+    }
+  }"
+>
+  <header class="lp-nav sticky top-0 z-50">
+    <div class="lp-container lp-nav__inner flex items-center justify-between gap-4">
+      <a href="{% url 'storefront:home' %}" class="flex items-center gap-3">
+        <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#163C6D] text-sm font-bold text-white shadow-md">CC</span>
+        <span class="leading-tight">
+          <span class="lp-eyebrow !tracking-[0.2em]">Urban Nexus</span>
+          <span class="block text-base font-semibold text-[#163C6D]">Content Club</span>
+        </span>
+      </a>
+      <nav class="hidden items-center gap-10 lg:flex">
+        <a href="#showcase" class="lp-nav__link">Work</a>
+        <a href="#packages" class="lp-nav__link">Packages</a>
+        <a href="#portal" class="lp-nav__link">Workspace</a>
+        <a href="#tracker" class="lp-nav__link">Production</a>
+        <a href="#faq" class="lp-nav__link">FAQ</a>
+      </nav>
+      <div class="flex items-center gap-2 sm:gap-3">
+        <a href="{% url 'accounts:login' %}" class="lp-btn-outline hidden !py-2.5 sm:inline-flex">Login</a>
+        <button type="button" class="lp-btn-solid" @click="scrollEnquire()">Select package</button>
+        <button type="button" class="btn-ghost rounded-full p-2.5 lg:hidden" @click="mobileNavOpen = !mobileNavOpen" aria-label="Menu"><i data-lucide="menu" class="h-5 w-5 text-[#163C6D]"></i></button>
+      </div>
+    </div>
+    <nav x-show="mobileNavOpen" x-transition class="border-t border-white/60 px-6 py-4 lg:hidden">
+      <a href="#packages" class="block py-2.5 text-sm font-medium text-[#163C6D]" @click="mobileNavOpen=false">Packages</a>
+      <a href="#portal" class="block py-2.5 text-sm font-medium text-[#163C6D]" @click="mobileNavOpen=false">Workspace</a>
+      <a href="#enquire" class="block py-2.5 text-sm font-medium text-[#163C6D]" @click="mobileNavOpen=false">Enquire</a>
+      <a href="{% url 'accounts:login' %}" class="block py-2.5 text-sm font-medium text-[#163C6D]">Login</a>
+    </nav>
+  </header>
+
+  {% if messages %}
+  <div class="lp-container pt-4">
+    {% for message in messages %}
+    <p class="rounded-2xl border border-[#6E95D1]/30 bg-white px-5 py-3.5 text-sm text-[#163C6D]">{{ message }}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <main>
+    <section class="lp-hero lp-grain relative">
+      <div class="lp-hero__glow" aria-hidden="true"></div>
+      <div class="lp-hero__orb lp-animate-float hidden md:block" aria-hidden="true"></div>
+      <div class="lp-container relative grid gap-14 pb-8 pt-10 lg:grid-cols-12 lg:items-end lg:gap-16 lg:pt-16 lg:pb-12">
+        <div class="lg:col-span-7 lp-animate-fade-up">
+          <p class="lp-eyebrow">Content Club by Urban Nexus</p>
+          <h1 class="lp-display mt-5">{{ hero_headline }}</h1>
+          <p class="lp-lead mt-7">Premium AI product photography, campaign creatives and configured AI agents — with a client workspace to brief, track and approve everything you buy.</p>
+          <div class="mt-9 flex flex-wrap gap-3">
+            <button type="button" class="lp-btn-solid !px-7 !py-3.5" @click="scrollEnquire()">Choose a package</button>
+            <a href="#showcase" class="lp-btn-outline !px-7 !py-3.5">View sample work</a>
+          </div>
+          <div class="lp-chip-row">
+            <span class="lp-chip">Fixed pricing</span>
+            <span class="lp-chip">AI + studio craft</span>
+            <span class="lp-chip">Client portal included</span>
+          </div>
+        </div>
+        <div class="relative lg:col-span-5">
+          <div class="grid grid-cols-2 gap-4">
+            <div class="lp-bento lp-bento--hero-main lp-animate-float col-span-2">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#6E95D1]">AI brand shoot</p>
+              <p class="mt-4 text-2xl font-semibold leading-snug tracking-tight">Editorial product stories in 5–10 working days</p>
+            </div>
+            
+            
+            <div class="lp-bento lp-bento--tile lp-bento--offset aspect-square flex flex-col justify-end">
+              <p class="text-[10px] font-bold uppercase tracking-widest text-[#6E95D1]">Video</p>
+              <p class="mt-2 text-sm font-semibold text-[#163C6D]">15s reels &amp; brand films</p>
+            </div>
+            <div class="lp-bento lp-bento--tile lp-bento--tile-accent aspect-square flex flex-col justify-end">
+              <p class="text-[10px] font-bold uppercase tracking-widest text-[#6E95D1]">Agents</p>
+              <p class="mt-2 text-sm font-semibold text-[#163C6D]">Marketing &amp; lead setups</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="showcase" class="lp-section bg-white">
+      <div class="lp-container">
+        
+        <div class="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+          <div class="max-w-2xl">
+            <p class="lp-eyebrow">Showcase</p>
+            <h2 class="lp-title mt-4">AI photography, video &amp; campaign artwork</h2>
+          </div>
+          <p class="max-w-sm text-sm leading-relaxed text-[#5a6b85] lg:text-right">Approved sample labels from the Content Club catalogue — direction-first, AI-accelerated.</p>
+        </div>
+        <div class="lp-showcase-grid mt-14">
+          {% for sample in samples %}
+          <figure class="lp-bento relative overflow-hidden bg-gradient-to-br {{ sample.palette }} p-6 {% if forloop.first %}lp-showcase-grid__lead{% endif %}">
+            <figcaption class="flex h-full min-h-[120px] flex-col justify-end">
+              <span class="text-[10px] font-bold uppercase tracking-[0.15em] text-[#163C6D]/70">{{ sample.kind }}</span>
+              <span class="mt-2 text-base font-semibold text-[#163C6D]">{{ sample.title }}</span>
+            </figcaption>
+          </figure>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section id="packages" class="lp-section">
+      <div class="lp-container">
+        <p class="lp-eyebrow">Services</p>
+        <h2 class="lp-title mt-4 max-w-3xl">Three ways to buy creative capacity</h2>
+        <p class="mt-4 max-w-xl text-sm leading-relaxed text-[#5a6b85]">Packages are the centre of the page — pick a line, compare deliverables, then enquire.</p>
+
+        <div class="mt-10 flex flex-wrap gap-2.5">
+          {% for svc in service_lines %}
+          <button type="button" class="lp-tab" :class="line === '{{ svc.id }}' ? 'lp-tab--active' : 'lp-tab--idle'" @click="line = '{{ svc.id }}'">{{ svc.label }}</button>
+          {% endfor %}
+        </div>
+
+        <div class="lp-panel lp-panel--inset mt-10">
+          {% for svc in service_lines %}
+          
+          <div x-show="line === '{{ svc.id }}'" x-transition.opacity>
+            <p class="lp-eyebrow !text-[10px]">{{ svc.eyebrow }}</p>
+            <p class="mt-2 max-w-2xl text-sm leading-relaxed text-[#5a6b85]">{{ svc.intro }}</p>
+          </div>
+          {% endfor %}
+
+          <div x-show="line === 'shoots'" class="mt-12 grid gap-8 lg:grid-cols-3">
+            {% for pkg in brand_shoots %}
+            <article class="lp-package lp-bento {% if pkg.code == 'signature' %}lp-package--featured{% endif %}">
+              {% if pkg.badge %}<span class="lp-badge w-fit">{{ pkg.badge }}</span>{% endif %}
+              <h3 class="mt-5 text-2xl font-semibold text-[#163C6D]">{{ pkg.name }}</h3>
+              <p class="lp-package__price mt-3">{{ pkg.price_label }}</p>
+              <p class="mt-4 text-sm leading-relaxed text-[#5a6b85]">{{ pkg.summary }}</p>
+              <p class="mt-3 text-xs font-semibold uppercase tracking-wide text-[#6E95D1]">{{ pkg.turnaround }}</p>
+              <ul class="mt-8 flex-1 space-y-3 text-sm text-[#5a6b85]">
+                {% for h in pkg.highlights %}
+                <li class="flex gap-3"><span class="mt-0.5 text-[#6E95D1]">●</span><span>{{ h }}</span></li>
+                {% endfor %}
+              </ul>
+              <button type="button" class="lp-btn-solid mt-10 w-full" @click="pick('brand_shoot', '{{ pkg.code }}', '{{ pkg.name }}', '{{ pkg.price_label|escapejs }}')">Select {{ pkg.name }}</button>
+            </article>
+            {% endfor %}
+          </div>
+
+          <div x-show="line === 'subs'" class="mt-12 grid gap-8 md:grid-cols-2">
+            {% for pkg in subscriptions %}
+            <article class="lp-package lp-bento">
+              <h3 class="text-2xl font-semibold text-[#163C6D]">{{ pkg.name }}</h3>
+              <p class="mt-2 text-xs font-bold uppercase tracking-widest text-[#6E95D1]">Monthly subscription</p>
+              <p class="mt-6 text-sm leading-relaxed text-[#5a6b85]">{{ pkg.context }}</p>
+              <p class="mt-4 text-xs text-[#5a6b85]">Standalone monthly pricing confirmed on enquiry.</p>
+              <button type="button" class="lp-btn-outline mt-10 w-full" @click="pick('subscription', '{{ pkg.code }}', '{{ pkg.name }}', 'Enquiry — confirm monthly pricing')">Enquire — {{ pkg.name }}</button>
+            </article>
+            {% endfor %}
+          </div>
+
+          <div x-show="line === 'agents'" class="mt-12 grid gap-8 md:grid-cols-2">
+            {% for pkg in agents %}
+            <article class="lp-package lp-bento border-dashed !bg-white">
+              <h3 class="text-2xl font-semibold text-[#163C6D]">{{ pkg.name }}</h3>
+              <p class="mt-6 text-sm leading-relaxed text-[#5a6b85]">{{ pkg.context }}</p>
+              <p class="mt-4 text-xs text-[#5a6b85]">Scope, integrations and pricing confirmed on enquiry.</p>
+              <button type="button" class="lp-btn-solid mt-10 w-full" @click="pick('agent', '{{ pkg.code }}', '{{ pkg.name }}', 'Enquiry — scoped setup')">Enquire — {{ pkg.name }}</button>
+            </article>
+            {% endfor %}
+          
+          
+          </div>
+        </div>
+        <p class="mt-8 text-center text-xs font-medium text-[#5a6b85]">Optional add-on · extra 15s product video — {{ extra_video_addon_label }}</p>
+      </div>
+    </section>
+
+    <section id="bundles" class="lp-section bg-white">
+      <div class="lp-container">
+        <p class="lp-eyebrow">Bundles</p>
+        <h2 class="lp-title mt-4">Launch kits with bundle pricing</h2>
+        <p class="mt-4 max-w-2xl text-sm leading-relaxed text-[#5a6b85]">Shoots, subscriptions and agents combined — prices from the approved catalogue.</p>
+        <div class="mt-14 grid gap-8 lg:grid-cols-3">
+          {% for b in bundles %}
+          <article class="lp-bundle lp-bento relative">
+            <h3 class="relative text-xl font-semibold text-[#163C6D]">{{ b.name }}</h3>
+            <p class="relative mt-4 text-sm leading-relaxed text-[#5a6b85]">{{ b.description }}</p>
+            <p class="relative mt-8 text-3xl font-semibold tracking-tight text-[#163C6D]">{{ b.price_label }}</p>
+            <p class="relative mt-1 text-xs text-[#5a6b85]"><span class="line-through opacity-70">{{ b.compare_label }}</span> MRP</p>
+            <button type="button" class="lp-btn-solid relative mt-10 w-full" @click="pick('bundle', '{{ b.code }}', '{{ b.name }}', '{{ b.price_label|escapejs }}')">Select bundle</button>
+          </article>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section id="compare" class="lp-section--tight">
+      <div class="lp-container">
+        <p class="lp-eyebrow">Compare</p>
+        <h2 class="lp-title mt-4">Brand shoot deliverables</h2>
+        <div class="lp-table-wrap mt-10 overflow-x-auto">
+          <table class="lp-table min-w-full text-left">
+            <thead>
+              <tr>
+                <th>Deliverable</th>
+                {% for pkg in brand_shoots %}<th>{{ pkg.name }}</th>{% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for label, key in comparison_rows %}
+              <tr>
+                <td class="font-semibold text-[#163C6D]">{{ label }}</td>
+                {% for pkg in brand_shoots %}
+                <td class="text-[#5a6b85]">{{ pkg.comparison|get_item:key }}</td>
+                {% endfor %}
+              </tr>
+              {% endfor %}
+              <tr>
+                <td class="font-semibold text-[#163C6D]">Price (excl. GST)</td>
+                {% for pkg in brand_shoots %}
+                <td class="font-semibold text-[#163C6D]">{{ pkg.price_label }}</td>
+                {% endfor %}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="journey" class="lp-section bg-white">
+      <div class="lp-container">
+        <p class="lp-eyebrow">Process</p>
+        <h2 class="lp-title mt-4">How it works</h2>
+        <ol class="mt-14 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+          {% for step in how_it_works %}
+          <li class="lp-step lp-bento">
+            <span class="lp-step__num">{{ step.step }}</span>
+            <h3 class="mt-4 text-lg font-semibold text-[#163C6D]">{{ step.title }}</h3>
+            <p class="mt-3 text-sm leading-relaxed text-[#5a6b85]">{{ step.body }}</p>
+          </li>
+          {% endfor %}
+        </ol>
+      
+      </div>
+    </section>
+
+    <section id="portal" class="lp-section">
+      <div class="lp-container grid gap-16 lg:grid-cols-2 lg:items-center">
+        <div>
+          <p class="lp-eyebrow">Client workspace</p>
+          <h2 class="lp-title mt-4">Your purchased services, one calm dashboard</h2>
+          <p class="mt-6 text-sm leading-relaxed text-[#5a6b85]">Demonstration data mirroring the live portal — orders, tasks, approvals and files. Sign in to use your real workspace.</p>
+          <a href="{% url 'accounts:login' %}" class="lp-btn-solid mt-10 inline-flex">Sign in</a>
+        </div>
+        <div class="lp-device">
+          <div class="lp-device__bar" aria-hidden="true">
+            <span class="lp-device__dot"></span><span class="lp-device__dot"></span><span class="lp-device__dot"></span>
+            <span class="ml-2 text-[10px] font-semibold uppercase tracking-widest text-[#6E95D1]">Client preview</span>
+          </div>
+          <div class="p-5 sm:p-7">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#163C6D]/10 pb-5">
+              
+              <div>
+                <p class="text-[10px] font-semibold uppercase tracking-widest text-[#5a6b85]">Client</p>
+                <p class="text-lg font-semibold text-[#163C6D]">{{ demo_portal.client_name }}</p>
+              </div>
+              <span class="rounded-full bg-[#F6EDED] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[#163C6D]">{{ demo_portal.active_package }}</span>
+            </div>
+            <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {% for stat in demo_portal.stats %}
+              <div class="rounded-xl bg-[#F6EDED]/80 p-3.5">
+                <p class="text-[9px] font-bold uppercase tracking-widest text-[#5a6b85]">{{ stat.label }}</p>
+                <p class="mt-1.5 text-lg font-semibold text-[#163C6D]">{{ stat.value }}</p>
+              </div>
+              {% endfor %}
+            </div>
+            <div class="mt-6 space-y-4">
+              {% for task in demo_portal.tasks %}
+              
+              <div class="rounded-2xl border border-[#163C6D]/8 bg-white p-4">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p class="text-[10px] font-semibold text-[#6E95D1]">{{ task.order }}</p>
+                    <p class="font-semibold text-[#163C6D]">{{ task.title }}</p>
+                  </div>
+                  <span class="text-[10px] font-bold uppercase tracking-wide text-[#6E95D1]">{{ task.stage_label }}</span>
+                </div>
+                <div class="mt-3 h-2 overflow-hidden rounded-full bg-[#F6EDED]">
+                  <div class="h-full rounded-full bg-[#163C6D]" style="width: {{ task.progress }}%"></div>
+                </div>
+              </div>
+              {% endfor %}
+            
+            </div>
+          
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tracker" class="lp-section bg-white">
+      <div class="lp-container">
+        <p class="lp-eyebrow">Production</p>
+        <h2 class="lp-title mt-4">Eight-stage tracker</h2>
+        <p class="mt-4 max-w-xl text-sm text-[#5a6b85]">Tap a stage to preview the same stepper clients see on task cards.</p>
+        <div class="mt-8 flex flex-wrap gap-2">
+          {% for stage in workflow_stages %}
+          <button type="button" class="rounded-full px-4 py-2 text-xs font-bold uppercase tracking-wide transition" :class="tracker === {{ forloop.counter0 }} ? 'bg-[#163C6D] text-white shadow-md' : 'bg-[#F6EDED] text-[#163C6D]'" @click="tracker = {{ forloop.counter0 }}">{{ stage.label }}</button>
+          {% endfor %}
+        </div>
+        <div class="mt-10 overflow-x-auto rounded-[2rem] border border-[#163C6D]/8 bg-[#F6EDED]/50 p-8">
+          <ol class="flex min-w-[720px] gap-1 sm:min-w-full sm:justify-between">
+            {% for stage in workflow_stages %}
+            <li class="flex flex-1 flex-col items-center text-center">
+              <div class="flex w-full items-center">
+                {% if not forloop.first %}<span class="h-0.5 flex-1" :class="{{ forloop.counter0 }} <= tracker ? 'bg-[#163C6D]' : 'bg-[#6E95D1]/25'"></span>{% endif %}
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ring-2" :class="{{ forloop.counter0 }} === tracker ? 'bg-[#163C6D] text-white ring-[#163C6D]' : ({{ forloop.counter0 }} < tracker ? 'bg-[#6E95D1]/20 text-[#163C6D] ring-[#6E95D1]/40' : 'bg-white text-[#5a6b85] ring-[#6E95D1]/20')">{{ forloop.counter }}</span>
+                {% if not forloop.last %}<span class="h-0.5 flex-1" :class="{{ forloop.counter0 }} < tracker ? 'bg-[#163C6D]' : 'bg-[#6E95D1]/25'"></span>{% endif %}
+              </div>
+              <p class="mt-2.5 px-0.5 text-[10px] font-semibold leading-tight sm:text-[11px]" :class="{{ forloop.counter0 }} === tracker ? 'text-[#163C6D]' : 'text-[#5a6b85]'">{{ stage.label }}</p>
+            </li>
+            {% endfor %}
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="lp-section--tight">
+      <div class="lp-container">
+        <p class="lp-eyebrow">Craft</p>
+        <h2 class="lp-title mt-4">Before &amp; after</h2>
+        
+        <div class="mt-12 grid gap-8 lg:grid-cols-3">
+          {% for item in before_after %}
+          <article class="lp-bento overflow-hidden rounded-[1.5rem] bg-white shadow-lg">
+            <div class="grid grid-cols-2">
+              <div class="flex aspect-square flex-col justify-end bg-[#e8eaef] p-5 text-xs font-medium text-[#5a6b85]"><span class="mb-1 text-[9px] font-bold uppercase tracking-widest">Before</span>{{ item.before }}</div>
+              <div class="flex aspect-square flex-col justify-end bg-gradient-to-br from-[#163C6D] to-[#6E95D1] p-5 text-xs font-medium text-white"><span class="mb-1 text-[9px] font-bold uppercase tracking-widest text-white/80">After</span>{{ item.after }}</div>
+            </div>
+            <p class="px-5 py-4 text-sm font-semibold text-[#163C6D]">{{ item.label }}</p>
+          </article>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section id="portfolio" class="lp-section bg-white">
+      <div class="lp-container">
+        <p class="lp-eyebrow">Portfolio</p>
+        <h2 class="lp-title mt-4">Approved sample artwork</h2>
+        <div class="lp-masonry mt-12 columns-2 md:columns-3 lg:columns-4">
+          {% for sample in samples %}
+          <div class="lp-masonry__item bg-gradient-to-br {{ sample.palette }}">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-[#163C6D]/65">{{ sample.kind }}</p>
+            <p class="mt-2 text-sm font-semibold text-[#163C6D]">{{ sample.title }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="lp-section" x-data="{ open: 0 }">
+      <div class="lp-container max-w-3xl">
+        <p class="lp-eyebrow text-center">FAQ</p>
+        <h2 class="lp-title mt-4 text-center">Questions, answered</h2>
+        <div class="mt-12 space-y-3">
+          {% for faq in faqs %}
+          
+          <div class="rounded-2xl border border-[#163C6D]/8 bg-white px-6 py-5 shadow-sm">
+            <button type="button" class="flex w-full items-center justify-between gap-4 text-left text-sm font-semibold text-[#163C6D]" @click="open = open === {{ forloop.counter0 }} ? -1 : {{ forloop.counter0 }}">{{ faq.q }}<span class="text-[#6E95D1]" x-text="open === {{ forloop.counter0 }} ? '−' : '+'"></span></button>
+            <p x-show="open === {{ forloop.counter0 }}" class="mt-4 text-sm leading-relaxed text-[#5a6b85]">{{ faq.a }}</p>
+          </div>
+          {% endfor %}
+        
+        </div>
+      </div>
+    </section>
+
+    <section id="enquire" class="lp-cta lp-section text-white">
+      <div class="lp-container relative grid gap-14 lg:grid-cols-2 lg:items-start">
+        <div>
+          <p class="lp-eyebrow !text-[#6E95D1]">Get started</p>
+          <h2 class="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Package selection &amp; enquiry</h2>
+          <p class="mt-6 text-sm leading-relaxed text-blue-100/90">We create a CRM lead and confirm scope offline. Online payment is not active in V2.</p>
+          <p class="mt-6 text-xs text-blue-100/75">After confirmation, continue via the <a href="{% url 'orders:order_start' %}" class="font-semibold underline underline-offset-4">order journey</a>.</p>
+        </div>
+        <form method="post" class="lp-form-card text-[#163C6D]">
+          {% csrf_token %}
+          <input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off">
+          <label class="block">
+            <span class="label">Package</span>
+            <select name="package_key" class="input-field !rounded-xl !border-[#163C6D]/15 !py-3" required x-model="packageKey">
+              <option value="">Select a package</option>
+              {% for choice in enquiry_packages %}
+              <option value="{{ choice.category }}|{{ choice.code }}|{{ choice.name }}|{{ choice.price_label }}">{{ choice.name }} — {{ choice.price_label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="mt-5 grid gap-4 sm:grid-cols-2">
+            <label class="block"><span class="label">Name</span><input class="input-field !rounded-xl" name="name" required value="{{ form.name }}"></label>
+            <label class="block"><span class="label">Email</span><input class="input-field !rounded-xl" type="email" name="email" required value="{{ form.email }}"></label>
+            <label class="block"><span class="label">Phone</span><input class="input-field !rounded-xl" name="phone" value="{{ form.phone }}"></label>
+            <label class="block"><span class="label">Company</span><input class="input-field !rounded-xl" name="company" value="{{ form.company }}"></label>
+          </div>
+          <label class="mt-5 block"><span class="label">Message (optional)</span><textarea class="input-field min-h-[108px] !rounded-xl" name="message">{{ form.message }}</textarea></label>
+          <button type="submit" class="lp-btn-solid mt-8 w-full !py-3.5">Send enquiry</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lp-footer">
+    <div class="lp-container grid gap-12 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <p class="text-xl font-semibold text-white">Content Club</p>
+        <p class="mt-3 text-sm leading-relaxed">Urban Nexus · Fixed-price shoots, subscriptions &amp; AI agents.</p>
+      </div>
+      <div>
+        <p class="text-sm font-semibold text-white">Packages</p>
+        <ul class="mt-4 space-y-2 text-sm">{% for pkg in brand_shoots %}<li><a href="#packages" class="transition hover:text-white">{{ pkg.name }}</a></li>{% endfor %}</ul>
+      </div>
+      <div>
+        <p class="text-sm font-semibold text-white">Workspace</p>
+        <ul class="mt-4 space-y-2 text-sm">
+          <li><a href="{% url 'accounts:login' %}" class="hover:text-white">Client login</a></li>
+          <li><a href="#portal" class="hover:text-white">Dashboard preview</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="text-sm font-semibold text-white">Enquire</p>
+        <button type="button" class="mt-4 rounded-full border border-white/25 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10" @click="scrollEnquire()">Select package</button>
+      </div>
+    </div>
+    <p class="lp-container mt-12 text-center text-xs opacity-60"><a href="{% url 'storefront:classic_home' %}" class="underline underline-offset-2 hover:text-white">Previous demo storefront (V1)</a></p>
+    <p class="mt-3 text-center text-xs opacity-50">© {% now "Y" %} Content Club by Urban Nexus · Prices exclude GST</p>
+  </footer>
+</div>
+{% endblock %}

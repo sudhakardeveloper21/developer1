@@ -1,0 +1,5 @@
+Hi {{ first_name }},
+
+Order {{ order_id|default:related_id }} is now completed.
+
+{% if action_url %}{{ action_url }}{% endif %}

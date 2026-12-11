@@ -1,0 +1,7 @@
+Hi {{ first_name }},
+
+Order {{ order_id|default:related_id }} updated.
+{% if stage %}Stage: {{ stage }}{% endif %}
+
+{{ message }}
+{% if action_url %}{{ action_url }}{% endif %}

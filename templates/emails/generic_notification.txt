@@ -1,0 +1,6 @@
+Hi {{ first_name }},
+
+{{ title }}
+
+{{ message }}
+{% if action_url %}Open: {{ action_url }}{% endif %}

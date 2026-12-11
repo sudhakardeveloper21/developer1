@@ -1,0 +1,41 @@
+{% include "forms/modal_shell_start.html" with modal_id="modal-add-task" modal_title="Add Task" %}
+{% if request.resolver_match.namespace == 'client_portal' %}
+<form class="grid gap-6" method="post" action="{% url 'client_portal:action_create_task' %}">
+{% else %}
+<form class="grid gap-6" method="post" action="{% url 'admin_portal:action_create_task' %}">
+{% endif %}
+  {% csrf_token %}
+  <section>
+    <div class="mt-3 grid gap-4 sm:grid-cols-2">
+      <label class="block sm:col-span-2"><span class="label">Task title</span><input name="title" class="input-field" required></label>
+      <label class="block sm:col-span-2"><span class="label">Order</span>
+        <select name="order_id" class="input-field" required>
+          <option value="">Select order</option>
+          {% for o in crm_orders %}
+          <option value="{{ o.id }}">{{ o.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if request.resolver_match.namespace != 'client_portal' %}
+      <label class="block"><span class="label">Assign employee (optional)</span>
+        <select name="employee_id" class="input-field">
+          <option value="">— Unassigned —</option>
+          {% for e in crm_employees %}
+          <option value="{{ e.id }}">{{ e.id }} — {{ e.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      <label class="block"><span class="label">Content type</span><input name="content_type" class="input-field"></label>
+      <label class="block"><span class="label">Priority</span>
+        <select name="priority" class="input-field"><option value="medium">medium</option><option value="high">high</option><option value="low">low</option></select>
+      </label>
+      <label class="block sm:col-span-2"><span class="label">Description</span><textarea name="description" class="input-field" rows="3" required></textarea></label>
+    </div>
+  </section>
+  <div class="flex justify-end gap-2 border-t border-border pt-4">
+    <button type="button" class="btn-secondary" data-modal-close>Cancel</button>
+    <button type="submit" class="btn-primary">{% if request.resolver_match.namespace == 'client_portal' %}Submit Task{% else %}Create Task{% endif %}</button>
+  </div>
+</form>
+{% include "forms/modal_shell_end.html" %}

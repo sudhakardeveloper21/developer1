@@ -1,0 +1,6 @@
+{% extends "emails/base.html" %}
+{% block email_body %}
+<p style="margin:0 0 12px;">Hello,</p>
+<p style="margin:0 0 12px;">This is a <strong>SMTP configuration test</strong> from {{ product_name }}.</p>
+<p style="margin:0;">If you received this message, Gmail SMTP and the centralized email service are working.</p>
+{% endblock %}

@@ -1,0 +1,7 @@
+<form method="post" action="{% url 'accounts:logout' %}" class="{{ form_class|default:'inline' }}">
+  {% csrf_token %}
+  <button type="submit" class="{{ button_class }}">
+    {% if icon %}<i data-lucide="{{ icon }}" class="{{ icon_class|default:'h-4 w-4' }}"></i>{% endif %}
+    {{ label|default:"Log out" }}
+  </button>
+</form>

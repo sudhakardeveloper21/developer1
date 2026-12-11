@@ -1,0 +1,15 @@
+{% extends "layouts/base_public.html" %}
+{% block body %}
+<main class="mx-auto max-w-2xl px-4 py-16 text-center">
+  <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-status-success">
+    <i data-lucide="check-circle" class="h-8 w-8"></i>
+  </div>
+  <h1 class="text-2xl font-semibold">Order confirmed (demo)</h1>
+  <p class="mt-2 text-sm text-ink-secondary">Demo order ID: <span class="font-semibold text-ink-primary">{{ order_id }}</span></p>
+  <p class="mt-4 text-sm text-ink-secondary">No payment was processed. This screen simulates the post-checkout experience.</p>
+  <div class="mt-8 flex flex-wrap justify-center gap-3">
+    <a href="{% url 'client_portal:dashboard' %}" class="btn-primary">Go to dashboard</a>
+    <a href="{% url 'client_portal:orders' %}" class="btn-secondary">View orders</a>
+  </div>
+</main>
+{% endblock %}

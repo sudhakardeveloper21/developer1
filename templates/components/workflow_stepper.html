@@ -1,0 +1,21 @@
+{% with stages=workflow_stages current=current_stage %}
+<div class="overflow-x-auto pb-2">
+  <ol class="flex min-w-[720px] gap-2 sm:min-w-full sm:justify-between">
+    {% for stage in stages %}
+    <li class="flex flex-1 flex-col items-center text-center">
+      <div class="flex w-full items-center">
+        {% if not forloop.first %}<span class="h-0.5 flex-1 {% if forloop.counter0 <= current_index %}bg-brand-primary{% else %}bg-border{% endif %}"></span>{% endif %}
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-2
+          {% if stage.key == current %}bg-brand-primary text-white ring-brand-primary
+          {% elif forloop.counter0 < current_index %}bg-brand-primary/10 text-brand-primary ring-brand-primary/30
+          {% else %}bg-white text-ink-secondary ring-border{% endif %}">
+          {{ forloop.counter }}
+        </span>
+        {% if not forloop.last %}<span class="h-0.5 flex-1 {% if forloop.counter0 < current_index %}bg-brand-primary{% else %}bg-border{% endif %}"></span>{% endif %}
+      </div>
+      <p class="mt-2 px-1 text-[11px] font-medium leading-tight sm:text-xs {% if stage.key == current %}text-brand-primary{% else %}text-ink-secondary{% endif %}">{{ stage.label }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+{% endwith %}

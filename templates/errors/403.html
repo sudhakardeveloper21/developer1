@@ -1,0 +1,2 @@
+{% extends "layouts/base_public.html" %}
+{% block body %}<main class="flex min-h-screen items-center justify-center px-4">{% include "components/empty_state.html" with title="Access denied" message="You do not have permission to view this page in the demo workspace." action_label="Go to login" action_url="/login/" %}</main>{% endblock %}

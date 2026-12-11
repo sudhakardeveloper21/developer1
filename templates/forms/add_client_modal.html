@@ -1,0 +1,22 @@
+{% include "forms/modal_shell_start.html" with modal_id="modal-add-client" modal_title="Add Client" %}
+<form class="grid gap-6" method="post" action="{% url 'admin_portal:action_create_client' %}">
+  {% csrf_token %}
+  <div class="grid gap-4 sm:grid-cols-2">
+    <label class="block"><span class="label">First name</span><input name="first_name" class="input-field" required></label>
+    <label class="block"><span class="label">Last name</span><input name="last_name" class="input-field" required></label>
+    <label class="block sm:col-span-2"><span class="label">Email</span><input type="email" name="email" class="input-field" required></label>
+    <label class="block"><span class="label">Phone</span><input name="phone" class="input-field"></label>
+    <label class="block sm:col-span-2"><span class="label">Company name</span><input name="company_name" class="input-field" required></label>
+    <label class="block sm:col-span-2"><span class="label">Account manager (employee ID)</span>
+      <select name="account_manager" class="input-field">
+        <option value="">— None —</option>
+        {% for e in crm_employees %}
+        <option value="{{ e.id }}">{{ e.id }} — {{ e.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <p class="text-sm text-ink-secondary">An invitation email will be sent. The client must activate the account before logging in.</p>
+  <div class="flex justify-end gap-2"><button type="button" class="btn-secondary" data-modal-close>Cancel</button><button type="submit" class="btn-primary">Invite Client</button></div>
+</form>
+{% include "forms/modal_shell_end.html" %}

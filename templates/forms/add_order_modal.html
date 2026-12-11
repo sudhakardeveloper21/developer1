@@ -1,0 +1,39 @@
+{% include "forms/modal_shell_start.html" with modal_id="modal-add-order" modal_title="Add Order" %}
+<form class="grid gap-6" method="post" action="{% url 'admin_portal:action_create_order' %}">
+  {% csrf_token %}
+  <div class="grid gap-4">
+    <label class="block"><span class="label">Client</span>
+      <select name="client_id" class="input-field" required>
+        <option value="">Select client</option>
+        {% for c in crm_clients %}
+        <option value="{{ c.id }}">{{ c.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="block"><span class="label">Service</span>
+      <select name="service_slug" class="input-field" required>
+        {% for s in crm_services %}
+        <option value="{{ s.slug }}">{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="block"><span class="label">Package</span>
+      <select name="package_slug" class="input-field" required>
+        {% for p in crm_packages %}
+        <option value="{{ p.slug }}">{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="block"><span class="label">Quantity</span><input type="number" name="quantity" class="input-field" value="1" min="1"></label>
+    <label class="block"><span class="label">Priority</span>
+      <select name="priority" class="input-field">
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+        <option value="low">Low</option>
+      </select>
+    </label>
+    <label class="block"><span class="label">Requirements</span><textarea name="requirements" class="input-field" rows="3"></textarea></label>
+  </div>
+  <div class="flex justify-end gap-2"><button type="button" class="btn-secondary" data-modal-close>Cancel</button><button type="submit" class="btn-primary">Create Order</button></div>
+</form>
+{% include "forms/modal_shell_end.html" %}

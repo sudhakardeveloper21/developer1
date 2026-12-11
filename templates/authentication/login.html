@@ -1,0 +1,72 @@
+{% extends "layouts/base_auth.html" %}
+{% block title %}Login — {{ PRODUCT_NAME }}{% endblock %}
+{% block auth_content %}
+<div class="rounded-2xl border border-border bg-white p-6 shadow-card sm:p-8" x-data="{ tab: 'password' }">
+  <h2 class="text-2xl font-semibold text-ink-primary">Welcome back</h2>
+  <p class="mt-1 text-sm text-ink-secondary">Sign in to your Content Club workspace.</p>
+
+  {% if messages %}
+  <ul class="mt-4 space-y-2 text-sm">
+    {% for message in messages %}
+    <li class="rounded-lg border px-3 py-2 {% if message.tags == 'error' %}border-status-error/30 bg-red-50 text-status-error{% else %}border-brand-primary/20 bg-slate-50 text-ink-primary{% endif %}">{{ message }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <div class="mt-6 flex rounded-lg bg-slate-100 p-1 text-sm">
+    <button type="button" class="flex-1 rounded-md py-2 font-medium" :class="tab==='password' ? 'bg-white shadow-sm text-brand-primary' : 'text-ink-secondary'" @click="tab='password'">Password</button>
+    <button type="button" class="flex-1 rounded-md py-2 font-medium" :class="tab==='otp' ? 'bg-white shadow-sm text-brand-primary' : 'text-ink-secondary'" @click="tab='otp'">Email OTP</button>
+  </div>
+
+  <form class="mt-6 space-y-4" method="post" action="{% url 'accounts:login' %}" x-show="tab==='password'">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if form.non_field_errors %}
+    <div class="rounded-lg border border-status-error/30 bg-red-50 px-3 py-2 text-sm text-status-error" role="alert">
+      {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+    </div>
+    {% endif %}
+    <label class="block">
+      <span class="label">Email address</span>
+      {{ form.email }}
+      {% for err in form.email.errors %}<p class="mt-1 text-xs text-status-error">{{ err }}</p>{% endfor %}
+    </label>
+    <label class="block">
+      <span class="label">Password</span>
+      <div class="relative">
+        {{ form.password }}
+        <button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 btn-ghost p-1.5" data-toggle-password="#login-password" aria-label="Show password"><i data-lucide="eye" class="h-4 w-4"></i></button>
+      </div>
+      {% for err in form.password.errors %}<p class="mt-1 text-xs text-status-error">{{ err }}</p>{% endfor %}
+    </label>
+    <p class="text-xs text-ink-secondary">You stay signed in on this device for up to 30 days of activity unless you sign out.</p>
+    <a href="{% url 'accounts:forgot_password' %}" class="inline-block text-sm text-brand-primary hover:underline">Forgot password?</a>
+    <button type="submit" class="btn-primary w-full">Sign in</button>
+  </form>
+
+  <form class="mt-6 space-y-4" method="post" action="{% url 'accounts:login_otp' %}" x-show="tab==='otp'">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="block">
+      <span class="label">Email address</span>
+      <input type="email" name="email" class="input-field" placeholder="you@company.com" autocomplete="email" required>
+    </label>
+    <button type="submit" class="btn-primary w-full">Send verification code</button>
+  </form>
+
+  {% if V1_DEMO_MODE %}
+  <div class="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4">
+    <p class="text-sm font-semibold text-amber-900">Demo Workspace selector</p>
+    <p class="mt-1 text-xs text-amber-800">Development mode only.</p>
+    <form class="mt-3 grid gap-2" method="post" action="{% url 'accounts:demo_workspace' %}">
+      {% csrf_token %}
+      <button name="workspace" value="admin" class="btn-primary w-full" type="submit">Admin Dashboard</button>
+      <button name="workspace" value="employee" class="btn-secondary w-full" type="submit">Employee Dashboard</button>
+      <button name="workspace" value="client" class="btn-secondary w-full" type="submit">Client Dashboard</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <p class="mt-6 text-center text-sm text-ink-secondary"><a href="/" class="text-brand-primary hover:underline">Back to website</a> · <a href="{% url 'accounts:register' %}" class="text-brand-primary hover:underline">Register</a></p>
+</div>
+{% endblock %}

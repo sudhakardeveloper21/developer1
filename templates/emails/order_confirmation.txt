@@ -1,0 +1,5 @@
+Hi {{ first_name }},
+
+We received your order {{ order_id }}{% if package_name %} ({{ package_name }}){% endif %}.
+
+{% if action_url %}{{ action_url }}{% endif %}

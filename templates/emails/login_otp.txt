@@ -1,0 +1,14 @@
+Hello{% if first_name %}, {{ first_name }}{% endif %},
+
+Use the following verification code to securely sign in to your Content Club account.
+
+{{ otp_code }}
+
+This verification code is valid for {{ valid_minutes }} minutes and can only be used once.
+
+Do not share this code with anyone.
+
+If you did not request this code, you can ignore this email.
+
+Regards,
+Content Club by Urban Nexus

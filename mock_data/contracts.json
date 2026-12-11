@@ -1,0 +1,102 @@
+[
+  {
+    "id": "CTR-001",
+    "client_id": "CLT-001",
+    "client_name": "Northline Retail",
+    "title": "Annual Content Services Agreement — Northline Retail",
+    "value": 120000,
+    "status": "expiring",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  },
+  {
+    "id": "CTR-002",
+    "client_id": "CLT-002",
+    "client_name": "Blue Orbit Tech",
+    "title": "Annual Content Services Agreement — Blue Orbit Tech",
+    "value": 120000,
+    "status": "active",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  },
+  {
+    "id": "CTR-003",
+    "client_id": "CLT-003",
+    "client_name": "Urban Harvest Foods",
+    "title": "Annual Content Services Agreement — Urban Harvest Foods",
+    "value": 960000,
+    "status": "expiring",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  },
+  {
+    "id": "CTR-004",
+    "client_id": "CLT-004",
+    "client_name": "Zenith Wellness",
+    "title": "Annual Content Services Agreement — Zenith Wellness",
+    "value": 480000,
+    "status": "active",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  },
+  {
+    "id": "CTR-005",
+    "client_id": "CLT-005",
+    "client_name": "Pixel Hive Studios",
+    "title": "Annual Content Services Agreement — Pixel Hive Studios",
+    "value": 240000,
+    "status": "active",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  },
+  {
+    "id": "CTR-006",
+    "client_id": "CLT-006",
+    "client_name": "Cedar & Stone Interiors",
+    "title": "Annual Content Services Agreement — Cedar & Stone Interiors",
+    "value": 240000,
+    "status": "expiring",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  },
+  {
+    "id": "CTR-007",
+    "client_id": "CLT-007",
+    "client_name": "Monsoon Motors",
+    "title": "Annual Content Services Agreement — Monsoon Motors",
+    "value": 960000,
+    "status": "active",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  },
+  {
+    "id": "CTR-008",
+    "client_id": "CLT-008",
+    "client_name": "Lumen Legal",
+    "title": "Annual Content Services Agreement — Lumen Legal",
+    "value": 960000,
+    "status": "active",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  },
+  {
+    "id": "CTR-009",
+    "client_id": "CLT-009",
+    "client_name": "Driftwood Hospitality",
+    "title": "Annual Content Services Agreement — Driftwood Hospitality",
+    "value": 480000,
+    "status": "draft",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  },
+  {
+    "id": "CTR-010",
+    "client_id": "CLT-010",
+    "client_name": "Nova EdTech",
+    "title": "Annual Content Services Agreement — Nova EdTech",
+    "value": 240000,
+    "status": "active",
+    "start_date": "2026-05-24",
+    "end_date": "2027-05-24"
+  }
+]

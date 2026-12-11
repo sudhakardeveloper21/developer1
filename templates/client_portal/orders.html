@@ -1,0 +1,11 @@
+{% extends "layouts/base_dashboard.html" %}
+{% load cc_tags %}
+{% block page_actions %}<a href="{% url 'orders:order_start' %}" class="btn-primary">New Order</a>{% endblock %}
+{% block dashboard_content %}
+<div class="card overflow-hidden p-0">
+  <table class="min-w-full text-sm">
+    <thead class="bg-slate-50 text-xs uppercase text-ink-secondary"><tr><th class="px-4 py-3 text-left">Order</th><th class="px-4 py-3 text-left">Service</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Status</th></tr></thead>
+    <tbody>{% for o in orders %}<tr class="border-t border-border"><td class="px-4 py-3"><a href="{% url 'client_portal:order_detail' o.id %}" class="font-medium text-brand-primary">{{ o.id }}</a></td><td class="px-4 py-3">{{ o.service_name }}</td><td class="px-4 py-3">{{ o.amount|inr }}</td><td class="px-4 py-3">{% include "components/status_badge.html" with status=o.status %}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

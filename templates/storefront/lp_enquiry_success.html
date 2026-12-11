@@ -1,0 +1,18 @@
+{% extends "layouts/base_public.html" %}
+{% block title %}Enquiry received — Content Club{% endblock %}
+{% block body %}
+<main class="min-h-screen bg-brand-accent">
+  <div class="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4 py-16 text-center">
+    <p class="text-sm font-semibold uppercase tracking-widest text-brand-secondary">Content Club</p>
+    <h1 class="mt-4 text-3xl font-semibold text-brand-primary">Enquiry received</h1>
+    <p class="mt-4 text-sm text-ink-secondary">
+      Reference <span class="font-semibold text-brand-primary">{{ lead_id }}</span>. Our team will confirm your package and next steps by email.
+    </p>
+    <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+      <a href="{% url 'storefront:home' %}#packages" class="btn-secondary">Back to packages</a>
+      <a href="{% url 'accounts:login' %}" class="btn-primary">Client login</a>
+    </div>
+    <p class="mt-6 text-xs text-ink-secondary">Online payment is not live yet; billing is confirmed offline after enquiry.</p>
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "layouts/base_dashboard.html" %}
+{% block title %}Settings — {{ PRODUCT_NAME }}{% endblock %}
+{% block dashboard_content %}
+<div class="grid gap-6 lg:grid-cols-2" x-data="{ section: 'org' }">
+  <aside class="card h-fit"><nav class="space-y-1 text-sm">
+    <button class="block w-full rounded-lg px-3 py-2 text-left" :class="section==='org'?'bg-brand-accent text-brand-primary':'hover:bg-slate-50'" @click="section='org'">Organization</button>
+    <button class="block w-full rounded-lg px-3 py-2 text-left" :class="section==='brand'?'bg-brand-accent text-brand-primary':'hover:bg-slate-50'" @click="section='brand'">Branding</button>
+    <button class="block w-full rounded-lg px-3 py-2 text-left" :class="section==='workflow'?'bg-brand-accent text-brand-primary':'hover:bg-slate-50'" @click="section='workflow'">Workflow</button>
+    <button class="block w-full rounded-lg px-3 py-2 text-left" :class="section==='email'?'bg-brand-accent text-brand-primary':'hover:bg-slate-50'" @click="section='email'">Email (preview)</button>
+    <button class="block w-full rounded-lg px-3 py-2 text-left" :class="section==='payments'?'bg-brand-accent text-brand-primary':'hover:bg-slate-50'" @click="section='payments'">Payments (preview)</button>
+  </nav></aside>
+  <section class="card" x-show="section==='org'"><h2 class="text-base font-semibold">Organization settings</h2><form class="mt-4 space-y-4" data-demo-form><label class="block"><span class="label">Organization name</span><input class="input-field" value="Urban Nexus Content Club"></label><label class="block"><span class="label">Timezone</span><input class="input-field" value="Asia/Kolkata"></label><button class="btn-primary" type="submit">Save (demo)</button></form></section>
+  <section class="card" x-show="section==='brand'"><h2 class="text-base font-semibold">Branding</h2><p class="mt-2 text-sm text-ink-secondary">Primary #163C6D · Secondary #6E95D1 · Accent #F6EDED</p></section>
+  <section class="card" x-show="section==='workflow'"><h2 class="text-base font-semibold">Workflow configuration</h2><p class="mt-2 text-sm text-ink-secondary">Eight-stage production workflow enabled in demo mode.</p></section>
+  <section class="card" x-show="section==='email'"><h2 class="text-base font-semibold">Email configuration preview</h2><input class="input-field mt-4" placeholder="SMTP host (not stored)"></section>
+  <section class="card" x-show="section==='payments'"><h2 class="text-base font-semibold">Payment configuration preview</h2><input class="input-field mt-4" placeholder="Gateway API key (not stored)"></section>
+</div>
+{% endblock %}

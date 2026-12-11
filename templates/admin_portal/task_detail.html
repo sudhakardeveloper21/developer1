@@ -1,0 +1,66 @@
+{% extends "layouts/base_dashboard.html" %}
+{% load cc_tags %}
+{% block title %}{{ record.title }} — {{ PRODUCT_NAME }}{% endblock %}
+{% block page_actions %}{% endblock %}
+{% block dashboard_content %}
+{% if task_edit_url %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Edit task</h2>
+  <form class="mt-4 grid gap-3 sm:grid-cols-2" method="post" action="{{ task_edit_url }}">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">Title</span><input name="title" class="input-field" value="{{ record.title }}"></label>
+    <label class="text-sm"><span class="label">Priority</span><input name="priority" class="input-field" value="{{ record.priority }}"></label>
+    <label class="text-sm"><span class="label">Status</span><input name="status" class="input-field" value="{{ record.raw_status|default:record.status }}"></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Description</span><textarea name="description" class="input-field" rows="3">{{ record.description }}</textarea></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Internal notes</span><textarea name="internal_notes" class="input-field" rows="2"></textarea></label>
+    <div class="sm:col-span-2"><button type="submit" class="btn-primary">Save task</button></div>
+  </form>
+</section>
+{% endif %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">Workflow Progress</h2>
+  <div class="mt-4">{% include "components/workflow_stepper.html" with workflow_stages=workflow_stages current_stage=current_stage current_index=current_index %}</div>
+</section>
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <section class="card">
+      <h2 class="text-base font-semibold">Task Overview</h2>
+      <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+        {% for field in overview_fields %}
+        <div><dt class="text-xs font-medium uppercase text-ink-secondary">{{ field.label }}</dt><dd class="mt-1 text-sm">{% if field.type == 'status' %}{% include "components/status_badge.html" with status=record|lookup:field.key %}{% else %}{{ record|lookup:field.key }}{% endif %}</dd></div>
+        {% endfor %}
+      </dl>
+      <p class="mt-4 text-sm text-ink-secondary">{{ record.description }}</p>
+    </section>
+    <section class="card">
+      <h2 class="text-base font-semibold">Deliverables</h2>
+      {% if upload_attachment_url %}
+      <form class="mt-4 rounded-xl border border-dashed border-border p-6" method="post" action="{{ upload_attachment_url }}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <p class="text-sm text-ink-secondary">Upload document, image or video (private storage).</p>
+        <input type="file" name="file" class="mt-3 text-sm" required>
+        <label class="mt-2 block text-xs"><select name="purpose" class="input-field text-xs">
+          <option value="task">Task file</option>
+          <option value="production">Production</option>
+          <option value="review">Review</option>
+          <option value="deliverable">Final deliverable</option>
+        </select></label>
+        <label class="mt-2 block text-xs"><input type="checkbox" name="client_visible" value="1"> Client can download</label>
+        <button type="submit" class="btn-primary mt-3">Upload file</button>
+      </form>
+      {% endif %}
+      <ul class="mt-4 space-y-2 text-sm">
+        {% for file in record.attachments %}
+        <li><a class="text-brand-primary" href="{{ file.download_url }}">{{ file.name }}</a></li>
+        {% empty %}
+        <li class="text-ink-secondary">No files uploaded yet.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+  <section class="card">
+    <h2 class="text-base font-semibold">Activity Timeline</h2>
+    <ul class="mt-4 space-y-3 text-sm">{% for log in activity_logs|slice:":5" %}<li class="border-l-2 border-brand-secondary/40 pl-3"><p class="font-medium">{{ log.actor }}</p><p class="text-ink-secondary">{{ log.action }} · {{ log.timestamp }}</p></li>{% endfor %}</ul>
+  </section>
+</div>
+{% endblock %}

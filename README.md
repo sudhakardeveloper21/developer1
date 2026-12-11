@@ -1,68 +1,60 @@
-# Content Club CRM & Client Portal v1.0
+# Content Club by Urban Nexus (Version 1)
 
-Monolithic Next.js 15 application for **Urban Nexus Content Club**:
+Version 1 is a **UI-only** Django foundation for a content production CRM: public website, unified authentication screens (demo), and admin, employee, and client dashboard workspaces backed by local JSON mock data.
 
-- Public storefront (`/`)
-- Internal CRM (`/crm`) — seven staff roles
-- Client portal (`/portal`) — mobile-first
+## Requirements
 
-Stack: TypeScript, Tailwind, Supabase (Auth, Postgres, Storage, RLS), Razorpay, Resend, WhatsApp (outbox), Vercel Cron.
+- Python 3.13+
+- Node.js (Tailwind CSS build only)
 
-## Prerequisites
+## Setup
 
-- Node.js 20+
-- npm
-- Supabase project
-- Razorpay test account (for payments)
-
-## Quick start
-
-1. Copy `.env.example` → `.env.local` and fill values.
-2. Install dependencies:
-
-```bash
+```powershell
+cd "C:\urban nexus projects\content club crm"
+python -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
 npm install
+npm run build:css
+.\.venv\Scripts\python manage.py migrate
 ```
 
-3. Apply database migrations (Supabase CLI or SQL editor):
+Regenerate mock data (optional):
 
-```bash
-supabase db push
-# or run files in supabase/migrations/ in order
+```powershell
+.\.venv\Scripts\python scripts\generate_mock_data.py
 ```
 
-4. Create storage buckets `private-uploads` (private) in Supabase.
+## Run
 
-5. Run dev server:
-
-```bash
-npm run dev
+```powershell
+.\.venv\Scripts\python manage.py runserver
 ```
 
-6. Open [http://localhost:3000](http://localhost:3000).
+Open: **http://127.0.0.1:8000/**
 
-## Initial admin & test accounts
+## Demo workspaces
 
-See [docs/DEV_SEED.md](docs/DEV_SEED.md). **Never** commit real passwords; use Supabase Auth invite + `users` row linking.
+Visit **http://127.0.0.1:8000/login/** and use **Demo Workspace selector** (no real authentication):
 
-## Scripts
+- Admin: `/admin-portal/dashboard/`
+- Employee: `/employee/dashboard/`
+- Client: `/client/dashboard/`
 
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Development server |
-| `npm run build` | Production build |
-| `npm run typecheck` | TypeScript |
-| `npm run test` | Vitest unit tests |
-| `npm run test:e2e` | Playwright |
+## Tests
+
+```powershell
+.\.venv\Scripts\python manage.py check
+.\.venv\Scripts\python manage.py test tests.test_routes
+.\.venv\Scripts\python scripts\smoke_all_urls.py
+```
+
+## Version 1 boundaries
+
+No real auth, payments, email, file persistence, or business database models. See `docs/V1_SCOPE.md`.
 
 ## Documentation
 
-- [TASKS.md](TASKS.md) — implementation checklist
-- [BLOCKERS.md](BLOCKERS.md) — business / integration gaps
-- [DEPLOYMENT.md](DEPLOYMENT.md) — Vercel + Supabase
-- [SECURITY.md](SECURITY.md) — security model
-
-## Brand
-
-- Navy `#163C6D`, accent `#6E95D1`, cream `#F6EDED`, CRM bg `#F3F4F8`
-- Font: Poppins
+- `docs/PROJECT_OVERVIEW.md`
+- `docs/ROUTE_MAP.md`
+- `docs/DESIGN_SYSTEM.md`
+- `docs/V1_TEST_REPORT.md`

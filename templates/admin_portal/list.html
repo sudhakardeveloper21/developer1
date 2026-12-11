@@ -1,0 +1,8 @@
+{% extends "layouts/base_dashboard.html" %}
+{% block title %}{{ page_title }} — {{ PRODUCT_NAME }}{% endblock %}
+{% block page_actions %}
+<span class="text-xs text-ink-secondary" title="Planned for V3">Bulk export — V3</span>
+{% endblock %}
+{% block dashboard_content %}
+{% include "components/list_page.html" %}
+{% endblock %}

@@ -1,42 +1,52 @@
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
-# testing
-/coverage
-/playwright-report
-/test-results
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite3
+db.sqlite3
+media/
 .env
-.env*.local
+node_modules/
+static/css/dist/
+.DS_Store
+Thumbs.db
+*.log
+.pytest_cache/
+htmlcov/
+.coverage
+# Local credentials
+.env
+.env.*
+!.env.example
 
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+# Python environment
+.venv/
+venv/
+__pycache__/
+*.pyc
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# Private storage
+media/
+private/
+private_media/
+uploads/
+test_media_uploads/
+backups/
 
-# supabase
-.supabase
+# Database backups
+*.sqlite3
+*.dump
+*.backup
 
-# local portable dev tools (git/gh/node)
-.tools/
+# Generated files
+node_modules/
+staticfiles/
+*.log
+.pytest_cache/
+.coverage
+htmlcov/
+playwright-report/
+test-results/
+
+# Private keys
+*.pem
+*.key
