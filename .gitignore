@@ -50,3 +50,13 @@ test-results/
 # Private keys
 *.pem
 *.key
+
+# Local repair scripts and backups
+*.bak
+crm_delete_backup_*/
+install_*delete*.py
+fix_account_deletion.py
+crm_delete_source.txt
+delete_debug.txt
+.env
+.venv/

@@ -1,4 +1,11 @@
 {% load cc_tags %}
+{% if messages %}
+<div role="status" class="mb-4" aria-live="polite">
+  {% for message in messages %}
+  <div class="card mb-2" style="color:{% if message.level >= 40 %}#b91c1c{% else %}#163C6D{% endif %}">{{ message }}</div>
+  {% endfor %}
+</div>
+{% endif %}
 <div class="card mb-4">
   <form class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between" method="get">
     <label class="relative w-full lg:max-w-md">
@@ -48,6 +55,24 @@
           <td class="px-4 py-3 text-right">
             {% if row_actions %}
               {% include "components/row_action_buttons.html" with detail_url=detail_url_base|add:row.id|add:"/" record_id=row.id entity_label=row_entity_label %}
+            {% if row.crm_delete_url %}
+            <form method="post" action="{{ row.crm_delete_url }}" class="inline-flex" onsubmit="return confirm('Are you sure? This action cannot be undone.');">
+              {% csrf_token %}
+              <button type="submit" class="inline-flex items-center p-2 text-red-600 hover:text-red-800" title="{{ row.crm_delete_label }}" aria-label="{{ row.crm_delete_label }}">
+                <i data-lucide="trash-2" class="h-4 w-4"></i>
+              </button>
+            </form>
+            {% endif %}
+
+              {% if request.resolver_match.url_name == "employees" and request.resolver_match.namespace == "admin_portal" and request.user.role == "super_admin" %}
+              <form method="post" action="{% url 'admin_portal:action_delete_employee' row.id %}" class="inline-flex align-middle" onsubmit="return confirm('Delete this pending employee permanently?');">
+                {% csrf_token %}
+                <button type="submit" title="Delete employee" aria-label="Delete employee" style="color:#dc2626;padding:8px;background:transparent;border:0;cursor:pointer;">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18 M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6 M8 6V3h8v3 M10 11v6 M14 11v6"/></svg>
+                </button>
+              </form>
+              {% endif %}
+
             {% else %}
               <a href="{{ detail_url_base }}{{ row.id }}/" class="font-medium text-brand-primary hover:underline">View</a>
             {% endif %}

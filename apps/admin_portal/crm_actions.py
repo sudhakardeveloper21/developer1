@@ -1,5 +1,7 @@
 """POST handlers for admin CRM forms."""
 
+import logging
+
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -10,6 +12,8 @@ from apps.core.files.service import save_attachment
 from apps.core.models import Attachment
 from apps.crm import lifecycle
 from apps.crm import services as crm
+
+logger = logging.getLogger(__name__)
 
 
 def _redirect_back(request, default_name: str):
@@ -33,6 +37,7 @@ def create_administrator(request):
         )
         messages.success(request, "Administrator invited successfully.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:administrators")
 
@@ -53,6 +58,7 @@ def create_employee(request):
         )
         messages.success(request, "Employee invited successfully.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:employees")
 
@@ -72,6 +78,7 @@ def create_client(request):
         )
         messages.success(request, "Client invited successfully.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:clients")
 
@@ -92,6 +99,7 @@ def create_order(request):
         )
         messages.success(request, "Order created successfully.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:orders")
 
@@ -113,6 +121,7 @@ def create_task(request):
         )
         messages.success(request, "Task created successfully.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:tasks")
 
@@ -149,6 +158,7 @@ def upload_task_attachment(request, task_id):
         after_attachment_saved(user=request.user, attachment=attachment, organization=get_user_organization(request.user))
         messages.success(request, "File uploaded successfully.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:task_detail", args=[task_id]))
 
@@ -187,6 +197,7 @@ def upload_order_attachment(request, order_id):
         )
         messages.success(request, "File uploaded successfully.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:order_detail", args=[order_id]))
 
@@ -199,6 +210,7 @@ def set_user_active(request, user_id):
         lifecycle.set_account_active(actor=request.user, user_id=user_id, active=active)
         messages.success(request, "Account status updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:employees")
 
@@ -210,6 +222,7 @@ def resend_invitation(request, user_id):
         lifecycle.resend_invitation(actor=request.user, user_id=user_id)
         messages.success(request, "Invitation resent.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:employees")
 
@@ -230,6 +243,7 @@ def update_client(request, client_id):
         )
         messages.success(request, "Client updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:client_detail", args=[client_id]))
 
@@ -250,6 +264,7 @@ def update_employee(request, employee_id):
         )
         messages.success(request, "Employee updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:employee_detail", args=[employee_id]))
 
@@ -267,6 +282,7 @@ def update_order(request, order_id):
         )
         messages.success(request, "Order updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:order_detail", args=[order_id]))
 
@@ -283,6 +299,7 @@ def order_transition(request, order_id):
         )
         messages.success(request, "Order stage updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:order_detail", args=[order_id]))
 
@@ -303,6 +320,7 @@ def update_task(request, task_id):
         )
         messages.success(request, "Task updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:task_detail", args=[task_id]))
 
@@ -321,6 +339,7 @@ def create_lead(request):
         )
         messages.success(request, "Lead created.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:leads")
 
@@ -338,6 +357,7 @@ def update_lead(request, lead_id):
         )
         messages.success(request, "Lead updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:lead_detail", args=[lead_id]))
 
@@ -355,6 +375,7 @@ def create_payment(request):
         )
         messages.success(request, "Payment record created (pending).")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:payments")
 
@@ -370,6 +391,7 @@ def record_payment(request, payment_id):
         )
         messages.success(request, "Payment marked as recorded.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:payment_detail", args=[payment_id]))
 
@@ -387,6 +409,7 @@ def create_contract(request):
         )
         messages.success(request, "Contract created.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:contracts")
 
@@ -399,6 +422,7 @@ def mark_notification_read(request, notification_id):
         lifecycle.mark_notification_read(user=request.user, notification_id=notification_id)
         messages.success(request, "Marked as read.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:notification_detail", args=[notification_id]))
 
@@ -411,6 +435,7 @@ def delete_attachment(request, attachment_id):
         lifecycle.soft_delete_attachment(actor=request.user, attachment_id=attachment_id)
         messages.success(request, "File removed.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:dashboard")
 
@@ -428,6 +453,7 @@ def upload_profile_image(request):
         target.profile_image.save(uploaded.name, uploaded, save=True)
         messages.success(request, "Profile image updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return _redirect_back(request, "admin_portal:profile")
 
@@ -446,6 +472,7 @@ def update_administrator(request, admin_id):
         )
         messages.success(request, "Administrator updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:administrator_detail", args=[admin_id]))
 
@@ -463,6 +490,7 @@ def update_service(request, service_id):
         )
         messages.success(request, "Service updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:service_detail", args=[service_id]))
 
@@ -481,6 +509,7 @@ def update_package(request, package_id):
         )
         messages.success(request, "Package updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:package_detail", args=[package_id]))
 
@@ -499,6 +528,7 @@ def update_contract(request, contract_id):
         )
         messages.success(request, "Contract updated.")
     except Exception as exc:
+        logger.exception('CRM action failed')
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:contract_detail", args=[contract_id]))
 
@@ -510,3 +540,9 @@ def mark_all_notifications_read(request):
     lifecycle.mark_all_notifications_read(user=request.user)
     messages.success(request, "All notifications marked as read.")
     return _redirect_back(request, "admin_portal:notifications")
+
+@require_POST
+@require_permission(Perm.EMPLOYEE_MANAGE)
+def delete_employee(request, employee_id):
+    from apps.admin_portal.delete_records import delete_record
+    return delete_record(request, "employees", employee_id)

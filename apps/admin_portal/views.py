@@ -1,3 +1,4 @@
+from apps.admin_portal.delete_records import deletion_rows
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
@@ -64,7 +65,7 @@ def _list(
     filtered = list_util.filter_dict_rows(records, q=params["q"], status=params["status"], status_key=status_filter_key)
     page = list_util.paginate_records(filtered, page=params["page"], per_page=params["per_page"])
     ctx = _admin_ctx(request, title, description, url_name=url_name, extra={
-        "records": page["records"],
+        "records": deletion_rows(request, url_name, page["records"]),
         "list_columns": columns,
         "list_filters": filters or ["active", "pending", "inactive"],
         "list_q": params["q"],

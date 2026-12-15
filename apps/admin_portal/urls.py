@@ -4,7 +4,11 @@ from . import crm_actions, views
 
 app_name = "admin_portal"
 
+from . import delete_records
+
 urlpatterns = [
+    path("actions/delete/<str:module>/<str:record_id>/", delete_records.delete_record, name="action_delete_record"),
+    path("actions/employees/<str:employee_id>/delete/", crm_actions.delete_employee, name="action_delete_employee"),
     path("actions/administrators/create/", crm_actions.create_administrator, name="action_create_administrator"),
     path("actions/employees/create/", crm_actions.create_employee, name="action_create_employee"),
     path("actions/clients/create/", crm_actions.create_client, name="action_create_client"),

@@ -41,7 +41,7 @@ def create_invitation(*, user: User, invited_by: User | None, purpose: str) -> A
 
 def send_invitation_email(invitation: AccountInvitation) -> bool:
     user = invitation.user
-    link = f"{settings.APP_URL.rstrip('/')}/accounts/activate/{invitation.token}/"
+    link = f"{settings.APP_URL.rstrip('/')}/activate/{invitation.token}/"
     result = EmailService().send_template_email(
         template_base="account_invitation",
         subject="Content Club — Activate your account",

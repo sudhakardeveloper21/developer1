@@ -402,9 +402,20 @@ def activate_account(request, token: str):
         return redirect("accounts:login")
     form = ResetPasswordForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        complete_activation(invitation=invitation, password=form.cleaned_data["password1"])
-        messages.success(request, "Account activated. You can sign in now.")
-        return redirect("accounts:login")
+        from django.core.exceptions import ValidationError
+
+        try:
+            complete_activation(
+                invitation=invitation,
+                password=form.cleaned_data["password1"]
+            )
+        except ValidationError as exc:
+            form.add_error("password1", exc)
+            for error in exc.messages:
+                messages.error(request, error)
+        else:
+            messages.success(request, "Account activated. You can sign in now.")
+            return redirect("accounts:login")
     return render(request, "authentication/reset_password.html", {"form": form, "activation": True})
 
 
