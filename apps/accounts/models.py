@@ -61,10 +61,16 @@ class User(AbstractBaseUser, PermissionsMixin):
     def __str__(self) -> str:
         return self.email
 
-    @property
-    def display_name(self) -> str:
+    def get_full_name(self) -> str:
         name = f"{self.first_name} {self.last_name}".strip()
         return name or self.email
+
+    def get_short_name(self) -> str:
+        return (self.first_name or "").strip() or self.email
+
+    @property
+    def display_name(self) -> str:
+        return self.get_full_name()
 
     def normalize_email_save(self):
         self.email = User.objects.normalize_email(self.email)

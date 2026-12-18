@@ -416,7 +416,7 @@ def service_detail(request, service_id):
     service = Service.objects.filter(slug=service_id).first()
     if not service:
         return redirect("admin_portal:services")
-    record = {"id": service.slug, "name": service.name, "description": service.description, "status": service.status}
+    record = {"id": service.slug, "name": service.name, "description": service.description, "status": service.status, "publication_status": service.publication_status, "sort_order": service.sort_order, "homepage_visible": service.homepage_visible}
     ctx = _admin_ctx(request, record["name"], "Service definition and package associations.", url_name="admin_portal:services", extra={
         "record": record,
         "overview_fields": [
@@ -453,9 +453,29 @@ def package_detail(request, package_id):
         "id": package.slug,
         "name": package.name,
         "price": package.base_price,
+        "promotional_price": package.promotional_price or "",
+        "gst_rate": package.gst_rate,
         "service_name": package.service.name,
         "status": package.status,
+        "publication_status": package.publication_status,
+        "turnaround_days": package.turnaround_days,
+        "revisions_included": package.revisions_included,
+        "ai_credit_budget": package.ai_credit_budget,
+        "billing_type": package.billing_type,
+        "billing_interval": package.billing_interval,
+        "subscription_months": package.subscription_months,
+        "task_allowance": package.task_allowance,
+        "order_allowance": package.order_allowance,
+        "sort_order": package.sort_order,
+        "badge": package.badge,
+        "cta_text": package.cta_text,
+        "homepage_visible": package.homepage_visible,
+        "featured": package.featured,
+        "short_description": package.short_description,
         "description": package.description,
+        "deliverables": "\n".join(package.deliverable_lines.values_list("text", flat=True)),
+        "terms": package.terms,
+        "pricing_note": package.pricing_note,
     }
     ctx = _admin_ctx(request, record["name"], "Package deliverables and inclusions.", url_name="admin_portal:packages", extra={
         "record": record,
@@ -492,14 +512,21 @@ def payment_detail(request, payment_id):
         "overview_fields": [
             {"key": "order_id", "label": "Order"},
             {"key": "client_name", "label": "Client"},
-            {"key": "amount", "label": "Amount", "type": "inr"},
+            {"key": "amount", "label": "Agreed / billed amount", "type": "inr"},
+            {"key": "base_amount", "label": "Package amount", "type": "inr"},
+            {"key": "gst_amount", "label": "GST", "type": "inr"},
+            {"key": "amount_received", "label": "Amount received", "type": "inr"},
             {"key": "status", "label": "Status", "type": "status"},
             {"key": "method", "label": "Method"},
+            {"key": "reference", "label": "Reference"},
         ],
-        "summary_items": [{"label": "Paid date", "value": record.get("paid_date") or "—"}],
+        "summary_items": [
+            {"label": "Paid date", "value": record.get("paid_date") or "—"},
+            {"label": "Outstanding", "value": str(record.get("amount") - record.get("amount_received"))},
+        ],
         "activity_logs": extra_data.activity_logs_for_user(request.user)[:6],
-        "related_records": [{"label": record["order_id"], "url": reverse("admin_portal:order_detail", args=[record["order_id"]])}],
-        "record_payment_url": reverse("admin_portal:action_record_payment", args=[payment_id]) if record["status"] == "pending" else None,
+        "related_records": ([{"label": record["order_id"], "url": reverse("admin_portal:order_detail", args=[record["order_id"]])}] if record.get("order_id") else []),
+        "record_payment_url": reverse("admin_portal:action_record_payment", args=[payment_id]) if record["status"] not in {"refunded", "cancelled", "waived"} else None,
     })
     return render(request, "admin_portal/detail.html", ctx)
 
@@ -537,7 +564,32 @@ def contract_detail(request, contract_id):
 
 
 def reports(request):
-    ctx = _admin_ctx(request, "Reports", "Export and analytics previews using demonstration charts.", url_name="admin_portal:reports")
+    from apps.core.report_views import admin_reports
+
+    return admin_reports(request)
+
+
+def reports_legacy(request):
+    from apps.accounts.access import get_user_organization
+    from apps.core.models import PaymentRecord, SubscriptionApplication
+    from apps.orders.models import Order
+    from apps.tasks.models import Task
+
+    org = get_user_organization(request.user)
+    ctx = _admin_ctx(
+        request,
+        "Reports",
+        "Counts calculated from this organization's records.",
+        url_name="admin_portal:reports",
+        extra={
+            "report": {
+                "applications": SubscriptionApplication.objects.filter(organization=org).count() if org else 0,
+                "orders": Order.objects.filter(organization=org).count() if org else 0,
+                "tasks": Task.objects.filter(organization=org).count() if org else 0,
+                "payments": PaymentRecord.objects.filter(organization=org).count() if org else 0,
+            }
+        },
+    )
     return render(request, "admin_portal/reports.html", ctx)
 
 

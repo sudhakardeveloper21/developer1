@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import crm_actions, views
+from . import crm_actions, subscription_views, views
 
 app_name = "admin_portal"
 
@@ -18,7 +18,12 @@ urlpatterns = [
     path("actions/orders/<str:order_id>/attachments/", crm_actions.upload_order_attachment, name="upload_order_attachment"),
     path("actions/administrators/<str:admin_id>/update/", crm_actions.update_administrator, name="action_update_administrator"),
     path("actions/services/<str:service_id>/update/", crm_actions.update_service, name="action_update_service"),
+    path("actions/packages/create/", crm_actions.create_package, name="action_create_package"),
     path("actions/packages/<str:package_id>/update/", crm_actions.update_package, name="action_update_package"),
+    path("actions/packages/<str:package_id>/duplicate/", crm_actions.duplicate_package, name="action_duplicate_package"),
+    path("actions/packages/<str:package_id>/archive/", crm_actions.archive_package, name="action_archive_package"),
+    path("actions/contracts/<str:contract_id>/upload/", crm_actions.upload_contract_file, name="action_upload_contract"),
+    path("actions/contracts/<str:contract_id>/archive/", crm_actions.archive_contract, name="action_archive_contract"),
     path("actions/contracts/<str:contract_id>/update/", crm_actions.update_contract, name="action_update_contract"),
     path("actions/users/<uuid:user_id>/active/", crm_actions.set_user_active, name="action_set_user_active"),
     path("actions/users/<uuid:user_id>/resend-invite/", crm_actions.resend_invitation, name="action_resend_invitation"),
@@ -37,6 +42,11 @@ urlpatterns = [
     path("actions/profile-image/", crm_actions.upload_profile_image, name="action_upload_profile_image"),
     path("actions/notifications/mark-all-read/", crm_actions.mark_all_notifications_read, name="action_mark_all_notifications_read"),
     path("dashboard/", views.dashboard, name="dashboard"),
+    path("subscription-requests/", subscription_views.subscription_requests, name="subscription_requests"),
+    path("subscription-requests/<str:application_id>/", subscription_views.subscription_request_detail, name="subscription_request_detail"),
+    path("subscription-requests/<str:application_id>/action/", subscription_views.subscription_request_action, name="subscription_request_action"),
+    path("subscriptions/", subscription_views.subscriptions, name="subscriptions"),
+    path("subscriptions/<str:subscription_id>/", subscription_views.subscription_detail, name="subscription_detail"),
     path("leads/", views.leads, name="leads"),
     path("leads/<str:lead_id>/", views.lead_detail, name="lead_detail"),
     path("clients/", views.clients, name="clients"),

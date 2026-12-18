@@ -1,6 +1,13 @@
-Hello{% if first_name %}, {{ first_name }}{% endif %},
+Hi {{ first_name }},
 
-Activate your Content Club account:
-{{ activation_link }}
+Welcome to Content Club by Urban Nexus.
+
+Your subscription request has been approved, and your client account is ready for activation.
+{% if package_name %}Your selected package: {{ package_name }}
+{% endif %}
+Activate your account: {{ activation_link }}
 
 This link expires in {{ expires_hours }} hours.
+
+Team Content Club
+Urban Nexus

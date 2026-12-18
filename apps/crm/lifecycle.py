@@ -223,9 +223,49 @@ def update_package(*, actor, package_slug: str, **fields):
         package.description = fields["description"] or ""
     if "status" in fields and fields["status"]:
         package.status = fields["status"]
-    if "base_price" in fields and fields["base_price"] is not None:
+    if "base_price" in fields and fields["base_price"] not in (None, ""):
         package.base_price = fields["base_price"]
+    for key in (
+        "short_description",
+        "billing_type",
+        "billing_interval",
+        "badge",
+        "cta_text",
+        "terms",
+        "pricing_note",
+        "publication_status",
+    ):
+        if key in fields and fields[key] is not None:
+            setattr(package, key, fields[key])
+    for key in ("gst_rate", "promotional_price", "compare_at_price"):
+        if key in fields and fields[key] not in (None, ""):
+            setattr(package, key, fields[key])
+    for key in ("turnaround_days", "revisions_included", "ai_credit_budget", "sort_order", "subscription_months", "task_allowance", "order_allowance"):
+        if key in fields and fields[key] not in (None, ""):
+            setattr(package, key, int(fields[key]))
+    if "featured" in fields:
+        package.featured = str(fields["featured"]).lower() in {"1", "true", "on", "yes"}
+    if "homepage_visible" in fields:
+        package.homepage_visible = str(fields["homepage_visible"]).lower() in {"1", "true", "on", "yes"}
+    if fields.get("publication_status") == "archived":
+        from django.utils import timezone
+
+        package.archived_at = timezone.now()
+        package.homepage_visible = False
+        package.status = "inactive"
+    elif fields.get("publication_status") == "published":
+        package.archived_at = None
+        package.status = "active"
     package.save()
+    lines = fields.get("deliverables")
+    if lines is not None:
+        from apps.core.models import PackageDeliverable
+
+        PackageDeliverable.objects.filter(package=package).delete()
+        for index, text in enumerate(lines):
+            text = text.strip()
+            if text:
+                PackageDeliverable.objects.create(package=package, text=text, sort_order=index)
     ActivityLog.objects.create(
         organization=org,
         actor=actor,
@@ -571,14 +611,52 @@ def create_payment_record(*, actor, order_public_id: str, amount, method: str = 
 
 
 @transaction.atomic
-def record_payment_manually(*, actor, payment_public_id: str, reference: str = ""):
+def record_payment_manually(
+    *,
+    actor,
+    payment_public_id: str,
+    reference: str = "",
+    amount_received=None,
+    method: str = "",
+    notes: str = "",
+    payment_date: str = "",
+    gst_amount=None,
+    base_amount=None,
+    proof=None,
+    mark_overdue: bool = False,
+):
     org = _org(actor)
     payment = PaymentRecord.objects.get(organization=org, public_id=payment_public_id)
-    if payment.status != PaymentStatus.PENDING:
-        raise ValueError("Only pending payments can be recorded.")
-    payment.status = PaymentStatus.RECORDED
-    payment.reference = reference[:120]
-    payment.recorded_at = timezone.now()
+    if payment.status in {PaymentStatus.REFUNDED, PaymentStatus.CANCELLED, PaymentStatus.WAIVED}:
+        raise ValueError("This payment can no longer be recorded.")
+    from datetime import datetime
+    from decimal import Decimal
+
+    payment.reference = (reference or payment.reference)[:120]
+    if method:
+        payment.method = method[:64]
+    if notes:
+        payment.notes = notes
+    if base_amount not in (None, ""):
+        payment.base_amount = Decimal(str(base_amount))
+    if gst_amount not in (None, ""):
+        payment.gst_amount = Decimal(str(gst_amount))
+        payment.amount = payment.base_amount + payment.gst_amount
+    if amount_received not in (None, ""):
+        payment.amount_received = Decimal(str(amount_received))
+    elif Decimal(str(payment.amount_received or 0)) <= 0:
+        payment.amount_received = payment.amount
+    if proof:
+        payment.proof_file = proof
+    if payment_date:
+        payment.recorded_at = timezone.make_aware(datetime.strptime(payment_date, "%Y-%m-%d"))
+    if mark_overdue and payment.amount_received < payment.amount:
+        payment.status = PaymentStatus.OVERDUE
+    elif payment.amount_received < payment.amount:
+        payment.status = PaymentStatus.PARTIAL
+    else:
+        payment.status = PaymentStatus.RECORDED
+        payment.recorded_at = payment.recorded_at or timezone.now()
     payment.save()
     return payment
 

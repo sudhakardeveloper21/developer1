@@ -1,16 +1,10 @@
 {% extends "layouts/base_dashboard.html" %}
-{% block title %}Reports — {{ PRODUCT_NAME }}{% endblock %}
 {% block dashboard_content %}
-<div class="grid gap-6 lg:grid-cols-2">
-  <section class="card"><h2 class="text-base font-semibold">Employee workload (demo)</h2>{% include "components/chart_canvas.html" with chart_id="report-workload" chart_label="Employee workload" %}</section>
-  <section class="card"><h2 class="text-base font-semibold">Client revenue mix (demo)</h2>{% include "components/chart_canvas.html" with chart_id="report-revenue" chart_label="Revenue mix" %}</section>
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <section class="card"><p class="text-xs uppercase text-ink-secondary">Subscription requests</p><p class="mt-2 text-2xl font-semibold">{{ report.applications }}</p></section>
+  <section class="card"><p class="text-xs uppercase text-ink-secondary">Orders</p><p class="mt-2 text-2xl font-semibold">{{ report.orders }}</p></section>
+  <section class="card"><p class="text-xs uppercase text-ink-secondary">Tasks</p><p class="mt-2 text-2xl font-semibold">{{ report.tasks }}</p></section>
+  <section class="card"><p class="text-xs uppercase text-ink-secondary">Payment records</p><p class="mt-2 text-2xl font-semibold">{{ report.payments }}</p></section>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-  const opts = { responsive: true, maintainAspectRatio: false };
-  new Chart(document.getElementById('report-workload'), { type: 'bar', data: { labels: ['Prod','Design','QA','AM'], datasets: [{ data: [82,74,58,66], backgroundColor: '#163C6D' }] }, options: opts });
-  new Chart(document.getElementById('report-revenue'), { type: 'pie', data: { labels: ['Retail','Tech','Hospitality','Other'], datasets: [{ data: [30,28,22,20], backgroundColor: ['#163C6D','#6E95D1','#2563EB','#E2E8F0'] }] }, options: opts });
-});
-</script>
+<p class="mt-4 text-sm text-ink-secondary">These figures come from the database. Demo organization records are included only when you are signed into that organization.</p>
 {% endblock %}

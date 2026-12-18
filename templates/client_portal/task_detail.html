@@ -1,4 +1,4 @@
-{% extends "layouts/base_dashboard.html" %}
+{% extends "layouts/base_client_portal.html" %}
 {% block page_actions %}
 {% if can_review %}
 <form method="post" action="{{ revision_url }}" class="inline">{% csrf_token %}<input type="hidden" name="note" value="Please revise per client comments."><button type="submit" class="btn-secondary">Request Revision</button></form>
@@ -6,6 +6,7 @@
 {% endif %}
 {% endblock %}
 {% block dashboard_content %}
+<h1 class="mb-4 text-2xl font-semibold text-[#163C6D]">{{ record.title }}</h1>
 <section class="card mb-6">{% include "components/workflow_stepper.html" with workflow_stages=workflow_stages current_stage=current_stage current_index=current_index %}</section>
 <div class="grid gap-6 lg:grid-cols-3">
   <div class="lg:col-span-2 space-y-6">

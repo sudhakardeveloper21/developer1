@@ -40,12 +40,20 @@
 <form class="mb-4" method="post" action="{{ mark_read_url }}">{% csrf_token %}<button class="btn-primary text-sm" type="submit">Mark as read</button></form>
 {% endif %}
 {% if record_payment_url %}
-<form class="card mb-6" method="post" action="{{ record_payment_url }}">
+<form class="card mb-6 grid gap-3 sm:grid-cols-2" method="post" action="{{ record_payment_url }}" enctype="multipart/form-data">
   {% csrf_token %}
-  <h2 class="text-base font-semibold">Record manual payment</h2>
-  <p class="mt-1 text-sm text-ink-secondary">Marks a pending record as recorded (no gateway).</p>
-  <label class="mt-3 block text-sm"><span class="label">Reference</span><input class="input-field" name="reference"></label>
-  <button type="submit" class="btn-primary mt-3">Mark recorded</button>
+  <h2 class="text-base font-semibold sm:col-span-2">Record manual payment</h2>
+  <p class="text-sm text-ink-secondary sm:col-span-2">No payment gateway is used. Activation does not wait for this payment.</p>
+  <label class="text-sm"><span class="label">Package / base amount</span><input class="input-field" name="base_amount" value="{{ record.base_amount }}"></label>
+  <label class="text-sm"><span class="label">GST</span><input class="input-field" name="gst_amount" value="{{ record.gst_amount }}"></label>
+  <label class="text-sm"><span class="label">Amount received</span><input class="input-field" name="amount_received" value="{{ record.amount_received }}"></label>
+  <label class="text-sm"><span class="label">Payment method</span><input class="input-field" name="method" value="{{ record.method }}"></label>
+  <label class="text-sm"><span class="label">Transaction reference</span><input class="input-field" name="reference" value="{{ record.reference }}"></label>
+  <label class="text-sm"><span class="label">Payment date</span><input class="input-field" type="date" name="payment_date" value="{{ record.paid_date }}"></label>
+  <label class="text-sm sm:col-span-2"><span class="label">Internal notes</span><textarea class="input-field" name="notes" rows="2">{{ record.notes }}</textarea></label>
+  <label class="text-sm sm:col-span-2"><span class="label">Payment proof</span><input type="file" name="proof_file"></label>
+  <label class="text-sm sm:col-span-2"><input type="checkbox" name="mark_overdue" value="on"> Mark overdue if a balance remains</label>
+  <button type="submit" class="btn-primary">Save payment</button>
 </form>
 {% endif %}
 <div class="grid gap-6 lg:grid-cols-3">

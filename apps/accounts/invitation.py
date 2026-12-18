@@ -9,6 +9,7 @@ from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import AccountInvitation, AccountStatus, User
@@ -41,15 +42,17 @@ def create_invitation(*, user: User, invited_by: User | None, purpose: str) -> A
 
 def send_invitation_email(invitation: AccountInvitation) -> bool:
     user = invitation.user
-    link = f"{settings.APP_URL.rstrip('/')}/activate/{invitation.token}/"
+    path = reverse("accounts:activate_account", kwargs={"token": invitation.token})
+    link = f"{settings.APP_URL.rstrip('/')}{path}"
     result = EmailService().send_template_email(
         template_base="account_invitation",
-        subject="Content Club — Activate your account",
+        subject="Activate Your Content Club Account",
         to=user.email,
         context={
             "first_name": user.first_name or user.email,
             "activation_link": link,
             "expires_hours": _ttl_hours(),
+            "package_name": "",
         },
         raise_on_failure=False,
     )
@@ -82,6 +85,11 @@ def activate_account(*, invitation: AccountInvitation, password: str) -> User:
         event=ActivityEvent.ACCOUNT_CREATED,
         message="Account activated via invitation",
     )
+    from apps.core.models import SubscriptionApplication
+
+    SubscriptionApplication.objects.filter(client__user=user).exclude(
+        status=SubscriptionApplication.Status.ACTIVATED
+    ).update(status=SubscriptionApplication.Status.ACTIVATED, activated_at=timezone.now())
     return user
 
 

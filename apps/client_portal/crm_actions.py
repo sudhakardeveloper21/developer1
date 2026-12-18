@@ -14,6 +14,41 @@ from apps.orders.models import Order
 
 @require_POST
 @login_required
+def create_order_request(request):
+    from apps.core.models import Subscription
+    from apps.crm.services import _public_id
+    from apps.orders.models import OrderLifecycle, OrderStatus
+
+    profile = get_client_profile(request.user)
+    if profile is None:
+        return redirect("accounts:login")
+    subscription = Subscription.objects.filter(client=profile, public_id=request.POST.get("subscription_id", "")).select_related("package").first()
+    if subscription is None:
+        messages.error(request, "Select your assigned package.")
+        return redirect("client_portal:orders")
+    package = subscription.package
+    order = Order.objects.create(
+        public_id=f"ORD-{__import__('uuid').uuid4().hex[:10].upper()}",
+        title=request.POST.get("title") or package.name,
+        organization=profile.organization,
+        client=profile,
+        service=package.service,
+        package=package,
+        package_snapshot_name=subscription.package_snapshot_name or package.name,
+        package_snapshot_price=subscription.agreed_price or package.current_price,
+        requirements=request.POST.get("requirements", ""),
+        lifecycle_stage=OrderLifecycle.REQUESTED,
+        order_status=OrderStatus.PENDING,
+        subtotal=subscription.agreed_price or package.current_price,
+        total=(subscription.agreed_price or package.current_price) + (subscription.gst_amount or 0),
+        created_by=request.user,
+    )
+    messages.success(request, f"Order request {order.public_id} submitted for admin review. No payment was taken.")
+    return redirect("client_portal:orders")
+
+
+@require_POST
+@login_required
 def create_task(request):
     try:
         lifecycle.create_client_submitted_task(

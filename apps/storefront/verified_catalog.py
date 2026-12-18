@@ -15,7 +15,7 @@ BRAND_SHOOT_PACKAGES = [
     {
         "code": "spark",
         "name": "Spark",
-        "badge": "",
+        "badge": "Most popular",
         "price_paise": 1_299_900,
         "price_ex_gst_inr": Decimal("12999"),
         "summary": "15 AI product and lifestyle images, 1 product video (15s, 1080p)",
@@ -38,7 +38,7 @@ BRAND_SHOOT_PACKAGES = [
     {
         "code": "signature",
         "name": "Signature",
-        "badge": "Most Popular",
+        "badge": "Best value",
         "price_paise": 3_499_900,
         "price_ex_gst_inr": Decimal("34999"),
         "summary": "30 images across 3 scenes, 2 videos (15s), 1 brand film (30s)",
@@ -174,23 +174,23 @@ SERVICE_LINES = [
 HOW_IT_WORKS = [
     {
         "step": 1,
-        "title": "Choose your package",
-        "body": "Pick a shoot, subscription, agent setup or bundle and send an enquiry. Our team confirms scope and billing (online payment coming soon).",
+        "title": "Pick and pay",
+        "body": "Fixed price, UPI or card via Razorpay.",
     },
     {
         "step": 2,
         "title": "Fill one brief",
-        "body": "Upload product photos, logo and usage platforms in the client workspace.",
+        "body": "Upload product photos and your logo.",
     },
     {
         "step": 3,
         "title": "Track every step",
-        "body": "Follow production across eight workflow stages in your Content Club portal.",
+        "body": "See your order move from brief to delivery.",
     },
     {
         "step": 4,
         "title": "Download and approve",
-        "body": "Review deliverables, use included revision rounds, then download approved files.",
+        "body": "Revisions counted, files ready to post.",
     },
 ]
 

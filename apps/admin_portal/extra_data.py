@@ -54,7 +54,7 @@ def payments_for_user(user):
             {
                 "id": p.public_id,
                 "client_name": p.client.company_name,
-                "order_id": p.order.public_id,
+                "order_id": p.order.public_id if p.order_id else "",
                 "amount": p.amount,
                 "status": p.status,
                 "due_date": p.due_date.isoformat() if p.due_date else "",
@@ -70,15 +70,19 @@ def payment_detail(user, public_id: str) -> dict | None:
         return None
     return {
         "id": p.public_id,
-        "order_id": p.order.public_id,
+        "order_id": p.order.public_id if p.order_id else "",
         "client_name": p.client.company_name,
         "amount": p.amount,
+        "base_amount": p.base_amount,
+        "gst_amount": p.gst_amount,
+        "amount_received": p.amount_received,
         "status": p.status,
         "method": p.method,
         "reference": p.reference,
         "paid_date": p.recorded_at.strftime("%Y-%m-%d") if p.recorded_at else "",
         "due_date": p.due_date.isoformat() if p.due_date else "",
         "notes": p.notes,
+        "has_proof": bool(p.proof_file),
     }
 
 
@@ -112,6 +116,7 @@ def contract_detail(user, public_id: str) -> dict | None:
         "client_name": c.client.company_name,
         "value": c.value,
         "status": c.status,
+        "document_status": c.document_status,
         "start_date": c.start_date.isoformat() if c.start_date else "",
         "end_date": c.end_date.isoformat() if c.end_date else "",
         "notes": c.notes,

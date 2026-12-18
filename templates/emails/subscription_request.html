@@ -1,0 +1,10 @@
+{% extends "emails/base.html" %}
+{% block email_body %}
+<p>Hi {{ customer_name }},</p>
+<p>Thank you for choosing Content Club by Urban Nexus.</p>
+<p>We have received your subscription request for {{ package_name }}.</p>
+<p>Our team will review your requirements and contact you shortly to confirm the next steps.</p>
+<p>Your request reference is {{ application_id }}.</p>
+<p>We look forward to working with you.</p>
+<p>Team Content Club<br>Urban Nexus</p>
+{% endblock %}

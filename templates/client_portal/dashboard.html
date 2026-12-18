@@ -1,19 +1,84 @@
-{% extends "layouts/base_dashboard.html" %}
-{% load cc_tags %}
-{% block page_actions %}
-<button type="button" class="btn-secondary" data-open-modal="modal-add-task">Add Task</button>
-<a href="{% url 'orders:order_start' %}" class="btn-primary">New Order</a>
-{% endblock %}
-{% block dashboard_content %}
-<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-  <div class="card"><p class="text-xs uppercase text-ink-secondary">Active orders</p><p class="mt-2 text-2xl font-semibold">{{ orders|length }}</p></div>
-  <div class="card"><p class="text-xs uppercase text-ink-secondary">Active tasks</p><p class="mt-2 text-2xl font-semibold">{{ tasks|length }}</p></div>
-  <div class="card"><p class="text-xs uppercase text-ink-secondary">Pending approvals</p><p class="mt-2 text-2xl font-semibold">{{ pending_approvals|length }}</p></div>
-  <div class="card"><p class="text-xs uppercase text-ink-secondary">Active package</p><p class="mt-2 text-sm font-semibold">{{ active_package_name|default:"—" }}</p></div>
+{% extends "layouts/base_client_portal.html" %}
+{% block client_content %}
+<div class="flex flex-wrap items-start justify-between gap-3">
+  <div>
+    <h1 class="text-3xl font-semibold text-[#163C6D]">{{ client.company|default:request.user.get_full_name }}</h1>
+    <p class="mt-1 text-sm text-[#475569]">{{ request.user.get_full_name }}</p>
+  </div>
+  <div class="flex gap-2">
+    <a href="{% url 'client_portal:tasks' %}" class="rounded-full bg-[#163C6D] px-4 py-2 text-sm font-semibold text-white">Add Task</a>
+    <a href="{% url 'client_portal:orders' %}" class="rounded-full border border-[#163C6D] px-4 py-2 text-sm font-semibold text-[#163C6D]">New Order</a>
+  </div>
 </div>
-<section class="mt-6 grid gap-6 lg:grid-cols-2">
-  <div class="card"><h2 class="font-semibold">Recent orders</h2>{% for o in orders|slice:":4" %}<div class="mt-3 flex justify-between border-b border-border pb-2 text-sm"><span>{{ o.id }}</span><span>{{ o.amount|inr }}</span></div>{% endfor %}</div>
-  <div class="card"><h2 class="font-semibold">Production progress</h2>{% for t in tasks|slice:":4" %}<div class="mt-3"><div class="flex justify-between text-xs"><span>{{ t.title|truncatechars:35 }}</span><span>{{ t.progress }}%</span></div><div class="mt-1 h-2 rounded-full bg-slate-100"><div class="h-2 rounded-full bg-brand-primary" style="width: {{ t.progress }}%"></div></div></div>{% endfor %}</div>
+
+<section class="mt-6 rounded-3xl bg-white p-6">
+  {% if subscription %}
+  <p class="text-xs font-semibold uppercase tracking-wide text-[#6E95D1]">Current package</p>
+  <h2 class="mt-2 text-2xl font-semibold text-[#163C6D]">{{ subscription.package_snapshot_name|default:subscription.package.name }}</h2>
+  <p class="mt-2 text-sm">Agreed price ₹{{ subscription.agreed_price }} · {{ subscription.status }}</p>
+  <p class="mt-1 text-sm text-[#475569]">{{ subscription.start_date }} to {{ subscription.period_end }}</p>
+  <ul class="mt-4 list-disc pl-5 text-sm">
+    {% for line in subscription.deliverables_snapshot %}<li>{{ line }}</li>{% empty %}<li>{{ subscription.package.description }}</li>{% endfor %}
+  </ul>
+  <p class="mt-3 text-sm">Task allowance {{ subscription.task_allowance }}{% if remaining_tasks is not None %} · remaining {{ remaining_tasks }}{% endif %} · Order allowance {{ subscription.order_allowance }}{% if remaining_orders is not None %} · remaining {{ remaining_orders }}{% endif %}</p>
+  <a href="{% url 'client_portal:packages' %}" class="mt-4 inline-flex text-sm font-semibold text-[#163C6D]">View package</a>
+  {% else %}
+  <p class="text-sm">No subscription is assigned yet.</p>
+  {% endif %}
 </section>
-{% include "forms/add_task_modal.html" %}
+
+<div class="mt-6 grid gap-4 md:grid-cols-4">
+  <a href="{% url 'client_portal:tasks' %}" class="rounded-3xl bg-white p-5"><p class="text-xs uppercase text-[#475569]">Active tasks</p><p class="mt-2 text-2xl font-semibold">{{ active_task_count }}</p></a>
+  <a href="{% url 'client_portal:orders' %}" class="rounded-3xl bg-white p-5"><p class="text-xs uppercase text-[#475569]">Active orders</p><p class="mt-2 text-2xl font-semibold">{{ active_order_count }}</p></a>
+  <a href="{% url 'client_portal:tasks' %}?status=completed" class="rounded-3xl bg-white p-5"><p class="text-xs uppercase text-[#475569]">Completed tasks</p><p class="mt-2 text-2xl font-semibold">{{ completed_tasks }}</p></a>
+  <a href="{% url 'client_portal:payments' %}" class="rounded-3xl bg-white p-5"><p class="text-xs uppercase text-[#475569]">Payment summary</p><p class="mt-2 text-2xl font-semibold">₹{{ outstanding }}</p><p class="text-xs text-[#475569]">Outstanding · received ₹{{ received }} of ₹{{ billed }}</p></a>
+</div>
+{% if active_orders %}
+<section class="mt-6 rounded-3xl bg-white p-6">
+  <h2 class="text-lg font-semibold">Active orders</h2>
+  <ul class="mt-3 space-y-2 text-sm">{% for order in active_orders %}<li><a href="{% url 'client_portal:order_detail' order.id %}">{{ order.id }} · {{ order.package_name }} · {{ order.status_label }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="mt-6 rounded-3xl bg-white p-6">
+  <h2 class="text-lg font-semibold">My orders</h2>
+  {% if orders %}
+  {% with order=orders.0 %}
+  <p class="mt-2 text-sm">{{ order.package_name }} · {{ order.status_label }}</p>
+  <ol class="mt-4 flex gap-1 overflow-x-auto">
+    {% for stage in order_stages %}
+    <li class="min-w-[92px] flex-1">
+      <div class="h-2 rounded-full {% if forloop.counter0 < order.stage_index %}bg-[#163C6D]{% elif forloop.counter0 == order.stage_index %}bg-[#6E95D1]{% else %}bg-[#E2E8F0]{% endif %}"></div>
+      <p class="mt-2 text-[11px] text-[#475569]">{{ stage }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  <a href="{% url 'client_portal:order_detail' order.id %}" class="mt-3 inline-flex text-sm font-semibold text-[#163C6D]">View order details</a>
+  {% endwith %}
+  {% else %}
+  <p class="mt-2 text-sm text-[#475569]">No orders yet.</p>
+  {% endif %}
+</section>
+
+<div class="mt-6 grid gap-4 lg:grid-cols-2">
+  <section class="rounded-3xl bg-white p-6">
+    <h2 class="font-semibold">Upcoming deadlines</h2>
+    <ul class="mt-3 space-y-2 text-sm">{% for task in deadlines %}<li><a href="{% url 'client_portal:task_detail' task.public_id %}">{{ task.title }} · {{ task.expected_delivery_date }}</a></li>{% empty %}<li>No deadlines.</li>{% endfor %}</ul>
+  </section>
+  <section class="rounded-3xl bg-white p-6">
+    <h2 class="font-semibold">Recent deliverables</h2>
+    <ul class="mt-3 space-y-2 text-sm">{% for file in deliverables %}<li><a href="{% url 'client_portal:download_deliverable' file.public_id %}">{{ file.title }}</a></li>{% empty %}<li>No released files.</li>{% endfor %}</ul>
+  </section>
+  <section class="rounded-3xl bg-white p-6">
+    <h2 class="font-semibold">Contract documents</h2>
+    <ul class="mt-3 space-y-2 text-sm">{% for contract in contracts %}<li><a href="{% url 'client_portal:download_contract' contract.public_id %}">{{ contract.title }}</a></li>{% empty %}<li>No contracts.</li>{% endfor %}</ul>
+    <a href="{% url 'client_portal:contracts' %}" class="mt-3 inline-flex text-sm font-semibold text-[#163C6D]">All contracts</a>
+  </section>
+  <section class="rounded-3xl bg-white p-6">
+    <h2 class="font-semibold">Reports and notifications</h2>
+    <a href="{% url 'client_portal:reports' %}" class="mt-3 inline-flex text-sm font-semibold text-[#163C6D]">Open reports</a>
+    <ul class="mt-3 space-y-2 text-sm">{% for note in notifications %}<li><a href="{% url 'client_portal:notifications' %}">{{ note.title }}</a></li>{% empty %}<li>No notifications.</li>{% endfor %}</ul>
+    <a href="{% url 'client_portal:notifications' %}" class="mt-3 inline-flex text-sm font-semibold text-[#163C6D]">All notifications</a>
+  </section>
+</div>
 {% endblock %}

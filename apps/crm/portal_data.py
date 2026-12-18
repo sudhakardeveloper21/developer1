@@ -87,6 +87,7 @@ def order_row(order: Order) -> dict:
         "amount": order.total,
         "total": str(order.total),
         "status": order.workflow_stage,
+        "lifecycle": order.lifecycle_stage,
         "priority": order.priority,
         "created_at": order.created_at.strftime("%Y-%m-%d"),
     }

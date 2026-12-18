@@ -29,28 +29,112 @@ def _ctx(request, title, description, url_name, extra=None):
     return base
 
 
+_ORDER_STAGE_LABELS = [
+    "Order paid",
+    "Brief complete",
+    "Brief checked",
+    "Queued",
+    "In production",
+    "Quality check",
+    "Delivered",
+    "Approved",
+]
+_ORDER_STAGE_INDEX = {
+    "submitted": 0,
+    "requirements_review": 1,
+    "assigned": 3,
+    "production": 4,
+    "quality_review": 5,
+    "client_review": 6,
+    "final_delivery": 6,
+    "completed": 7,
+}
+
+
 def dashboard(request):
-    ctx = _ctx(request, "Welcome back", "Your content production overview.", "client_portal:dashboard", client_dashboard_extra(request.user))
+    from decimal import Decimal
+
+    from django.db.models import Sum
+
+    from apps.accounts.access import get_client_profile
+    from apps.core.models import Contract, InAppNotification, PaymentRecord, Subscription
+    from apps.orders.models import Deliverable
+    from apps.tasks.models import Task, TaskStatus
+
+    orders = []
+    for row in pdata.client_orders(request.user):
+        item = dict(row)
+        life = {"requested": 0, "approved_for_work": 0, "paid": 0, "brief_complete": 1, "brief_checked": 2, "queued": 3, "in_production": 4, "qa": 5, "delivered": 6, "approved": 7}
+        item["stage_index"] = life.get(row.get("lifecycle"), _ORDER_STAGE_INDEX.get(row.get("status"), 0))
+        item["status_label"] = _ORDER_STAGE_LABELS[item["stage_index"]]
+        orders.append(item)
+    profile = get_client_profile(request.user)
+    subscription = Subscription.objects.filter(client=profile).select_related("package").first() if profile else None
+    tasks = Task.objects.filter(client=profile) if profile else Task.objects.none()
+    payments = PaymentRecord.objects.filter(client=profile) if profile else PaymentRecord.objects.none()
+    billed = payments.aggregate(t=Sum("amount"))["t"] or Decimal("0")
+    received = payments.aggregate(t=Sum("amount_received"))["t"] or Decimal("0")
+    active_task_qs = tasks.exclude(status__in=[TaskStatus.COMPLETED, TaskStatus.CANCELLED])
+    active_order_rows = [row for row in orders if row.get("lifecycle") not in {"approved", "delivered"} and row.get("status") != "completed"]
+    task_allowance = subscription.task_allowance if subscription else 0
+    order_allowance = subscription.order_allowance if subscription else 0
+    ctx = _ctx(
+        request,
+        "Dashboard",
+        "",
+        "client_portal:dashboard",
+        {
+            "orders": orders,
+            "order_stages": _ORDER_STAGE_LABELS,
+            "subscription": subscription,
+            "active_tasks": active_task_qs[:6],
+            "active_task_count": active_task_qs.count(),
+            "completed_tasks": tasks.filter(status=TaskStatus.COMPLETED).count(),
+            "active_orders": active_order_rows[:6],
+            "active_order_count": len(active_order_rows),
+            "remaining_tasks": max(task_allowance - tasks.count(), 0) if task_allowance else None,
+            "remaining_orders": max(order_allowance - len(orders), 0) if order_allowance else None,
+            "deadlines": tasks.exclude(expected_delivery_date=None).order_by("expected_delivery_date")[:5],
+            "deliverables": Deliverable.objects.filter(order__client=profile, client_visible=True)[:5] if profile else [],
+            "contracts": Contract.objects.filter(client=profile)[:5] if profile else [],
+            "billed": billed,
+            "received": received,
+            "outstanding": max(billed - received, Decimal("0")),
+            "notifications": InAppNotification.objects.filter(recipient=request.user)[:5],
+        },
+    )
     return render(request, "client_portal/dashboard.html", ctx)
 
 
 def packages(request):
-    rows = [
-        {"name": p.name, "description": p.description, "base_price": float(p.base_price)}
-        for p in Package.objects.filter(status="active").select_related("service")[:50]
-    ]
+    from apps.accounts.access import get_client_profile
+    from apps.core.models import Subscription
+
+    profile = get_client_profile(request.user)
+    subscriptions = Subscription.objects.filter(client=profile).select_related("package") if profile else []
     return render(
         request,
         "client_portal/packages.html",
-        _ctx(request, "My Packages", "Package usage and inclusions.", "client_portal:packages", {"packages": rows}),
+        _ctx(request, "My Package", "Your assigned subscription.", "client_portal:packages", {"subscriptions": subscriptions}),
     )
 
 
 def orders(request):
+    from apps.accounts.access import get_client_profile
+    from apps.core.models import Subscription
+
+    profile = get_client_profile(request.user)
+    subscriptions = Subscription.objects.filter(client=profile).select_related("package") if profile else []
     return render(
         request,
         "client_portal/orders.html",
-        _ctx(request, "My Orders", "Order history and status.", "client_portal:orders", {"orders": pdata.client_orders(request.user)}),
+        _ctx(
+            request,
+            "My Orders",
+            "Order history and status.",
+            "client_portal:orders",
+            {"orders": pdata.client_orders(request.user), "subscriptions": subscriptions},
+        ),
     )
 
 
@@ -147,27 +231,124 @@ def approvals(request):
 
 
 def deliverables(request):
+    from apps.accounts.access import get_client_profile
+    from apps.orders.models import Deliverable
+
+    profile = get_client_profile(request.user)
+    rows = []
+    if profile:
+        rows = Deliverable.objects.filter(order__client=profile, client_visible=True).select_related("order")
     return render(
         request,
         "client_portal/deliverables.html",
-        _ctx(request, "Deliverables", "Final files and downloads.", "client_portal:deliverables", {"tasks": pdata.client_tasks(request.user)}),
+        _ctx(request, "Deliverables", "Files released to you.", "client_portal:deliverables", {"files": rows}),
     )
 
 
 def payments(request):
+    from apps.accounts.access import get_client_profile
+    from apps.core.models import PaymentRecord
+
+    profile = get_client_profile(request.user)
+    rows = PaymentRecord.objects.filter(client=profile).order_by("-created_at") if profile else []
     return render(
         request,
         "client_portal/payments.html",
-        _ctx(request, "Payments", "Invoices and payment history.", "client_portal:payments", {"payments": []}),
+        _ctx(request, "Payments", "Demo invoices are not tax invoices.", "client_portal:payments", {"payments": rows}),
     )
 
 
 def contracts(request):
+    from apps.accounts.access import get_client_profile
+    from apps.core.models import Contract
+
+    profile = get_client_profile(request.user)
+    rows = Contract.objects.filter(client=profile) if profile else []
     return render(
         request,
         "client_portal/contracts.html",
-        _ctx(request, "Contracts", "Agreements and terms.", "client_portal:contracts", {"contracts": []}),
+        _ctx(request, "Contracts", "Acknowledgement is not a digital signature.", "client_portal:contracts", {"contracts": rows}),
     )
+
+
+def download_invoice(request, payment_id):
+    from django.http import HttpResponse, HttpResponseForbidden
+
+    from apps.accounts.access import get_client_profile
+    from apps.core.models import PaymentRecord
+    from apps.orders.demo_pdf import build_pdf
+
+    profile = get_client_profile(request.user)
+    payment = PaymentRecord.objects.filter(public_id=payment_id, client=profile).first()
+    if not payment:
+        return HttpResponseForbidden("You cannot download this invoice.")
+    pdf = build_pdf([
+        "DEMO — NOT A TAX INVOICE",
+        payment.public_id,
+        f"Base {payment.base_amount}",
+        f"GST {payment.gst_amount}",
+        f"Total {payment.amount}",
+        f"Received {payment.amount_received}",
+        f"Outstanding {payment.amount - payment.amount_received}",
+        payment.status,
+        payment.method,
+        payment.reference,
+        str(payment.recorded_at.date()) if payment.recorded_at else "",
+    ])
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{payment.public_id}.pdf"'
+    return response
+
+
+def acknowledge_contract(request, contract_id):
+    from django.utils import timezone
+    from django.views.decorators.http import require_POST
+
+    from apps.accounts.access import get_client_profile
+    from apps.core.models import Contract
+
+    if request.method != "POST":
+        return redirect("client_portal:contracts")
+    profile = get_client_profile(request.user)
+    contract = Contract.objects.filter(public_id=contract_id, client=profile).first()
+    if contract:
+        contract.acknowledged_at = timezone.now()
+        contract.acknowledged_by = request.user
+        contract.document_status = "accepted"
+        contract.save(update_fields=["acknowledged_at", "acknowledged_by", "document_status", "updated_at"])
+    return redirect("client_portal:contracts")
+
+
+def download_contract(request, contract_id):
+    from django.http import FileResponse, HttpResponseForbidden
+
+    from apps.accounts.access import get_client_profile
+    from apps.core.models import Contract
+
+    profile = get_client_profile(request.user)
+    contract = Contract.objects.filter(public_id=contract_id, client=profile).first()
+    if not contract or not contract.document_file:
+        return HttpResponseForbidden("You cannot download this contract.")
+    return FileResponse(contract.document_file.open("rb"), as_attachment=True, filename=f"{contract.public_id}.pdf")
+
+
+def download_deliverable(request, deliverable_id):
+    from django.http import FileResponse, HttpResponseForbidden
+
+    from apps.accounts.access import get_client_profile
+    from apps.orders.models import Deliverable
+
+    profile = get_client_profile(request.user)
+    row = Deliverable.objects.filter(public_id=deliverable_id, order__client=profile, client_visible=True).first()
+    if not row:
+        return HttpResponseForbidden("This file is not released to you.")
+    return FileResponse(row.stored_file.open("rb"), as_attachment=True, filename=row.stored_file.name.rsplit("/", 1)[-1])
+
+
+def reports(request):
+    from apps.core.report_views import client_reports
+
+    return client_reports(request)
 
 
 def notifications(request):

@@ -39,6 +39,17 @@ def _overdue_tasks_qs(org):
     ).exclude(status__in=[TaskStatus.COMPLETED, TaskStatus.CANCELLED])
 
 
+def _gross_margin(org, orders_qs) -> float:
+    from apps.orders.models import CreditLog, TimeLog
+
+    revenue = orders_qs.aggregate(t=Sum("subtotal"))["t"] or Decimal("0")
+    minutes = TimeLog.objects.filter(order__organization=org).aggregate(t=Sum("minutes"))["t"] or 0
+    credits = CreditLog.objects.filter(order__organization=org).aggregate(t=Sum("credits"))["t"] or 0
+    hours = Decimal(minutes) / Decimal("60")
+    margin = revenue - (hours * Decimal("450")) - (Decimal(credits) * Decimal("4.5"))
+    return float(margin)
+
+
 def admin_dashboard_kpis(user) -> dict:
     org = get_user_organization(user)
     if org is None:
@@ -61,9 +72,12 @@ def admin_dashboard_kpis(user) -> dict:
     tasks_qs = Task.objects.filter(organization=org)
     active_orders = orders_qs.exclude(workflow_stage=OrderWorkflowStage.COMPLETED).count()
     order_value = orders_qs.aggregate(t=Sum("total"))["t"] or Decimal("0")
-    recorded = PaymentRecord.objects.filter(organization=org, status=PaymentStatus.RECORDED).aggregate(
-        t=Sum("amount")
-    )["t"] or Decimal("0")
+    recorded_rows = PaymentRecord.objects.filter(
+        organization=org, status__in=[PaymentStatus.RECORDED, PaymentStatus.PAID, PaymentStatus.PARTIAL]
+    )
+    recorded = Decimal("0")
+    for payment in recorded_rows:
+        recorded += payment.amount_received if payment.amount_received else payment.amount
     return {
         "total_administrators": admins,
         "total_employees": emp_total,
@@ -93,6 +107,10 @@ def admin_dashboard_kpis(user) -> dict:
         "recorded_payments": float(recorded),
         "outstanding": float(max(order_value - recorded, Decimal("0"))),
         "demo_revenue": float(recorded),
+        "gross_margin": _gross_margin(org, orders_qs),
+        "active_subscriptions": org.subscriptions.filter(status="active").count() if hasattr(org, "subscriptions") else 0,
+        "new_subscription_requests": org.subscription_applications.filter(status="new").count() if hasattr(org, "subscription_applications") else 0,
+        "metrics_label": "Demo organization metrics" if org.name == "Content Club Demo" else "Organization metrics",
     }
 
 

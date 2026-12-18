@@ -21,9 +21,23 @@ from apps.orders.models import Order, OrderStatusHistory, OrderWorkflowStage
 from apps.tasks.models import Task, TaskStatus
 
 
+def _public_id_taken(value: str) -> bool:
+    from apps.accounts.models import ClientProfile, EmployeeProfile
+    from apps.core.models import Contract, Lead, PaymentRecord, Subscription, SubscriptionApplication
+    from apps.orders.models import Order
+    from apps.tasks.models import Task
+
+    models = (ClientProfile, EmployeeProfile, Contract, Lead, PaymentRecord, Subscription, SubscriptionApplication, Order, Task)
+    return any(model.objects.filter(public_id=value).exists() for model in models)
+
+
 def _public_id(prefix: str, counter: str) -> str:
-    n = SequenceCounter.next_value(counter)
-    return f"{prefix}-{n:04d}"
+    for _ in range(100):
+        n = SequenceCounter.next_value(counter)
+        candidate = f"{prefix}-{n:04d}"
+        if not _public_id_taken(candidate):
+            return candidate
+    raise RuntimeError(f"Could not allocate a unique id for {prefix}")
 
 
 def _split_name(full_name: str) -> tuple[str, str]:

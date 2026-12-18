@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from apps.core.workflow import WORKFLOW_STAGES
-from apps.storefront import verified_catalog as vc
+from apps.storefront import catalog_public, verified_catalog as vc
+
+
+def _format_inr(amount) -> str:
+    return f"₹{amount:,.0f}"
 
 
 def _format_inr_ex_gst(amount) -> str:
@@ -11,25 +15,31 @@ def _format_inr_ex_gst(amount) -> str:
 
 
 def shooting_packages_for_template():
+    dynamic = catalog_public.homepage_shoots()
+    if dynamic is not None:
+        return dynamic
     rows = []
     for pkg in vc.BRAND_SHOOT_PACKAGES:
         rows.append(
             {
                 **pkg,
-                "price_label": _format_inr_ex_gst(pkg["price_ex_gst_inr"]),
+                "price_label": _format_inr(pkg["price_ex_gst_inr"]),
             }
         )
     return rows
 
 
 def bundles_for_template():
+    dynamic = catalog_public.homepage_bundles()
+    if dynamic is not None:
+        return dynamic
     out = []
     for b in vc.BUNDLES:
         out.append(
             {
                 **b,
-                "price_label": _format_inr_ex_gst(b["price_ex_gst_inr"]),
-                "compare_label": _format_inr_ex_gst(b["compare_at_inr"]),
+                "price_label": _format_inr(b["price_ex_gst_inr"]),
+                "compare_label": _format_inr(b["compare_at_inr"]),
             }
         )
     return out

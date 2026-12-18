@@ -10,6 +10,7 @@ ADMIN_NAV = [
     {
         "label": "Business Management",
         "items": [
+            {"label": "Subscription Requests", "icon": "inbox", "url_name": "admin_portal:subscription_requests"},
             {"label": "Leads", "icon": "user-plus", "url_name": "admin_portal:leads"},
             {"label": "Clients", "icon": "building-2", "url_name": "admin_portal:clients"},
             {"label": "Employees", "icon": "users", "url_name": "admin_portal:employees"},
@@ -31,6 +32,7 @@ ADMIN_NAV = [
         "items": [
             {"label": "Services", "icon": "clapperboard", "url_name": "admin_portal:services"},
             {"label": "Packages", "icon": "layers", "url_name": "admin_portal:packages"},
+            {"label": "Subscriptions", "icon": "repeat", "url_name": "admin_portal:subscriptions"},
         ],
     },
     {
@@ -77,6 +79,7 @@ CLIENT_NAV = [
         {"label": "Approvals", "icon": "badge-check", "url_name": "client_portal:approvals"},
         {"label": "Payments", "icon": "indian-rupee", "url_name": "client_portal:payments"},
         {"label": "Contracts", "icon": "file-signature", "url_name": "client_portal:contracts"},
+        {"label": "Reports", "icon": "bar-chart-3", "url_name": "client_portal:reports"},
         {"label": "Notifications", "icon": "bell", "url_name": "client_portal:notifications"},
         {"label": "My Profile", "icon": "user", "url_name": "client_portal:profile"},
         {"label": "Settings", "icon": "settings", "url_name": "client_portal:settings"},

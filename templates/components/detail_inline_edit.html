@@ -69,11 +69,15 @@
 {% if service_edit_url %}
 <section class="card mb-6">
   <h2 class="text-base font-semibold">Edit service</h2>
-  <form class="mt-4 grid gap-3" method="post" action="{{ service_edit_url }}">
+  <form class="mt-4 grid gap-3" method="post" action="{{ service_edit_url }}" enctype="multipart/form-data">
     {% csrf_token %}
     <label class="text-sm"><span class="label">Name</span><input name="name" class="input-field" value="{{ record.name }}"></label>
     <label class="text-sm"><span class="label">Status</span><input name="status" class="input-field" value="{{ record.status }}"></label>
+    <label class="text-sm"><span class="label">Publication</span><input name="publication_status" class="input-field" value="{{ record.publication_status }}"></label>
+    <label class="text-sm"><span class="label">Display order</span><input name="sort_order" class="input-field" value="{{ record.sort_order }}"></label>
+    <label class="text-sm"><span class="label">Homepage visible</span><input type="checkbox" name="homepage_visible" value="on" {% if record.homepage_visible %}checked{% endif %}></label>
     <label class="text-sm"><span class="label">Description</span><textarea name="description" class="input-field" rows="3">{{ record.description }}</textarea></label>
+    <label class="text-sm"><span class="label">Service image</span><input type="file" name="image" accept="image/*"></label>
     <button type="submit" class="btn-primary">Save service</button>
   </form>
 </section>
@@ -81,14 +85,40 @@
 {% if package_edit_url %}
 <section class="card mb-6">
   <h2 class="text-base font-semibold">Edit package</h2>
-  <form class="mt-4 grid gap-3 sm:grid-cols-2" method="post" action="{{ package_edit_url }}">
+  <form class="mt-4 grid gap-3 sm:grid-cols-2" method="post" action="{{ package_edit_url }}" enctype="multipart/form-data">
     {% csrf_token %}
     <label class="text-sm"><span class="label">Name</span><input name="name" class="input-field" value="{{ record.name }}"></label>
-    <label class="text-sm"><span class="label">Price</span><input name="base_price" class="input-field" value="{{ record.price }}"></label>
+    <label class="text-sm"><span class="label">Price (ex-GST)</span><input name="base_price" class="input-field" value="{{ record.price }}"></label>
+    <label class="text-sm"><span class="label">Promotional price</span><input name="promotional_price" class="input-field" value="{{ record.promotional_price }}"></label>
+    <label class="text-sm"><span class="label">GST rate</span><input name="gst_rate" class="input-field" value="{{ record.gst_rate }}"></label>
     <label class="text-sm"><span class="label">Status</span><input name="status" class="input-field" value="{{ record.status }}"></label>
+    <label class="text-sm"><span class="label">Publication</span><input name="publication_status" class="input-field" value="{{ record.publication_status }}"></label>
+    <label class="text-sm"><span class="label">Turnaround days</span><input name="turnaround_days" class="input-field" value="{{ record.turnaround_days }}"></label>
+    <label class="text-sm"><span class="label">Revisions</span><input name="revisions_included" class="input-field" value="{{ record.revisions_included }}"></label>
+    <label class="text-sm"><span class="label">AI credit budget</span><input name="ai_credit_budget" class="input-field" value="{{ record.ai_credit_budget }}"></label>
+    <label class="text-sm"><span class="label">Billing type</span><input name="billing_type" class="input-field" value="{{ record.billing_type }}"></label>
+    <label class="text-sm"><span class="label">Billing interval</span><input name="billing_interval" class="input-field" value="{{ record.billing_interval }}"></label>
+    <label class="text-sm"><span class="label">Subscription months</span><input name="subscription_months" class="input-field" value="{{ record.subscription_months }}"></label>
+    <label class="text-sm"><span class="label">Task allowance</span><input name="task_allowance" class="input-field" value="{{ record.task_allowance }}"></label>
+    <label class="text-sm"><span class="label">Order allowance</span><input name="order_allowance" class="input-field" value="{{ record.order_allowance }}"></label>
+    <label class="text-sm"><span class="label">Display order</span><input name="sort_order" class="input-field" value="{{ record.sort_order }}"></label>
+    <label class="text-sm"><span class="label">Badge</span><input name="badge" class="input-field" value="{{ record.badge }}"></label>
+    <label class="text-sm"><span class="label">CTA text</span><input name="cta_text" class="input-field" value="{{ record.cta_text }}"></label>
+    <label class="text-sm"><span class="label">Homepage visible</span><input type="checkbox" name="homepage_visible" value="on" {% if record.homepage_visible %}checked{% endif %}></label>
+    <label class="text-sm"><span class="label">Featured</span><input type="checkbox" name="featured" value="on" {% if record.featured %}checked{% endif %}></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Short description</span><input name="short_description" class="input-field" value="{{ record.short_description }}"></label>
     <label class="text-sm sm:col-span-2"><span class="label">Description</span><textarea name="description" class="input-field" rows="3">{{ record.description }}</textarea></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Deliverables (one per line)</span><textarea name="deliverables" class="input-field" rows="4">{{ record.deliverables }}</textarea></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Terms</span><textarea name="terms" class="input-field" rows="2">{{ record.terms }}</textarea></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Pricing note</span><input name="pricing_note" class="input-field" value="{{ record.pricing_note }}"></label>
+    <label class="text-sm sm:col-span-2"><span class="label">Package image</span><input type="file" name="image" accept="image/*"></label>
     <div class="sm:col-span-2"><button type="submit" class="btn-primary">Save package</button></div>
   </form>
+  <div class="mt-3 flex flex-wrap gap-2">
+    <form method="post" action="{% url 'admin_portal:action_duplicate_package' record.id %}">{% csrf_token %}<button class="btn-secondary" type="submit">Duplicate unpublished copy</button></form>
+    <form method="post" action="{% url 'admin_portal:action_archive_package' record.id %}">{% csrf_token %}<button class="btn-secondary" type="submit">Archive</button></form>
+    <form method="post" action="{% url 'admin_portal:action_archive_package' record.id %}">{% csrf_token %}<input type="hidden" name="restore" value="1"><button class="btn-secondary" type="submit">Restore</button></form>
+  </div>
 </section>
 {% endif %}
 {% if contract_edit_url %}
@@ -102,5 +132,12 @@
     <label class="text-sm sm:col-span-2"><span class="label">Notes</span><textarea name="notes" class="input-field" rows="3">{{ record.notes }}</textarea></label>
     <div class="sm:col-span-2"><button type="submit" class="btn-primary">Save contract</button></div>
   </form>
+  <form class="mt-4 grid gap-3" method="post" action="{% url 'admin_portal:action_upload_contract' record.id %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <label class="text-sm"><span class="label">PDF file</span><input type="file" name="document" accept="application/pdf" required></label>
+    <label class="text-sm"><span class="label">Document status</span><input name="document_status" class="input-field" value="sent"></label>
+    <button class="btn-primary" type="submit">Upload or replace PDF</button>
+  </form>
+  <form class="mt-3" method="post" action="{% url 'admin_portal:action_archive_contract' record.id %}">{% csrf_token %}<button class="btn-secondary" type="submit">Archive document</button></form>
 </section>
 {% endif %}

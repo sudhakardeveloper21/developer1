@@ -1,7 +1,22 @@
-{% extends "layouts/base_dashboard.html" %}
+{% extends "layouts/base_client_portal.html" %}
 {% load cc_tags %}
-{% block page_actions %}<a href="{% url 'orders:order_start' %}" class="btn-primary">New Order</a>{% endblock %}
 {% block dashboard_content %}
+<section class="card mb-6">
+  <h2 class="text-base font-semibold">New order request</h2>
+  <p class="mt-1 text-sm text-ink-secondary">This sends a request for admin review. No online payment is taken.</p>
+  <form method="post" action="{% url 'client_portal:action_create_order_request' %}" class="mt-4 grid gap-3">
+    {% csrf_token %}
+    <input class="input-field" name="title" placeholder="Order title" required>
+    <select class="input-field" name="subscription_id" required>
+      <option value="">Select your package</option>
+      {% for subscription in subscriptions %}
+      <option value="{{ subscription.public_id }}">{{ subscription.package_snapshot_name|default:subscription.package.name }}</option>
+      {% endfor %}
+    </select>
+    <textarea class="input-field" name="requirements" placeholder="Requirements"></textarea>
+    <button class="btn-primary" type="submit">Submit order request</button>
+  </form>
+</section>
 <div class="card overflow-hidden p-0">
   <table class="min-w-full text-sm">
     <thead class="bg-slate-50 text-xs uppercase text-ink-secondary"><tr><th class="px-4 py-3 text-left">Order</th><th class="px-4 py-3 text-left">Service</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Status</th></tr></thead>

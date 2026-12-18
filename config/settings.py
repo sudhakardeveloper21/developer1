@@ -19,6 +19,7 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or os.environ.get(
 )
 
 DEBUG = env_bool("DJANGO_DEBUG", env_bool("DEBUG", True))
+DEMO_PAYMENT_SIMULATION = DEBUG or ("test" in sys.argv)
 
 ALLOWED_HOSTS = [
     h.strip()
@@ -190,13 +191,33 @@ if not DEBUG and SECRET_KEY.startswith("django-insecure"):
     print("FATAL: Set DJANGO_SECRET_KEY for production.", file=sys.stderr)
     sys.exit(1)
 
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = env_int("SECURE_HSTS_SECONDS", 31536000)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
+
+_LOG_DIR = BASE_DIR / "logs"
+_LOG_DIR.mkdir(exist_ok=True)
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {
-        "apps.core.email": {"handlers": ["console"], "level": "INFO", "propagate": False},
-        "apps.accounts.otp": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler"},
+        "file": {
+            "class": "logging.FileHandler",
+            "filename": str(_LOG_DIR / "content-club.log"),
+        },
     },
-    "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        "apps.core.email": {"handlers": ["console", "file"], "level": "INFO", "propagate": False},
+        "apps.accounts.otp": {"handlers": ["console", "file"], "level": "INFO", "propagate": False},
+        "django.request": {"handlers": ["console", "file"], "level": "ERROR", "propagate": False},
+    },
+    "root": {"handlers": ["console", "file"], "level": "INFO"},
 }

@@ -1,0 +1,14 @@
+Hi {{ customer_name }},
+
+Thank you for choosing Content Club by Urban Nexus.
+
+We have received your subscription request for {{ package_name }}.
+
+Our team will review your requirements and contact you shortly to confirm the next steps.
+
+Your request reference is {{ application_id }}.
+
+We look forward to working with you.
+
+Team Content Club
+Urban Nexus

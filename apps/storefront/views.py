@@ -55,6 +55,7 @@ def content_club_landing(request):
 
     ctx = lp_context.build_lp_context()
     ctx["enquiry_success"] = None
+    ctx["order_open"] = False
     ctx["form"] = {
         "name": "",
         "email": "",
@@ -67,33 +68,53 @@ def content_club_landing(request):
     if request.method == "POST":
         if request.POST.get("website"):
             messages.error(request, "Unable to submit enquiry.")
-            return redirect(reverse(_LANDING_REDIRECT) + "#enquire")
+            return redirect(reverse(_LANDING_REDIRECT) + "#packages")
 
         if not public_enquiry.check_rate_limit(request):
             messages.error(request, "Too many enquiries from this connection. Please try again later.")
-            return redirect(reverse(_LANDING_REDIRECT) + "#enquire")
+            return redirect(reverse(_LANDING_REDIRECT) + "#packages")
+
+        if request.POST.get("consent") != "on":
+            messages.error(request, "Please confirm you agree to be contacted about this enquiry.")
+            ctx["order_open"] = True
+            ctx["form"] = {
+                "name": request.POST.get("name", ""),
+                "email": request.POST.get("email", ""),
+                "phone": request.POST.get("phone", ""),
+                "company": request.POST.get("company", ""),
+                "message": request.POST.get("message", ""),
+                "package_key": request.POST.get("package_key", ""),
+            }
+            return render(request, "storefront/lp_content_club.html", ctx)
 
         package_key = request.POST.get("package_key", "")
         parts = package_key.split("|", 3)
         if len(parts) != 4:
             messages.error(request, "Please select a package.")
-            return redirect(reverse(_LANDING_REDIRECT) + "#enquire")
+            ctx["order_open"] = True
+            return render(request, "storefront/lp_content_club.html", ctx)
 
         category, code, name, price_label = parts
         try:
-            lead = public_enquiry.create_public_enquiry(
-                name=request.POST.get("name", ""),
-                email=request.POST.get("email", ""),
-                phone=request.POST.get("phone", ""),
-                company=request.POST.get("company", ""),
-                package_category=category,
-                package_code=code,
-                package_name=name,
-                price_label=price_label,
-                message=request.POST.get("message", ""),
+            from apps.storefront.subscription_apply import send_confirmation, submit_application
+
+            application = submit_application(
+                data={
+                    "name": request.POST.get("name", ""),
+                    "email": request.POST.get("email", ""),
+                    "phone": request.POST.get("phone", ""),
+                    "company": request.POST.get("company", ""),
+                    "industry": request.POST.get("industry", ""),
+                    "website": request.POST.get("website", ""),
+                    "package_code": code,
+                    "message": request.POST.get("message", ""),
+                }
             )
+            send_confirmation(application)
+            lead = application.lead
         except ValueError as exc:
             messages.error(request, str(exc))
+            ctx["order_open"] = True
             ctx["form"] = {
                 "name": request.POST.get("name", ""),
                 "email": request.POST.get("email", ""),

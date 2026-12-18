@@ -1,5 +1,18 @@
-{% extends "layouts/base_dashboard.html" %}
-{% block title %}{{ page_title }} — {{ PRODUCT_NAME }}{% endblock %}
+{% extends "layouts/base_client_portal.html" %}
 {% block dashboard_content %}
-<div class="card"><p class="text-sm text-ink-secondary">{{ page_description }}</p></div>
+<section class="card">
+  <h1 class="text-2xl font-semibold text-[#163C6D]">My package</h1>
+  {% for subscription in subscriptions %}
+  <article class="mt-4 rounded-2xl border border-slate-100 p-4">
+    <h2 class="text-lg font-semibold">{{ subscription.package_snapshot_name|default:subscription.package.name }}</h2>
+    <p class="mt-1 text-sm">Status {{ subscription.status }} · valid until {{ subscription.period_end }}</p>
+    <p class="mt-1 text-sm">Agreed price ₹{{ subscription.agreed_price }} · GST ₹{{ subscription.gst_amount }}</p>
+    <ul class="mt-3 list-disc pl-5 text-sm">
+      {% for line in subscription.deliverables_snapshot %}<li>{{ line }}</li>{% endfor %}
+    </ul>
+  </article>
+  {% empty %}
+  <p class="mt-4 text-sm">No subscription is assigned to this account yet.</p>
+  {% endfor %}
+</section>
 {% endblock %}

@@ -3,6 +3,7 @@
 import logging
 
 from django.contrib import messages
+from django.http import HttpResponseForbidden
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -388,8 +389,16 @@ def record_payment(request, payment_id):
             actor=request.user,
             payment_public_id=payment_id,
             reference=request.POST.get("reference", ""),
+            amount_received=request.POST.get("amount_received"),
+            method=request.POST.get("method", ""),
+            notes=request.POST.get("notes", ""),
+            payment_date=request.POST.get("payment_date", ""),
+            gst_amount=request.POST.get("gst_amount"),
+            base_amount=request.POST.get("base_amount"),
+            proof=request.FILES.get("proof_file"),
+            mark_overdue=request.POST.get("mark_overdue") == "on",
         )
-        messages.success(request, "Payment marked as recorded.")
+        messages.success(request, "Payment updated.")
     except Exception as exc:
         logger.exception('CRM action failed')
         messages.error(request, str(exc))
@@ -481,13 +490,21 @@ def update_administrator(request, admin_id):
 @require_permission(Perm.ORDER_MANAGE)
 def update_service(request, service_id):
     try:
-        lifecycle.update_service(
+        service = lifecycle.update_service(
             actor=request.user,
             service_slug=service_id,
             name=request.POST.get("name"),
             description=request.POST.get("description"),
             status=request.POST.get("status"),
         )
+        if request.POST.get("sort_order"):
+            service.sort_order = int(request.POST.get("sort_order"))
+        service.homepage_visible = request.POST.get("homepage_visible") == "on"
+        service.publication_status = request.POST.get("publication_status") or service.publication_status
+        image = request.FILES.get("image")
+        if image:
+            service.image = image
+        service.save()
         messages.success(request, "Service updated.")
     except Exception as exc:
         logger.exception('CRM action failed')
@@ -497,21 +514,193 @@ def update_service(request, service_id):
 
 @require_POST
 @require_permission(Perm.ORDER_MANAGE)
+def _package_fields(request):
+    return {
+        "name": request.POST.get("name"),
+        "description": request.POST.get("description"),
+        "status": request.POST.get("status"),
+        "base_price": request.POST.get("base_price"),
+        "promotional_price": request.POST.get("promotional_price"),
+        "gst_rate": request.POST.get("gst_rate"),
+        "turnaround_days": request.POST.get("turnaround_days"),
+        "revisions_included": request.POST.get("revisions_included"),
+        "ai_credit_budget": request.POST.get("ai_credit_budget"),
+        "billing_type": request.POST.get("billing_type"),
+        "billing_interval": request.POST.get("billing_interval"),
+        "subscription_months": request.POST.get("subscription_months"),
+        "task_allowance": request.POST.get("task_allowance"),
+        "order_allowance": request.POST.get("order_allowance"),
+        "sort_order": request.POST.get("sort_order"),
+        "badge": request.POST.get("badge"),
+        "cta_text": request.POST.get("cta_text"),
+        "terms": request.POST.get("terms"),
+        "pricing_note": request.POST.get("pricing_note"),
+        "publication_status": request.POST.get("publication_status"),
+        "featured": request.POST.get("featured"),
+        "homepage_visible": request.POST.get("homepage_visible"),
+        "short_description": request.POST.get("short_description"),
+        "deliverables": (request.POST.get("deliverables") or "").splitlines(),
+    }
+
+
 def update_package(request, package_id):
+    if request.user.role not in {"super_admin", "studio_manager"}:
+        return HttpResponseForbidden("Only an administrator or studio manager can change package prices.")
     try:
-        lifecycle.update_package(
-            actor=request.user,
-            package_slug=package_id,
-            name=request.POST.get("name"),
-            description=request.POST.get("description"),
-            status=request.POST.get("status"),
-            base_price=request.POST.get("base_price"),
-        )
-        messages.success(request, "Package updated.")
+        package = lifecycle.update_package(actor=request.user, package_slug=package_id, **_package_fields(request))
+        image = request.FILES.get("image")
+        if image:
+            package.image = image
+            package.save(update_fields=["image", "updated_at"])
+        messages.success(request, "Package updated. Historical orders keep their price snapshot.")
     except Exception as exc:
-        logger.exception('CRM action failed')
+        logger.exception("CRM action failed")
         messages.error(request, str(exc))
     return redirect(reverse("admin_portal:package_detail", args=[package_id]))
+
+
+@require_POST
+@require_permission(Perm.ORDER_MANAGE)
+def create_package(request):
+    if request.user.role not in {"super_admin", "studio_manager"}:
+        return HttpResponseForbidden("Only an administrator or studio manager can create packages.")
+    from django.utils.text import slugify
+
+    from apps.core.models import Package, Service
+
+    try:
+        service = Service.objects.get(slug=request.POST.get("service"))
+        slug = slugify(request.POST.get("slug") or request.POST.get("name"))[:80]
+        package = Package.objects.create(
+            service=service,
+            slug=slug,
+            name=request.POST.get("name") or slug,
+            description=request.POST.get("description") or "",
+            base_price=request.POST.get("base_price") or 0,
+            status="inactive",
+            publication_status="draft",
+        )
+        lifecycle.update_package(actor=request.user, package_slug=package.slug, **_package_fields(request))
+        messages.success(request, "Package created.")
+        return redirect(reverse("admin_portal:package_detail", args=[package.slug]))
+    except Exception as exc:
+        logger.exception("CRM action failed")
+        messages.error(request, str(exc))
+        return redirect("admin_portal:packages")
+
+
+@require_POST
+@require_permission(Perm.ORDER_MANAGE)
+def duplicate_package(request, package_id):
+    from django.utils.text import slugify
+
+    from apps.core.models import Package, PackageDeliverable
+
+    if request.user.role not in {"super_admin", "studio_manager"}:
+        return HttpResponseForbidden("Only an administrator or studio manager can duplicate packages.")
+    source = Package.objects.filter(slug=package_id).first()
+    if not source:
+        messages.error(request, "Package not found.")
+        return redirect("admin_portal:packages")
+    base = slugify(f"{source.slug}-copy")[:70]
+    slug = base
+    suffix = 2
+    while Package.objects.filter(service=source.service, slug=slug).exists():
+        slug = f"{base}-{suffix}"
+        suffix += 1
+    copy = Package.objects.create(
+        service=source.service,
+        slug=slug,
+        name=f"{source.name} copy",
+        description=source.description,
+        short_description=source.short_description,
+        base_price=source.base_price,
+        promotional_price=source.promotional_price,
+        gst_rate=source.gst_rate,
+        billing_type=source.billing_type,
+        billing_interval=source.billing_interval,
+        subscription_months=source.subscription_months,
+        turnaround_days=source.turnaround_days,
+        revisions_included=source.revisions_included,
+        ai_credit_budget=source.ai_credit_budget,
+        task_allowance=source.task_allowance,
+        order_allowance=source.order_allowance,
+        status="inactive",
+        publication_status="draft",
+        homepage_visible=False,
+        featured=False,
+    )
+    for line in source.deliverable_lines.all():
+        PackageDeliverable.objects.create(package=copy, text=line.text, sort_order=line.sort_order)
+    messages.success(request, f"Unpublished copy created as {copy.slug}.")
+    return redirect(reverse("admin_portal:package_detail", args=[copy.slug]))
+
+
+@require_POST
+@require_permission(Perm.ORDER_MANAGE)
+def archive_package(request, package_id):
+    from django.utils import timezone
+
+    from apps.core.models import Package
+
+    if request.user.role not in {"super_admin", "studio_manager"}:
+        return HttpResponseForbidden("Only an administrator or studio manager can archive packages.")
+    package = Package.objects.filter(slug=package_id).first()
+    if not package:
+        return redirect("admin_portal:packages")
+    if request.POST.get("restore") == "1":
+        package.archived_at = None
+        package.publication_status = "draft"
+        package.status = "inactive"
+        package.homepage_visible = False
+    else:
+        package.archived_at = timezone.now()
+        package.publication_status = "archived"
+        package.status = "inactive"
+        package.homepage_visible = False
+    package.save()
+    messages.success(request, "Package updated.")
+    return redirect(reverse("admin_portal:package_detail", args=[package.slug]))
+
+
+@require_POST
+@require_permission(Perm.CLIENT_MANAGE)
+def upload_contract_file(request, contract_id):
+    from apps.accounts.access import get_user_organization
+    from apps.core.models import Contract
+
+    org = get_user_organization(request.user)
+    contract = Contract.objects.filter(organization=org, public_id=contract_id).first()
+    upload = request.FILES.get("document")
+    if not contract or not upload:
+        messages.error(request, "Choose a PDF to upload.")
+        return redirect("admin_portal:contracts")
+    if not upload.name.lower().endswith(".pdf"):
+        messages.error(request, "Contracts must be PDF files.")
+        return redirect(reverse("admin_portal:contract_detail", args=[contract_id]))
+    replacing = bool(contract.document_file)
+    contract.document_file = upload
+    contract.version = (contract.version or 1) + (1 if replacing else 0)
+    contract.document_status = request.POST.get("document_status") or contract.document_status or "sent"
+    contract.save()
+    messages.success(request, "Contract file saved. Previous versions are replaced on this record.")
+    return redirect(reverse("admin_portal:contract_detail", args=[contract_id]))
+
+
+@require_POST
+@require_permission(Perm.CLIENT_MANAGE)
+def archive_contract(request, contract_id):
+    from apps.accounts.access import get_user_organization
+    from apps.core.models import Contract
+
+    org = get_user_organization(request.user)
+    contract = Contract.objects.filter(organization=org, public_id=contract_id).first()
+    if contract:
+        contract.document_status = "archived"
+        contract.status = "terminated"
+        contract.save(update_fields=["document_status", "status", "updated_at"])
+        messages.success(request, "Contract archived.")
+    return redirect(reverse("admin_portal:contract_detail", args=[contract_id]))
 
 
 @require_POST

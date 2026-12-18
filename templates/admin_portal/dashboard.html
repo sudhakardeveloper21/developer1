@@ -11,6 +11,9 @@
   <div class="card"><p class="text-xs font-medium uppercase text-ink-secondary">Recorded payments</p><p class="mt-2 text-2xl font-semibold">{{ kpis.recorded_payments|inr }}</p></div>
   <div class="card"><p class="text-xs font-medium uppercase text-ink-secondary">Outstanding</p><p class="mt-2 text-2xl font-semibold">{{ kpis.outstanding|inr }}</p></div>
   <div class="card"><p class="text-xs font-medium uppercase text-ink-secondary">Leads</p><p class="mt-2 text-2xl font-semibold">{{ kpis.total_leads }}</p></div>
+  <div class="card"><p class="text-xs font-medium uppercase text-ink-secondary">Gross margin</p><p class="mt-2 text-2xl font-semibold">{{ kpis.gross_margin|inr }}</p><p class="text-xs text-ink-secondary">{{ kpis.metrics_label }}</p></div>
+  <div class="card"><p class="text-xs font-medium uppercase text-ink-secondary">Subscriptions</p><p class="mt-2 text-2xl font-semibold">{{ kpis.active_subscriptions }}</p></div>
+  <div class="card"><p class="text-xs font-medium uppercase text-ink-secondary">New requests</p><p class="mt-2 text-2xl font-semibold">{{ kpis.new_subscription_requests }}</p></div>
 </div>
 <div class="grid gap-6 xl:grid-cols-2">
   <section class="card"><h2 class="text-base font-semibold">Order trends</h2><div class="h-56 mt-4">{% include "components/chart_canvas.html" with chart_id="chart-orders" chart_label="Order trends" %}</div></section>

@@ -17,6 +17,7 @@ htmlcov/
 .env
 .env.*
 !.env.example
+demo_credentials.local
 
 # Python environment
 .venv/
@@ -46,6 +47,7 @@ staticfiles/
 htmlcov/
 playwright-report/
 test-results/
+logs/
 
 # Private keys
 *.pem
