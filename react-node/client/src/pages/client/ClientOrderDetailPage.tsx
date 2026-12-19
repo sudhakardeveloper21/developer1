@@ -1,38 +1,67 @@
-import { FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { FormEvent, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
 import { api } from "../../api";
-import { ErrorState } from "../../components/ErrorState";
-import { LoadingState } from "../../components/LoadingState";
 import { WorkflowTracker } from "../../components/WorkflowTracker";
+import { Button, Card, ErrorState, FileUploader, LoadingState, PageHeader, StatusBadge } from "../../components/ui";
+import { FormModal } from "../../components/FormModal";
+import { ClientTaskModal } from "../../components/ClientTaskModal";
+import { formatINR } from "../../lib/format";
+import { useToast } from "../../components/Toast";
 
 export function ClientOrderDetailPage() {
   const { id } = useParams();
+  const queryClient = useQueryClient();
+  const toast = useToast();
   const query = useQuery({ queryKey: ["client-order", id], queryFn: () => api<any>(`/api/client/orders/${id}`), enabled: Boolean(id) });
+  const [open, setOpen] = useState(false);
+  const [taskOpen, setTaskOpen] = useState(false);
   if (query.isLoading) return <LoadingState />;
   if (query.error || !query.data) return <ErrorState message={(query.error as Error)?.message || "Not found."} />;
   const row = query.data.row;
 
   async function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
     const form = new FormData(event.currentTarget);
     await api(`/api/client/orders/${id}/requirements`, { method: "POST", body: form });
-    window.location.reload();
+    setOpen(false);
+    await queryClient.invalidateQueries({ queryKey: ["client-order", id] });
   }
 
   return (
     <section className="space-y-6">
-      <div className="rounded-3xl bg-white p-6">
-        <h1 className="text-3xl font-semibold text-[#163C6D]">{row.title || row.publicId}</h1>
-        <p className="mt-2 text-sm">{row.packageSnapshotName} · agreed ₹{row.packageSnapshotPrice}</p>
-        <div className="mt-4"><WorkflowTracker current={row.lifecycleStage} /></div>
+      <Card>
+        <PageHeader title={row.title || row.publicId} description={`${row.publicId} · ${row.packageSnapshotName} · agreed ${formatINR(row.packageSnapshotPrice)}`} actions={<Button onClick={() => setTaskOpen(true)}>Add Task</Button>} />
+        <div className="flex flex-wrap gap-2">
+          <StatusBadge value={row.workflowStage} />
+          <StatusBadge value={row.orderStatus || "pending"} />
+        </div>
+        <div className="mt-4"><WorkflowTracker current={row.workflowStage} /></div>
         <p className="mt-4 text-sm text-[#475569]">{row.requirements}</p>
-      </div>
-      <form className="rounded-3xl bg-white p-6" onSubmit={upload}>
-        <h2 className="font-semibold">Upload requirement file</h2>
-        <input name="file" type="file" required className="mt-3 block" />
-        <button className="mt-3 rounded-full bg-[#163C6D] px-4 py-2 text-sm text-white">Upload</button>
-      </form>
+        {row.referenceLinks ? <p className="mt-2 text-sm text-[#475569]">{row.referenceLinks}</p> : null}
+      </Card>
+      <Card>
+        <h2 className="text-sm font-semibold">Tasks</h2>
+        <ul className="mt-3 space-y-2 text-sm">{(row.tasks || []).map((task: any) => <li key={task.publicId}><Link className="text-[#163C6D]" to={`/client/tasks/${task.publicId}`}>{task.publicId} · {task.title}</Link></li>)}</ul>
+      </Card>
+      <Card>
+        <h2 className="text-sm font-semibold">Requirement files</h2>
+        <Button className="mt-3" onClick={() => setOpen(true)}>Upload requirement file</Button>
+        <ul className="mt-3 space-y-2 text-sm">{(row.attachments || []).map((item: any) => <li key={item.id}><a className="text-[#163C6D]" href={`/api/files/${item.id}`}>{item.originalFilename}</a></li>)}</ul>
+      </Card>
+      <FormModal open={open} title="Upload requirement file" onClose={() => setOpen(false)} onSubmit={upload} submitLabel="Upload">
+        <FileUploader required />
+      </FormModal>
+      <ClientTaskModal
+        open={taskOpen}
+        orders={[{ publicId: row.publicId, title: row.title, lifecycleStage: row.lifecycleStage, orderStatus: row.orderStatus }]}
+        defaultOrderId={row.publicId}
+        onClose={() => setTaskOpen(false)}
+        onCreated={async () => {
+          toast("Task submitted successfully.");
+          setTaskOpen(false);
+          await queryClient.invalidateQueries({ queryKey: ["client-order", id] });
+        }}
+      />
     </section>
   );
 }

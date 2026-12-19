@@ -1,9 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
-import { EmptyState } from "../../components/EmptyState";
-import { ErrorState } from "../../components/ErrorState";
-import { LoadingState } from "../../components/LoadingState";
+import { Button, Card, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/ui";
 
 export function NotificationsPage({ endpoint, readAllEndpoint }: { endpoint: string; readAllEndpoint: string }) {
   const queryClient = useQueryClient();
@@ -19,24 +17,25 @@ export function NotificationsPage({ endpoint, readAllEndpoint }: { endpoint: str
 
   return (
     <section>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-3xl font-semibold text-[#163C6D]">Notifications</h1>
-        <button className="rounded-full bg-[#163C6D] px-4 py-2 text-sm text-white" onClick={async () => {
+      <PageHeader title="Notifications" actions={
+        <Button onClick={async () => {
           await api(readAllEndpoint, { method: "POST", body: "{}" });
           await queryClient.invalidateQueries({ queryKey: [endpoint] });
-        }}>Mark all read</button>
-      </div>
+        }}>Mark all read</Button>
+      } />
       {rows.length === 0 ? <EmptyState title="No notifications" message="Updates will appear here." /> : (
         <ul className="space-y-3">
           {rows.map((row) => (
-            <li key={row.id} className={`rounded-3xl bg-white p-5 ${row.readAt ? "" : "ring-1 ring-[#6E95D1]"}`}>
-              <p className="font-semibold text-[#163C6D]">{row.title}</p>
-              <p className="mt-1 text-sm text-[#475569]">{row.message}</p>
-              <p className="mt-2 text-xs text-[#475569]">{row.readAt ? "Read" : "Unread"}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {row.actionUrl ? <Link className="rounded-full border px-3 py-1 text-sm" to={row.actionUrl}>Open</Link> : null}
-                {!row.readAt ? <button className="rounded-full bg-[#163C6D] px-3 py-1 text-sm text-white" onClick={() => markRead(row.id)}>Mark read</button> : null}
-              </div>
+            <li key={row.id}>
+              <Card className={row.readAt ? "" : "ring-1 ring-[#6E95D1]"}>
+                <p className="font-semibold">{row.title}</p>
+                <p className="mt-1 text-sm text-[#475569]">{row.message}</p>
+                <p className="mt-2 text-xs text-[#64748B]">{row.readAt ? "Read" : "Unread"}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {row.actionUrl ? <Link className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-sm" to={row.actionUrl}>Open</Link> : null}
+                  {!row.readAt ? <Button onClick={() => markRead(row.id)}>Mark read</Button> : null}
+                </div>
+              </Card>
             </li>
           ))}
         </ul>

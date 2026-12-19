@@ -6,4 +6,11 @@ export type SessionUser = {
   portal: string;
   company: string;
   phone?: string;
+  firstName?: string;
+  lastName?: string;
+  dateOfBirth?: string;
+  profileImage?: string;
+  organization?: string;
+  accountStatus?: string;
+  maskedEmail?: string;
 };

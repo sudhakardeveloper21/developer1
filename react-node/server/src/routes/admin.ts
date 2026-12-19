@@ -17,7 +17,12 @@ import { csvBytes, pdfBytes } from "../reports/export.js";
 import { hashPassword } from "../auth/passwords.js";
 import { env } from "../config/env.js";
 import type { Prisma } from "@prisma/client";
-
+import { organizationAnalytics } from "../services/analytics.js";
+import { listAssignableEmployees, requireAssignableEmployee } from "../services/assignableEmployees.js";
+import { assignTask, approveAndSubmitToClient, rejectQuality } from "../services/taskActions.js";
+import { publicUserSelect } from "../auth/publicUser.js";
+import { canAdminTransition } from "../services/taskWorkflow.js";
+import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
 adminRouter.use(requireRole("SUPER_ADMIN", "STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER"));
@@ -43,6 +48,17 @@ adminRouter.get("/summary", requirePermission("client.manage"), async (req, res)
     received: payments.reduce((sum, row) => sum + Number(row.amountReceived), 0),
     outstanding: payments.reduce((sum, row) => sum + Math.max(Number(row.amount) - Number(row.amountReceived), 0), 0),
   });
+});
+
+adminRouter.get("/analytics", requirePermission("client.manage"), async (req, res) => {
+  const user = currentUser(req);
+  const organizationId = orgOf(req);
+  if (user.role === "ACCOUNT_MANAGER" && user.employeeProfile) {
+    const clients = await prisma.clientProfile.findMany({ where: { organizationId, assignedAccountManagerId: user.employeeProfile.id }, select: { id: true } });
+    res.json(await organizationAnalytics(organizationId, req.query as Record<string, string>, { clientIds: clients.map((row) => row.id) }));
+    return;
+  }
+  res.json(await organizationAnalytics(organizationId, req.query as Record<string, string>));
 });
 
 adminRouter.get("/subscription-requests", requirePermission("client.manage"), async (req, res) => {
@@ -113,13 +129,13 @@ adminRouter.post("/subscription-requests/:id/action", requirePermission("client.
         data: { userId: client.userId, tokenHash: hashToken(token), purpose: "client", invitedById: user.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
       });
       const mail = await sendActivationEmail(application.email, application.publicId, token);
-      res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" ? `/activate/${token}` : undefined });
+      res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" && process.env.NODE_ENV !== "production" ? `/activate/${token}` : undefined });
       return;
     }
     const result = await approveApplication(application.publicId, user.id, body.validityDays || 30);
     if (result.token) {
       const mail = await sendActivationEmail(result.application.email, result.application.publicId, result.token);
-      res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" ? `/activate/${result.token}` : undefined });
+      res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" && process.env.NODE_ENV !== "production" ? `/activate/${result.token}` : undefined });
       return;
     }
     res.json({ ok: true, alreadyApproved: result.alreadyApproved });
@@ -183,14 +199,14 @@ adminRouter.post("/leads/:id", requirePermission("client.manage"), requireCsrf, 
 });
 
 adminRouter.get("/clients", requirePermission("client.manage"), async (req, res) => {
-  const rows = await prisma.clientProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: true }, orderBy: { companyName: "asc" } });
+  const rows = await prisma.clientProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: { select: publicUserSelect } }, orderBy: { companyName: "asc" } });
   res.json({ rows });
 });
 
 adminRouter.get("/clients/:id", requirePermission("client.manage"), async (req, res) => {
   const row = await prisma.clientProfile.findFirst({
     where: { publicId: param(req, "id"), organizationId: orgOf(req) },
-    include: { user: true, subscriptions: true, orders: true, payments: true, contracts: true },
+    include: { user: { select: publicUserSelect }, subscriptions: true, orders: true, payments: true, contracts: true },
   });
   if (!row) {
     res.status(404).json({ error: "Not found." });
@@ -235,13 +251,17 @@ adminRouter.post("/clients/:id", requirePermission("client.manage"), requireCsrf
 });
 
 adminRouter.get("/employees", requirePermission("employee.manage"), async (req, res) => {
-  res.json({ rows: await prisma.employeeProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: true } }) });
+  res.json({ rows: await prisma.employeeProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: { select: publicUserSelect } } }) });
+});
+
+adminRouter.get("/assignable-employees", requirePermission("task.manage"), async (req, res) => {
+  res.json({ rows: await listAssignableEmployees(orgOf(req)) });
 });
 
 adminRouter.get("/employees/:id", requirePermission("employee.manage"), async (req, res) => {
   const row = await prisma.employeeProfile.findFirst({
     where: { publicId: param(req, "id"), organizationId: orgOf(req) },
-    include: { user: true, assignedTasks: true, producedOrders: true },
+    include: { user: { select: publicUserSelect }, assignedTasks: true, producedOrders: true },
   });
   if (!row) {
     res.status(404).json({ error: "Not found." });
@@ -293,13 +313,13 @@ adminRouter.post("/employees", requirePermission("employee.manage"), requireCsrf
 });
 
 adminRouter.get("/administrators", requirePermission("admin.manage"), async (req, res) => {
-  res.json({ rows: await prisma.administratorProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: true } }) });
+  res.json({ rows: await prisma.administratorProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: { select: publicUserSelect } } }) });
 });
 
 adminRouter.get("/administrators/:id", requirePermission("admin.manage"), async (req, res) => {
   const row = await prisma.administratorProfile.findFirst({
     where: { id: param(req, "id"), organizationId: orgOf(req) },
-    include: { user: true },
+    include: { user: { select: publicUserSelect } },
   });
   if (!row) {
     res.status(404).json({ error: "Not found." });
@@ -361,7 +381,7 @@ adminRouter.post("/users/:id/resend-invite", requirePermission("client.manage"),
       data: { userId: target.id, tokenHash: hashToken(token), purpose, invitedById: actor.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
     });
     const mail = await sendMail(target.email, "Activate Your Content Club Account", `Create your password: ${env.appUrl}/activate/${token}`);
-    res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" ? `/activate/${token}` : undefined });
+    res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" && process.env.NODE_ENV !== "production" ? `/activate/${token}` : undefined });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Invite failed." });
   }
@@ -459,7 +479,7 @@ adminRouter.post("/orders/:id/transition", requirePermission("order.manage"), re
       data: { workflowStage: toStage, orderStatus: toStage === "completed" ? "completed" : order.orderStatus },
     });
     await prisma.orderStatusHistory.create({ data: { orderId: order.id, fromStage: order.workflowStage, toStage, note: String(req.body.note || ""), actorId: user.id } });
-    const client = await prisma.clientProfile.findUnique({ where: { id: order.clientId }, include: { user: true } });
+    const client = await prisma.clientProfile.findUnique({ where: { id: order.clientId }, include: { user: { select: publicUserSelect } } });
     if (client) {
       await notifyUser({
         organizationId: orgOf(req),
@@ -497,19 +517,20 @@ adminRouter.post("/orders/:id", requirePermission("order.manage"), requireCsrf, 
 });
 
 adminRouter.get("/tasks", requirePermission("task.manage"), async (req, res) => {
-  res.json({ rows: await prisma.task.findMany({ where: { organizationId: orgOf(req) }, include: { client: true, assignedEmployee: { include: { user: true } } }, orderBy: { createdAt: "desc" } }) });
+  res.json({ rows: await prisma.task.findMany({ where: { organizationId: orgOf(req) }, include: { client: true, order: true, assignedEmployee: { include: { user: { select: publicUserSelect } } } }, orderBy: { createdAt: "desc" } }) });
 });
 
 adminRouter.get("/tasks/:id", requirePermission("task.manage"), async (req, res) => {
   const row = await prisma.task.findFirst({
     where: { publicId: param(req, "id"), organizationId: orgOf(req) },
-    include: { client: true, order: true, assignedEmployee: { include: { user: true } }, comments: { include: { author: true } }, attachments: true, statusHistory: true },
+    include: { client: true, order: true, assignedEmployee: { include: { user: { select: publicUserSelect } } }, comments: { include: { author: { select: publicUserSelect } } }, attachments: { where: { deletedAt: null } }, statusHistory: { orderBy: { createdAt: "asc" } }, assignmentHistory: { orderBy: { createdAt: "asc" } } },
   });
   if (!row) {
     res.status(404).json({ error: "Not found." });
     return;
   }
-  res.json({ row });
+  const deliverables = await prisma.deliverable.findMany({ where: { orderId: row.orderId, title: { startsWith: `[${row.publicId}]` } }, orderBy: { version: "asc" } });
+  res.json({ row: { ...row, deliverables } });
 });
 
 adminRouter.post("/tasks", requirePermission("task.manage"), requireCsrf, async (req, res) => {
@@ -518,6 +539,7 @@ adminRouter.post("/tasks", requirePermission("task.manage"), requireCsrf, async 
     const body = z.object({ orderId: z.string(), title: z.string().min(2), description: z.string().optional(), assignedEmployeeId: z.string().optional() }).parse(req.body);
     const order = await prisma.order.findFirst({ where: { publicId: body.orderId, organizationId: orgOf(req) } });
     if (!order) throw new Error("Order not found.");
+    if (body.assignedEmployeeId) await requireAssignableEmployee(orgOf(req), body.assignedEmployeeId);
     const task = await prisma.task.create({
       data: {
         publicId: await nextPublicId("TSK"),
@@ -534,9 +556,14 @@ adminRouter.post("/tasks", requirePermission("task.manage"), requireCsrf, async 
         specialInstructions: "",
         internalNotes: "",
         assignedEmployeeId: body.assignedEmployeeId || null,
+        status: body.assignedEmployeeId ? "assigned" : "submitted",
         createdById: user.id,
       },
     });
+    await prisma.taskStatusHistory.create({ data: { taskId: task.id, toStatus: task.status, actorId: user.id } });
+    if (body.assignedEmployeeId) {
+      await prisma.taskAssignmentHistory.create({ data: { taskId: task.id, toEmployeeId: body.assignedEmployeeId, actorId: user.id } });
+    }
     res.status(201).json(task);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
@@ -555,7 +582,7 @@ adminRouter.post("/tasks/:id/comments", requirePermission("task.manage"), requir
   }));
 });
 
-adminRouter.post("/attachments/:id/delete", requireCsrf, async (req, res) => {
+adminRouter.post("/attachments/:id/delete", requirePermission("task.manage"), requireCsrf, async (req, res) => {
   const attachment = await prisma.attachment.findFirst({ where: { id: param(req, "id"), organizationId: orgOf(req), deletedAt: null } });
   if (!attachment) {
     res.status(404).json({ error: "Not found." });
@@ -565,20 +592,118 @@ adminRouter.post("/attachments/:id/delete", requireCsrf, async (req, res) => {
 });
 
 adminRouter.post("/tasks/:id", requirePermission("task.manage"), requireCsrf, async (req, res) => {
-  const user = currentUser(req);
-  const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
-  if (!task) {
-    res.status(404).json({ error: "Not found." });
-    return;
+  try {
+    const user = currentUser(req);
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+    if (!task) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    const body = z.object({ status: z.string().optional(), assignedEmployeeId: z.string().nullable().optional(), priority: z.string().optional(), internalNotes: z.string().optional(), expectedDeliveryDate: z.string().optional() }).parse(req.body);
+    if (body.assignedEmployeeId) {
+      res.json(await assignTask({
+        taskId: task.id,
+        organizationId: orgOf(req),
+        employeeId: body.assignedEmployeeId,
+        actorId: user.id,
+        priority: body.priority,
+        deadline: body.expectedDeliveryDate,
+        instructions: body.internalNotes,
+      }));
+      return;
+    }
+    if (body.status && body.status !== task.status) {
+      if (!canAdminTransition(task.status, body.status)) throw new Error("This status change is not allowed.");
+      await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: task.status, toStatus: body.status, actorId: user.id } });
+    }
+    res.json(await prisma.task.update({
+      where: { id: task.id },
+      data: {
+        status: body.status || task.status,
+        priority: body.priority || task.priority,
+        internalNotes: body.internalNotes ?? task.internalNotes,
+        expectedDeliveryDate: body.expectedDeliveryDate ? new Date(body.expectedDeliveryDate) : task.expectedDeliveryDate,
+      },
+    }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
   }
-  const body = z.object({ status: z.string().optional(), assignedEmployeeId: z.string().nullable().optional(), priority: z.string().optional(), internalNotes: z.string().optional() }).parse(req.body);
-  if (body.status && body.status !== task.status) {
-    await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: task.status, toStatus: body.status, actorId: user.id } });
+});
+
+adminRouter.post("/tasks/:id/assign", requirePermission("task.manage"), requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+    if (!task) throw new Error("Task not found.");
+    const body = z.object({
+      assignedEmployeeId: z.string().min(1),
+      priority: z.string().optional(),
+      deadline: z.string().optional(),
+      instructions: z.string().optional(),
+    }).parse(req.body);
+    res.json(await assignTask({
+      taskId: task.id,
+      organizationId: orgOf(req),
+      employeeId: body.assignedEmployeeId,
+      actorId: user.id,
+      priority: body.priority,
+      deadline: body.deadline,
+      instructions: body.instructions,
+    }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Assignment failed." });
   }
-  if (body.assignedEmployeeId !== undefined && body.assignedEmployeeId !== task.assignedEmployeeId) {
-    await prisma.taskAssignmentHistory.create({ data: { taskId: task.id, fromEmployeeId: task.assignedEmployeeId, toEmployeeId: body.assignedEmployeeId, actorId: user.id } });
+});
+
+adminRouter.post("/tasks/:id/quality/approve", requirePermission("task.manage"), requireCsrf, async (req, res) => {
+  try {
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+    if (!task) throw new Error("Task not found.");
+    res.json(await approveAndSubmitToClient({ taskId: task.id, organizationId: orgOf(req), actorId: currentUser(req).id, note: String(req.body.note || "") }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Approval failed." });
   }
-  res.json(await prisma.task.update({ where: { id: task.id }, data: body }));
+});
+
+adminRouter.post("/tasks/:id/quality/reject", requirePermission("task.manage"), requireCsrf, upload.array("files", 8), async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+    if (!task) throw new Error("Task not found.");
+    const updated = await rejectQuality({
+      taskId: task.id,
+      organizationId: orgOf(req),
+      actorId: user.id,
+      reason: String(req.body.reason || "Corrections required"),
+      notes: String(req.body.notes || ""),
+      deadline: String(req.body.deadline || ""),
+    });
+    await saveTaskUploads({
+      files: uploadedFiles(req),
+      organizationId: orgOf(req),
+      orderId: task.orderId,
+      taskId: task.id,
+      uploadedById: user.id,
+      purpose: "qa_reference",
+      clientVisible: false,
+    });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Rejection failed." });
+  }
+});
+
+adminRouter.post("/tasks/:id/complete", requirePermission("task.manage"), requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+    if (!task) throw new Error("Task not found.");
+    if (!["approved", "submitted_to_client"].includes(task.status)) throw new Error("Only approved work can be completed.");
+    await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: task.status, toStatus: "completed", actorId: user.id } });
+    res.json(await prisma.task.update({ where: { id: task.id }, data: { status: "completed" } }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Complete failed." });
+  }
 });
 
 adminRouter.get("/production", requirePermission("task.manage"), async (req, res) => {
@@ -587,7 +712,7 @@ adminRouter.get("/production", requirePermission("task.manage"), async (req, res
 });
 
 adminRouter.get("/approvals", requirePermission("task.manage"), async (req, res) => {
-  res.json({ rows: await prisma.task.findMany({ where: { organizationId: orgOf(req), status: "review" }, include: { client: true } }) });
+  res.json({ rows: await prisma.task.findMany({ where: { organizationId: orgOf(req), status: { in: ["review", "quality_check"] } }, include: { client: true, order: true, assignedEmployee: { include: { user: { select: publicUserSelect } } } } }) });
 });
 
 adminRouter.get("/deliverables", requirePermission("order.manage"), async (req, res) => {
@@ -941,11 +1066,15 @@ adminRouter.get("/reports", requirePermission("client.manage"), async (req, res)
   res.json(report);
 });
 
-adminRouter.post("/uploads", requireCsrf, upload.single("file"), async (req, res) => {
+adminRouter.post("/uploads", requirePermission("task.manage"), requireCsrf, upload.single("file"), async (req, res) => {
   try {
     const user = currentUser(req);
     if (!req.file) throw new Error("No file selected.");
     const category = classifyUpload(req.file.originalname, req.file.size);
+    if (req.body.taskId) {
+      const task = await prisma.task.findFirst({ where: { id: String(req.body.taskId), organizationId: orgOf(req) } });
+      if (!task) throw new Error("Task not found.");
+    }
     const attachment = await prisma.attachment.create({
       data: {
         organizationId: orgOf(req),
@@ -1093,7 +1222,7 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
 });
 
 adminRouter.post("/deliverables/:id/release", requirePermission("order.manage"), requireCsrf, async (req, res) => {
-  const row = await prisma.deliverable.findFirst({ where: { publicId: param(req, "id"), order: { organizationId: orgOf(req) } }, include: { order: { include: { client: { include: { user: true } } } } } });
+  const row = await prisma.deliverable.findFirst({ where: { publicId: param(req, "id"), order: { organizationId: orgOf(req) } }, include: { order: { include: { client: { include: { user: { select: publicUserSelect } } } } } } });
   if (!row) {
     res.status(404).json({ error: "Not found." });
     return;

@@ -20,6 +20,7 @@
     "db:export-postgres": "python scripts/export-postgres.py",
     "db:import-mysql": "tsx scripts/import-mysql.ts",
     "db:backup": "node scripts/backup-mysql.mjs",
+    "db:test-prepare": "node scripts/prepare-test-db.mjs",
     "db:restore": "node scripts/restore-mysql.mjs",
     "db:storefront-roles": "node scripts/set-storefront-roles.mjs",
     "qa:release": "node scripts/qa-release.mjs",

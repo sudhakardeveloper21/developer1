@@ -8,13 +8,19 @@ import { prisma } from "../db.js";
 import { organizationIdFor } from "./org.js";
 
 const IMAGE = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp"]);
-const DOCUMENT = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv"]);
+const DOCUMENT = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv", ".zip"]);
 const VIDEO = new Set([".mp4", ".mov", ".webm"]);
 const BLOCKED = new Set([".exe", ".bat", ".cmd", ".sh", ".js", ".html", ".htm", ".php", ".py", ".svg"]);
 
 export function ensureUploadDirs() {
   fs.mkdirSync(path.resolve(env.uploadDir), { recursive: true });
   fs.mkdirSync(path.resolve(env.publicUploadDir), { recursive: true });
+}
+
+function isInsideUploadRoot(candidate: string) {
+  const uploadRoot = path.resolve(env.uploadDir);
+  const prefix = uploadRoot.endsWith(path.sep) ? uploadRoot : `${uploadRoot}${path.sep}`;
+  return candidate === uploadRoot || candidate.startsWith(prefix);
 }
 
 export function resolveStoredPath(storedPath: string) {
@@ -25,8 +31,8 @@ export function resolveStoredPath(storedPath: string) {
     path.resolve(uploadRoot, storedPath),
     path.resolve(uploadRoot, storedPath.replace(/^private[\\/]/, "")),
   ];
-  const existing = candidates.find((candidate) => candidate.startsWith(uploadRoot) && fs.existsSync(candidate));
-  return existing || candidates.find((candidate) => candidate.startsWith(uploadRoot)) || "";
+  const existing = candidates.find((candidate) => isInsideUploadRoot(candidate) && fs.existsSync(candidate));
+  return existing || candidates.find((candidate) => isInsideUploadRoot(candidate)) || "";
 }
 
 export const upload = multer({
@@ -42,6 +48,23 @@ export const upload = multer({
   }),
   limits: { fileSize: 100 * 1024 * 1024 },
 });
+
+const PROFILE_IMAGE = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+
+export function classifyProfileImage(filename: string, size: number) {
+  const ext = path.extname(filename).toLowerCase();
+  if (!PROFILE_IMAGE.has(ext)) throw new Error("Use a JPG, JPEG, PNG or WEBP image.");
+  if (size > 10 * 1024 * 1024) throw new Error("This file is too large.");
+  return "image";
+}
+
+export function assertProfileImageBytes(filePath: string) {
+  const buffer = fs.readFileSync(filePath);
+  const jpeg = buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const png = buffer.length > 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+  const webp = buffer.length > 12 && buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP";
+  if (!jpeg && !png && !webp) throw new Error("Use a JPG, JPEG, PNG or WEBP image.");
+}
 
 export function classifyUpload(filename: string, size: number) {
   const ext = path.extname(filename).toLowerCase();

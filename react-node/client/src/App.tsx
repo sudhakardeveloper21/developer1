@@ -1,4 +1,6 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { LoadingState } from "./components/ui";
 import { DashboardLayout } from "./layouts/DashboardLayout";
 import { ClientPortalLayout } from "./layouts/ClientPortalLayout";
 import { ADMIN_NAV, EMPLOYEE_NAV } from "./routes/nav";
@@ -10,8 +12,9 @@ import { OtpLoginPage } from "./pages/auth/OtpLoginPage";
 import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/auth/ResetPasswordPage";
 import { ActivatePage } from "./pages/auth/ActivatePage";
+import { PasswordChangePage } from "./pages/auth/PasswordChangePage";
 import { ClientDashboard } from "./pages/client/ClientDashboard";
-import { AdminDashboard } from "./pages/admin/AdminDashboard";
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard").then((module) => ({ default: module.AdminDashboard })));
 import { EmployeeDashboard } from "./pages/employee/EmployeeDashboard";
 import { ResourceListPage } from "./pages/shared/ResourceListPage";
 import { SubscriptionRequestDetailPage } from "./pages/admin/SubscriptionRequestDetailPage";
@@ -44,6 +47,7 @@ import { ProfilePage } from "./pages/shared/ProfilePage";
 import { NotificationsPage } from "./pages/shared/NotificationsPage";
 import { SettingsPage } from "./pages/shared/SettingsPage";
 import { ClientOrdersPage } from "./pages/client/ClientOrdersPage";
+import { ClientPackagePage } from "./pages/client/ClientPackagePage";
 import { ClientTasksPage } from "./pages/client/ClientTasksPage";
 import { ClientTaskDetailPage } from "./pages/client/ClientTaskDetailPage";
 import { ClientOrderDetailPage } from "./pages/client/ClientOrderDetailPage";
@@ -54,6 +58,7 @@ import { ClientExplorePage, ClientSettingsPage, ClientSupportPage } from "./page
 import { ClientApprovalsPage } from "./pages/client/ClientApprovalsPage";
 import { SubscriptionDetailPage } from "./pages/admin/SubscriptionDetailPage";
 import { EmployeeTaskDetailPage } from "./pages/employee/EmployeeTaskDetailPage";
+import { EmployeeTasksPage } from "./pages/employee/EmployeeTasksPage";
 import { EmployeeOrderDetailPage } from "./pages/employee/EmployeeOrderDetailPage";
 
 const ADMIN_REPORTS: Array<[string, string]> = [
@@ -79,6 +84,7 @@ const CLIENT_REPORTS: Array<[string, string]> = [
 
 export function App() {
   return (
+    <Suspense fallback={<LoadingState />}>
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/services" element={<ServicesPage />} />
@@ -89,12 +95,13 @@ export function App() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/activate/:token" element={<ActivatePage />} />
+      <Route path="/password-change/:token" element={<PasswordChangePage />} />
 
       <Route path="/admin" element={<DashboardLayout workspace="Admin Workspace" items={ADMIN_NAV} portal="/admin" />}>
         <Route index element={<AdminDashboard />} />
         <Route path="subscription-requests" element={<ResourceListPage title="Subscription Requests" endpoint="/api/admin/subscription-requests" detailBase="/admin/subscription-requests" columns={[{ key: "publicId", label: "Application" }, { key: "fullName", label: "Name" }, { key: "businessName", label: "Business" }, { key: "packageName", label: "Package" }, { key: "status", label: "Status", status: true }]} />} />
         <Route path="subscription-requests/:id" element={<SubscriptionRequestDetailPage />} />
-        <Route path="subscriptions" element={<ResourceListPage title="Subscriptions" endpoint="/api/admin/subscriptions" detailBase="/admin/subscriptions" columns={[{ key: "publicId", label: "Subscription" }, { key: "clientName", label: "Client" }, { key: "packageSnapshotName", label: "Package" }, { key: "agreedPrice", label: "Agreed price" }, { key: "status", label: "Status", status: true }]} />} />
+        <Route path="subscriptions" element={<ResourceListPage title="Subscriptions" endpoint="/api/admin/subscriptions" detailBase="/admin/subscriptions" columns={[{ key: "publicId", label: "Subscription" }, { key: "clientName", label: "Client" }, { key: "packageSnapshotName", label: "Package" }, { key: "agreedPrice", label: "Agreed price", money: true }, { key: "status", label: "Status", status: true }]} />} />
         <Route path="subscriptions/:id" element={<SubscriptionDetailPage />} />
         <Route path="leads" element={<AdminLeadsPage />} />
         <Route path="leads/:id" element={<AdminLeadDetailPage />} />
@@ -145,7 +152,7 @@ export function App() {
         <Route path="contracts" element={<AdminContractsPage />} />
         <Route path="contracts/:id" element={<AdminContractDetailPage />} />
         <Route path="reports" element={<ReportsPage endpoint="/api/admin/reports" kinds={ADMIN_REPORTS} />} />
-        <Route path="tasks" element={<ResourceListPage title="My Tasks" endpoint="/api/employee/tasks" detailBase="/employee/tasks" columns={[{ key: "publicId", label: "Task" }, { key: "title", label: "Title" }, { key: "status", label: "Status", status: true }]} />} />
+        <Route path="tasks" element={<EmployeeTasksPage />} />
         <Route path="tasks/:id" element={<EmployeeTaskDetailPage />} />
         <Route path="orders" element={<ResourceListPage title="Assigned Orders" endpoint="/api/employee/orders" detailBase="/employee/orders" columns={[{ key: "publicId", label: "Order" }, { key: "title", label: "Title" }, { key: "clientName", label: "Client" }, { key: "workflowStage", label: "Stage", status: true }]} />} />
         <Route path="orders/:id" element={<EmployeeOrderDetailPage />} />
@@ -163,7 +170,7 @@ export function App() {
       <Route path="/client" element={<ClientPortalLayout />}>
         <Route index element={<ClientDashboard />} />
         <Route path="explore" element={<ClientExplorePage />} />
-        <Route path="package" element={<ResourceListPage title="My Packages" endpoint="/api/client/packages" columns={[{ key: "publicId", label: "Subscription" }, { key: "packageSnapshotName", label: "Package" }, { key: "agreedPrice", label: "Agreed price" }, { key: "status", label: "Status", status: true }]} />} />
+        <Route path="package" element={<ClientPackagePage />} />
         <Route path="orders" element={<ClientOrdersPage />} />
         <Route path="orders/:id" element={<ClientOrderDetailPage />} />
         <Route path="tasks" element={<ClientTasksPage />} />
@@ -181,5 +188,6 @@ export function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }

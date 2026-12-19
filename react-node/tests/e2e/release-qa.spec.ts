@@ -77,7 +77,7 @@ test("client notifications, settings and approvals are functional", async ({ pag
   await expect(page.getByRole("button", { name: "Mark all read" })).toBeVisible();
   await page.goto("/client/settings");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit business details" })).toBeVisible();
   await page.goto("/client/approvals");
   await expect(page.getByRole("heading", { name: "Approvals", exact: true })).toBeVisible();
 });
@@ -106,4 +106,11 @@ test("admin lists support search", async ({ page }) => {
   await page.goto("/admin/clients");
   await page.getByPlaceholder("Search").fill("zzz-no-match");
   await expect(page.getByText("No clients found")).toBeVisible();
+});
+
+test("producer dashboard charts use assigned work", async ({ page }) => {
+  await login(page, "producer@demo.contentclub.example");
+  await expect(page.getByText("Assigned tasks", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Production stage distribution data summary" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Task status distribution data summary" })).toBeVisible();
 });

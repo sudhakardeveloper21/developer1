@@ -1,11 +1,9 @@
 import fs from "node:fs";
-import path from "node:path";
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import { currentUser, param } from "../types.js";
 import { canDownloadAttachment, resolveStoredPath } from "../services/files.js";
 import { prisma } from "../db.js";
-import { env } from "../config/env.js";
 
 export const filesRouter = Router();
 
@@ -36,8 +34,8 @@ filesRouter.get("/profile/:userId", requireAuth, async (req, res) => {
     res.status(404).json({ error: "File not found." });
     return;
   }
-  const filePath = resolveStoredPath(target.profileImage) || path.resolve(target.profileImage);
-  if (!fs.existsSync(filePath)) {
+  const filePath = resolveStoredPath(target.profileImage);
+  if (!filePath || !fs.existsSync(filePath)) {
     res.status(404).json({ error: "File not found." });
     return;
   }

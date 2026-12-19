@@ -58,6 +58,7 @@ model User {
   firstName     String        @default("") @map("first_name")
   lastName      String        @default("") @map("last_name")
   phone         String        @default("")
+  dateOfBirth   DateTime?     @map("date_of_birth") @db.Date
   profileImage  String?       @map("profile_image")
   role          UserRole
   accountStatus AccountStatus @default(PENDING) @map("account_status")

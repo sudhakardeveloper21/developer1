@@ -18,6 +18,11 @@ export function flattenRow(row: Record<string, unknown>): Record<string, unknown
   }
   if (row.order && typeof row.order === "object") {
     next.orderId = (row.order as { publicId?: string }).publicId || "";
+    next.orderTitle = (row.order as { title?: string }).title || "";
+  }
+  if (row.assignedEmployee && typeof row.assignedEmployee === "object") {
+    const employee = row.assignedEmployee as { user?: { firstName?: string; lastName?: string; email?: string } };
+    next.assigneeName = `${employee.user?.firstName || ""} ${employee.user?.lastName || ""}`.trim() || employee.user?.email || "";
   }
   return next;
 }

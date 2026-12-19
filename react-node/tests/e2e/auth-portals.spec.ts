@@ -17,7 +17,7 @@ test("studio manager can open employee dashboard and CRM lists", async ({ page }
   await expect(page).toHaveURL(/\/employee/);
   await expect(page.getByRole("heading", { name: "My Dashboard" })).toBeVisible();
   await page.goto("/employee/clients");
-  await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Clients" }).first()).toBeVisible();
   await page.goto("/employee/orders");
   await expect(page.getByRole("heading", { name: "Assigned Orders" })).toBeVisible();
   await page.goto("/employee/payments");

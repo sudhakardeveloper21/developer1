@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api";
-import { ErrorState } from "../../components/ErrorState";
-import { LoadingState } from "../../components/LoadingState";
+import { ErrorState, LoadingState } from "../../components/ui";
+import { formatINR } from "../../lib/format";
 
 export function ServicesPage() {
   const query = useQuery({ queryKey: ["public-services"], queryFn: () => api<{ rows: any[] }>("/api/public/services") });
@@ -11,11 +11,11 @@ export function ServicesPage() {
   return (
     <main className="mx-auto min-h-screen w-[min(1100px,92%)] py-10">
       <Link to="/" className="text-sm font-semibold text-[#163C6D]">Content Club</Link>
-      <h1 className="mt-4 text-4xl font-semibold text-[#163C6D]">Services</h1>
-      <div className="mt-8 grid gap-6">
+      <h1 className="mt-4 text-4xl font-semibold text-[#0F172A]">Services</h1>
+      <div className="mt-8 grid gap-5">
         {(query.data?.rows || []).map((service) => (
-          <article key={service.slug} className="rounded-3xl bg-white p-6">
-            <h2 className="text-2xl font-semibold text-[#163C6D]">{service.name}</h2>
+          <article key={service.slug} className="rounded-xl border border-[#E2E8F0] bg-white p-6">
+            <h2 className="text-2xl font-semibold">{service.name}</h2>
             <p className="mt-2 text-sm text-[#475569]">{service.description}</p>
             <ul className="mt-4 space-y-2 text-sm">
               {(service.packages || []).map((pkg: any) => (
@@ -38,11 +38,11 @@ export function PackagePublicPage() {
   return (
     <main className="mx-auto min-h-screen w-[min(800px,92%)] py-10">
       <Link to="/services" className="text-sm font-semibold text-[#163C6D]">All services</Link>
-      <h1 className="mt-4 text-4xl font-semibold text-[#163C6D]">{row.name}</h1>
+      <h1 className="mt-4 text-4xl font-semibold">{row.name}</h1>
       <p className="mt-3 text-[#475569]">{row.description}</p>
-      <p className="mt-4 text-3xl font-semibold text-[#163C6D]">₹{Number(row.basePrice).toLocaleString("en-IN")}</p>
-      <ul className="mt-6 list-disc pl-5 text-sm">{(row.deliverables || []).map((line: any) => <li key={line.id}>{line.text}</li>)}</ul>
-      <Link to="/" className="mt-8 inline-block rounded-full bg-[#163C6D] px-5 py-3 text-sm font-semibold text-white">Request this package</Link>
+      <p className="mt-4 text-3xl font-semibold tabular text-[#163C6D]">{formatINR(row.basePrice)}</p>
+      <ul className="mt-6 space-y-1 text-sm">{(row.deliverables || []).map((line: any) => <li key={line.id}>• {line.text}</li>)}</ul>
+      <Link to="/" className="mt-8 inline-flex rounded-lg bg-[#163C6D] px-5 py-3 text-sm font-semibold text-white">Request this package</Link>
     </main>
   );
 }

@@ -23,6 +23,7 @@ test("client portal navigation wraps on a mobile viewport", async ({ page }) => 
   await page.getByPlaceholder("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(/\/client/);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await expect(page.getByRole("link", { name: "My orders" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Payments" })).toBeVisible();
 });

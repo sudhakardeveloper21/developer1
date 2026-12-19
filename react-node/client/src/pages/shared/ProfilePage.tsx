@@ -1,77 +1,250 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "../../hooks/useSession";
-import { api } from "../../api";
-import { LoadingState } from "../../components/LoadingState";
+import { api, apiUpload } from "../../api";
+import { Avatar } from "../../components/Avatar";
+import { Button, Card, Field, Input, LoadingState, Modal, Select } from "../../components/ui";
+import { useToast } from "../../components/Toast";
+import { daysInMonth, formatDisplayDate } from "../../lib/greeting";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function splitDob(value?: string) {
+  const [year = "", month = "", day = ""] = (value || "").split("-");
+  return { year, month, day };
+}
+
+async function cropSquare(file: File, zoom: number) {
+  const bitmap = await createImageBitmap(file);
+  const size = Math.min(bitmap.width, bitmap.height) / zoom;
+  const sx = (bitmap.width - size) / 2;
+  const sy = (bitmap.height - size) / 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Unable to prepare the image.");
+  context.drawImage(bitmap, sx, sy, size, size, 0, 0, 512, 512);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, file.type || "image/jpeg", 0.92));
+  if (!blob) throw new Error("Unable to prepare the image.");
+  const ext = file.name.toLowerCase().endsWith(".png") ? "png" : file.name.toLowerCase().endsWith(".webp") ? "webp" : "jpg";
+  return new File([blob], `profile.${ext}`, { type: blob.type });
+}
 
 export function ProfilePage() {
   const session = useSession();
-  const [message, setMessage] = useState("");
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [day, setDay] = useState("");
+  const [month, setMonth] = useState("");
+  const [year, setYear] = useState("");
+  const [preview, setPreview] = useState("");
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [progress, setProgress] = useState<number | undefined>();
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!session.data) return;
+    setFirstName(session.data.firstName || "");
+    setLastName(session.data.lastName || "");
+    setPhone(session.data.phone || "");
+    const dob = splitDob(session.data.dateOfBirth);
+    setDay(dob.day);
+    setMonth(dob.month);
+    setYear(dob.year);
+    setPreview("");
+    setPendingFile(null);
+    setRemovePhoto(false);
+    setZoom(1);
+  }, [session.data]);
+
+  const savedDob = session.data?.dateOfBirth || "";
+  const draftDob = year && month && day ? `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` : "";
+  const dirty = Boolean(
+    session.data && (
+      firstName !== (session.data.firstName || "")
+      || lastName !== (session.data.lastName || "")
+      || phone !== (session.data.phone || "")
+      || draftDob !== savedDob
+      || pendingFile
+      || removePhoto
+    ),
+  );
+  const years = useMemo(() => {
+    const current = new Date().getFullYear();
+    return Array.from({ length: 120 }, (_, index) => String(current - index));
+  }, []);
+  const dayCount = year && month ? daysInMonth(Number(year), Number(month)) : 31;
+
   if (session.isLoading || !session.data) return <LoadingState />;
 
-  async function save(event: FormEvent<HTMLFormElement>) {
+  function restore() {
+    if (!session.data) return;
+    setFirstName(session.data.firstName || "");
+    setLastName(session.data.lastName || "");
+    setPhone(session.data.phone || "");
+    const dob = splitDob(session.data.dateOfBirth);
+    setDay(dob.day);
+    setMonth(dob.month);
+    setYear(dob.year);
+    if (preview) URL.revokeObjectURL(preview);
+    setPreview("");
+    setPendingFile(null);
+    setRemovePhoto(false);
+    setZoom(1);
+    setError("");
+    setProgress(undefined);
+  }
+
+  function chooseFile(file?: File) {
+    if (!file) return;
+    const allowed = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowed.includes(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
+      setError("Use a JPG, JPEG, PNG or WEBP image.");
+      return;
+    }
+    if (preview) URL.revokeObjectURL(preview);
+    setPendingFile(file);
+    setPreview(URL.createObjectURL(file));
+    setRemovePhoto(false);
+    setError("");
+  }
+
+  async function save(event: FormEvent) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if (!dirty || saving) return;
+    setSaving(true);
+    setError("");
     try {
+      if ((day || month || year) && !(day && month && year)) throw new Error("Select day, month and year for the date of birth.");
       await api("/api/auth/profile", {
         method: "POST",
-        body: JSON.stringify({ firstName: form.get("firstName"), lastName: form.get("lastName"), phone: form.get("phone") }),
+        body: JSON.stringify({ firstName, lastName, phone, dateOfBirth: draftDob || null }),
       });
-      setMessage("Profile updated.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Update failed.");
+      if (pendingFile) {
+        const cropped = await cropSquare(pendingFile, zoom);
+        const form = new FormData();
+        form.set("file", cropped);
+        setProgress(0);
+        await apiUpload("/api/auth/profile/image", form, setProgress);
+      } else if (removePhoto) {
+        await api("/api/auth/profile/image/remove", { method: "POST", body: "{}" });
+      }
+      toast("Profile changes saved.");
+      await queryClient.invalidateQueries({ queryKey: ["session"] });
+      await session.refetch();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to save profile.";
+      setError(message);
+      toast(message);
+    } finally {
+      setSaving(false);
+      setProgress(undefined);
     }
   }
 
-  async function changePassword(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    try {
-      await api("/api/auth/password/change", {
-        method: "POST",
-        body: JSON.stringify({ currentPassword: form.get("currentPassword"), password: form.get("password") }),
-      });
-      setMessage("Password changed.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Password change failed.");
-    }
+  async function sendLink() {
+    const result = await api<{ message: string }>("/api/auth/password/change-request", { method: "POST", body: "{}" });
+    setSent(true);
+    toast(result.message);
   }
 
-  const [firstName, ...rest] = session.data.name.split(" ");
+  const currentSrc = removePhoto ? "" : preview || session.data.profileImage || "";
+
   return (
-    <section className="grid gap-6 lg:grid-cols-2">
-      <form className="rounded-3xl bg-white p-6" onSubmit={save}>
-        <h1 className="text-3xl font-semibold text-[#163C6D]">Profile</h1>
-        {message ? <p className="mt-3 text-sm">{message}</p> : null}
-        <input name="firstName" defaultValue={firstName} className="mt-4 w-full rounded-xl border px-3 py-2" />
-        <input name="lastName" defaultValue={rest.join(" ")} className="mt-3 w-full rounded-xl border px-3 py-2" />
-        <input name="phone" defaultValue={session.data.phone || ""} className="mt-3 w-full rounded-xl border px-3 py-2" />
-        <p className="mt-3 text-sm text-[#475569]">{session.data.email}</p>
-        <button className="mt-4 rounded-full bg-[#163C6D] px-4 py-2 text-sm text-white">Save profile</button>
-        <label className="mt-6 block text-sm">Profile image
-          <input type="file" accept="image/*" className="mt-2 block" onChange={async (event) => {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            const form = new FormData();
-            form.set("file", file);
-            try {
-              await api("/api/auth/profile/image", { method: "POST", body: form });
-              setMessage("Profile image updated.");
-            } catch (error) {
-              setMessage(error instanceof Error ? error.message : "Upload failed.");
-            }
-          }} />
-        </label>
-        <button type="button" className="mt-3 rounded-full border px-4 py-2 text-sm" onClick={async () => {
-          await api("/api/auth/profile/image/remove", { method: "POST", body: "{}" });
-          setMessage("Profile image removed.");
-        }}>Remove image</button>
+    <section className="space-y-6 pb-24">
+      <div>
+        <h1 className="text-2xl font-semibold text-[#0F172A]">Profile</h1>
+        <p className="mt-1 text-sm text-[#64748B]">Personal information, profile picture and account security.</p>
+      </div>
+      <form className="space-y-6" onSubmit={save}>
+        <Card>
+          <h2 className="text-sm font-semibold">Profile picture</h2>
+          <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-start">
+            <Avatar name={session.data.name} src={currentSrc} size={96} />
+            <div className="flex-1 space-y-3">
+              {preview ? <img src={preview} alt="Selected profile preview" className="h-32 w-32 rounded-xl object-cover" /> : null}
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-[#163C6D] px-3.5 text-sm font-medium text-white">
+                  {session.data.profileImage || preview ? "Change Photo" : "Upload Photo"}
+                  <input className="sr-only" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={(event) => chooseFile(event.target.files?.[0])} />
+                </label>
+                {(session.data.profileImage || preview) && !removePhoto ? (
+                  <Button type="button" variant="secondary" onClick={() => { setRemovePhoto(true); setPendingFile(null); if (preview) URL.revokeObjectURL(preview); setPreview(""); }}>Remove Photo</Button>
+                ) : null}
+              </div>
+              {pendingFile ? (
+                <Field label="Square crop zoom">
+                  <input type="range" min={1} max={2} step={0.05} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
+                </Field>
+              ) : null}
+              {typeof progress === "number" ? <p className="text-xs text-[#64748B]">Upload {progress}%</p> : null}
+            </div>
+          </div>
+        </Card>
+        <Card>
+          <h2 className="text-sm font-semibold">Personal information</h2>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <Field label="First name" required><Input value={firstName} onChange={(event) => setFirstName(event.target.value)} required /></Field>
+            <Field label="Last name"><Input value={lastName} onChange={(event) => setLastName(event.target.value)} /></Field>
+            <Field label="Phone number"><Input value={phone} onChange={(event) => setPhone(event.target.value)} /></Field>
+            <div>
+              <p className="text-[13px] font-medium text-[#0F172A]">Date of birth</p>
+              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                <Select aria-label="Day" value={day} onChange={(event) => setDay(event.target.value)}>
+                  <option value="">Day</option>
+                  {Array.from({ length: dayCount }, (_, index) => String(index + 1).padStart(2, "0")).map((value) => <option key={value}>{value}</option>)}
+                </Select>
+                <Select aria-label="Month" value={month} onChange={(event) => setMonth(event.target.value)}>
+                  <option value="">Month</option>
+                  {MONTHS.map((label, index) => <option key={label} value={String(index + 1).padStart(2, "0")}>{label}</option>)}
+                </Select>
+                <Select aria-label="Year" value={year} onChange={(event) => setYear(event.target.value)}>
+                  <option value="">Year</option>
+                  {years.map((value) => <option key={value}>{value}</option>)}
+                </Select>
+              </div>
+              <p className="mt-1 text-xs text-[#64748B]">{draftDob ? formatDisplayDate(draftDob) : "Optional. Displayed as DD/MM/YYYY."}</p>
+            </div>
+          </div>
+        </Card>
+        <Card>
+          <h2 className="text-sm font-semibold">Account information</h2>
+          <dl className="mt-4 grid gap-3 text-sm md:grid-cols-2">
+            <div><dt className="text-xs uppercase text-[#64748B]">Registered email address</dt><dd>{session.data.email}</dd></div>
+            <div><dt className="text-xs uppercase text-[#64748B]">Role</dt><dd>{session.data.role.replace(/_/g, " ")}</dd></div>
+            <div><dt className="text-xs uppercase text-[#64748B]">Organization</dt><dd>{session.data.organization || "—"}</dd></div>
+            <div><dt className="text-xs uppercase text-[#64748B]">Account status</dt><dd>{session.data.accountStatus || "—"}</dd></div>
+          </dl>
+        </Card>
+        <Card>
+          <h2 className="text-sm font-semibold">Security</h2>
+          <p className="mt-2 text-sm text-[#64748B]">Password changes require a secure email link sent to your registered address.</p>
+          <Button type="button" className="mt-4" onClick={() => { setSent(false); setPasswordOpen(true); }}>Change Password</Button>
+        </Card>
+        {error ? <p className="text-sm text-[#DC2626]">{error}</p> : null}
+        <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t border-[#E2E8F0] bg-[#F7F9FC]/95 py-3">
+          <Button type="button" variant="secondary" onClick={restore}>Cancel</Button>
+          <Button type="submit" disabled={!dirty || saving}>{saving ? "Saving..." : "Save Changes"}</Button>
+        </div>
       </form>
-      <form className="rounded-3xl bg-white p-6" onSubmit={changePassword}>
-        <h2 className="text-xl font-semibold text-[#163C6D]">Change password</h2>
-        <input name="currentPassword" type="password" required placeholder="Current password" className="mt-4 w-full rounded-xl border px-3 py-2" />
-        <input name="password" type="password" required minLength={8} placeholder="New password" className="mt-3 w-full rounded-xl border px-3 py-2" />
-        <button className="mt-4 rounded-full bg-[#163C6D] px-4 py-2 text-sm text-white">Update password</button>
-      </form>
+      <Modal open={passwordOpen} title="Change password" description="A secure password-change link will be sent to your registered email." onClose={() => setPasswordOpen(false)} size="small" footer={
+        <>
+          <Button type="button" variant="secondary" onClick={() => setPasswordOpen(false)}>Cancel</Button>
+          <Button type="button" onClick={sendLink}>{sent ? "Link sent" : "Send Password Change Link"}</Button>
+        </>
+      }>
+        <p className="text-sm text-[#475569]">Registered email: <strong>{session.data.maskedEmail || session.data.email}</strong></p>
+        {sent ? <p className="mt-3 text-sm text-[#15803D]">Check your inbox for the password-change link. It expires in 20 minutes.</p> : null}
+      </Modal>
     </section>
   );
 }

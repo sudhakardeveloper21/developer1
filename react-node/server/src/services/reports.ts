@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { publicUserSelect } from "../auth/publicUser.js";
 import type { CurrentUser } from "../types.js";
 import { requireOrganizationId } from "./org.js";
 import type { ReportPayload } from "../reports/export.js";
@@ -74,7 +75,7 @@ export async function adminReport(user: CurrentUser, kind: string, from = "", to
   };
   let rows: Array<Record<string, string>> = [];
   if (kind === "clients") {
-    const clients = await prisma.clientProfile.findMany({ where: { organizationId }, include: { user: true } });
+    const clients = await prisma.clientProfile.findMany({ where: { organizationId }, include: { user: { select: publicUserSelect } } });
     rows = clients.map((row) => ({ id: row.publicId, name: row.companyName, status: row.user.accountStatus, date: "" }));
   } else if (kind === "subscriptions") {
     const subscriptions = await prisma.subscription.findMany({ where: { organizationId, ...(status ? { status } : {}) }, include: { client: true } });
@@ -86,7 +87,7 @@ export async function adminReport(user: CurrentUser, kind: string, from = "", to
     const tasks = await prisma.task.findMany({ where: { organizationId, ...created, ...(status ? { status } : {}) }, take: 300 });
     rows = tasks.map((row) => ({ id: row.publicId, name: row.title, status: row.status, date: row.createdAt.toISOString().slice(0, 10) }));
   } else if (kind === "workload") {
-    const employees = await prisma.employeeProfile.findMany({ where: { organizationId }, include: { user: true, assignedTasks: true } });
+    const employees = await prisma.employeeProfile.findMany({ where: { organizationId }, include: { user: { select: publicUserSelect }, assignedTasks: true } });
     rows = employees.map((row) => ({
       id: row.publicId,
       name: `${row.user.firstName} ${row.user.lastName}`.trim() || row.user.email,

@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { publicUserSelect } from "../auth/publicUser.js";
 import { sendMail } from "./mail.js";
 
 export async function notifyUser(input: {
@@ -50,7 +51,7 @@ export async function notifyOrgAdmins(organizationId: string, title: string, mes
 } = {}) {
   const admins = await prisma.administratorProfile.findMany({
     where: { organizationId },
-    include: { user: true },
+    include: { user: { select: publicUserSelect } },
   });
   for (const admin of admins) {
     await notifyUser({

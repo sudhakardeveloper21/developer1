@@ -8,7 +8,11 @@ import { permittedOrderStages } from "../services/workflow.js";
 import { nextPublicId } from "../services/ids.js";
 import { hasPermission, seesAssignedWorkOnly, type Role } from "../auth/permissions.js";
 import { notifyUser } from "../services/notify.js";
-
+import { employeeAnalytics } from "../services/analytics.js";
+import { assignTask, approveAndSubmitToClient, employeeTransition, rejectQuality, submitQuality } from "../services/taskActions.js";
+import { listAssignableEmployees } from "../services/assignableEmployees.js";
+import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
+import { publicUserSelect } from "../auth/publicUser.js";
 export const employeeRouter = Router();
 employeeRouter.use(requireAuth);
 employeeRouter.use(requireRole("STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER", "PRODUCER", "QUALITY_ANALYST"));
@@ -40,6 +44,20 @@ function orderScope(user: ReturnType<typeof currentUser>, employeeId: string, or
   return { organizationId };
 }
 
+employeeRouter.get("/analytics", async (req, res) => {
+  try {
+    const { user, employee } = employeeOf(req);
+    res.json(await employeeAnalytics({
+      organizationId: employee.organizationId,
+      employeeId: employee.id,
+      role: user.role,
+      query: req.query as Record<string, string>,
+    }));
+  } catch (error) {
+    res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
+  }
+});
+
 employeeRouter.get("/dashboard", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
@@ -47,7 +65,7 @@ employeeRouter.get("/dashboard", async (req, res) => {
     res.json({
       tasks,
       open: tasks.filter((task) => !["completed", "cancelled"].includes(task.status)).length,
-      review: tasks.filter((task) => task.status === "review").length,
+      review: tasks.filter((task) => ["review", "quality_check"].includes(task.status)).length,
     });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
@@ -73,18 +91,32 @@ employeeRouter.get("/tasks/:id", async (req, res) => {
           ? {
               OR: [
                 { assignedEmployeeId: employee.id },
-                ...(user.role === "QUALITY_ANALYST" ? [{ status: "review", organizationId: employee.organizationId }] : []),
+                ...(user.role === "QUALITY_ANALYST" ? [{ status: { in: ["review", "quality_check"] }, organizationId: employee.organizationId }] : []),
               ],
             }
           : { organizationId: employee.organizationId }),
       },
-      include: { client: true, order: true, comments: { include: { author: true } }, attachments: { where: { deletedAt: null } }, statusHistory: true },
+      include: { client: true, order: true, comments: { include: { author: { select: publicUserSelect } } }, attachments: { where: { deletedAt: null } }, statusHistory: { orderBy: { createdAt: "asc" } }, assignmentHistory: true },
     });
     if (!row) {
       res.status(404).json({ error: "Not found." });
       return;
     }
-    res.json({ row });
+    const deliverables = await prisma.deliverable.findMany({ where: { orderId: row.orderId, title: { startsWith: `[${row.publicId}]` } }, orderBy: { version: "asc" } });
+    res.json({ row: { ...row, deliverables } });
+  } catch (error) {
+    res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
+  }
+});
+
+employeeRouter.get("/assignable-employees", async (req, res) => {
+  try {
+    const { user, employee } = employeeOf(req);
+    if (!hasPermission(user.role as Role, "task.manage")) {
+      res.status(403).json({ error: "You do not have permission for this action." });
+      return;
+    }
+    res.json({ rows: await listAssignableEmployees(employee.organizationId) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }
@@ -102,11 +134,111 @@ employeeRouter.post("/tasks/:id", requireCsrf, async (req, res) => {
     if (!task) throw new Error("Not found.");
     const body = z.object({ status: z.string().optional(), description: z.string().optional() }).parse(req.body);
     if (body.status && body.status !== task.status) {
-      await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: task.status, toStatus: body.status, actorId: user.id } });
+      res.json(await employeeTransition({
+        taskId: task.id,
+        employeeId: employee.id,
+        actorId: user.id,
+        toStatus: body.status,
+        manage: hasPermission(user.role as Role, "task.manage"),
+        organizationId: employee.organizationId,
+      }));
+      return;
     }
-    res.json(await prisma.task.update({ where: { id: task.id }, data: body }));
+    res.json(task);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
+  }
+});
+
+employeeRouter.post("/tasks/:id/assign", requireCsrf, async (req, res) => {
+  try {
+    const { user, employee } = employeeOf(req);
+    if (!hasPermission(user.role as Role, "task.manage")) throw new Error("You do not have permission for this action.");
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: employee.organizationId } });
+    if (!task) throw new Error("Task not found.");
+    const body = z.object({ assignedEmployeeId: z.string().min(1), priority: z.string().optional(), deadline: z.string().optional(), instructions: z.string().optional() }).parse(req.body);
+    res.json(await assignTask({
+      taskId: task.id,
+      organizationId: employee.organizationId,
+      employeeId: body.assignedEmployeeId,
+      actorId: user.id,
+      priority: body.priority,
+      deadline: body.deadline,
+      instructions: body.instructions,
+    }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Assignment failed." });
+  }
+});
+
+employeeRouter.post("/tasks/:id/quality-submit", requireCsrf, upload.array("files", 10), async (req, res) => {
+  try {
+    const { user, employee } = employeeOf(req);
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), assignedEmployeeId: employee.id } });
+    if (!task) throw new Error("Task not found.");
+    if (!uploadedFiles(req).length) throw new Error("Upload at least one completed work file.");
+    const result = await submitQuality({
+      taskId: task.id,
+      employeeId: employee.id,
+      actorId: user.id,
+      organizationId: employee.organizationId,
+      description: String(req.body.description || ""),
+      notes: String(req.body.notes || ""),
+      links: String(req.body.links || ""),
+    });
+    await saveTaskUploads({
+      files: uploadedFiles(req),
+      organizationId: employee.organizationId,
+      orderId: task.orderId,
+      taskId: task.id,
+      uploadedById: user.id,
+      purpose: `deliverable_v${result.deliverable.version}`,
+      clientVisible: false,
+    });
+    res.json(result.task);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Submission failed." });
+  }
+});
+
+employeeRouter.post("/tasks/:id/quality/approve", requireCsrf, async (req, res) => {
+  try {
+    const { user, employee } = employeeOf(req);
+    if (!hasPermission(user.role as Role, "task.manage")) throw new Error("You do not have permission for this action.");
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: employee.organizationId } });
+    if (!task) throw new Error("Task not found.");
+    res.json(await approveAndSubmitToClient({ taskId: task.id, organizationId: employee.organizationId, actorId: user.id }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Approval failed." });
+  }
+});
+
+employeeRouter.post("/tasks/:id/quality/reject", requireCsrf, upload.array("files", 8), async (req, res) => {
+  try {
+    const { user, employee } = employeeOf(req);
+    if (!hasPermission(user.role as Role, "task.manage")) throw new Error("You do not have permission for this action.");
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: employee.organizationId } });
+    if (!task) throw new Error("Task not found.");
+    const updated = await rejectQuality({
+      taskId: task.id,
+      organizationId: employee.organizationId,
+      actorId: user.id,
+      reason: String(req.body.reason || "Corrections required"),
+      notes: String(req.body.notes || ""),
+      deadline: String(req.body.deadline || ""),
+    });
+    await saveTaskUploads({
+      files: uploadedFiles(req),
+      organizationId: employee.organizationId,
+      orderId: task.orderId,
+      taskId: task.id,
+      uploadedById: user.id,
+      purpose: "qa_reference",
+      clientVisible: false,
+    });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Rejection failed." });
   }
 });
 
@@ -173,7 +305,7 @@ employeeRouter.post("/orders/:id/transition", requireCsrf, async (req, res) => {
     if (!permittedOrderStages(user.role, order.workflowStage).includes(toStage)) throw new Error("Invalid transition.");
     await prisma.order.update({ where: { id: order.id }, data: { workflowStage: toStage, orderStatus: toStage === "completed" ? "completed" : order.orderStatus } });
     await prisma.orderStatusHistory.create({ data: { orderId: order.id, fromStage: order.workflowStage, toStage, actorId: user.id } });
-    const client = await prisma.clientProfile.findUnique({ where: { id: order.clientId }, include: { user: true } });
+    const client = await prisma.clientProfile.findUnique({ where: { id: order.clientId }, include: { user: { select: publicUserSelect } } });
     if (client) {
       await notifyUser({
         organizationId: employee.organizationId,
@@ -330,7 +462,7 @@ employeeRouter.post("/tasks/:id/attachments", requireCsrf, upload.single("file")
         taskId: task.id,
         purpose: String(req.body.purpose || "production"),
         category,
-        clientVisible: req.body.clientVisible === "1",
+        clientVisible: false,
         originalFilename: req.file.originalname,
         storedPath: req.file.path,
         fileSize: req.file.size,

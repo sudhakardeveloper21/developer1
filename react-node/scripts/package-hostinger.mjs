@@ -31,7 +31,8 @@ function copyDir(from, to) {
   for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
     const relative = path.relative(root, path.join(from, entry.name)).replaceAll("\\", "/");
     if (exclude.some((item) => relative === item || relative.startsWith(`${item}/`))) continue;
-    if (entry.name === ".env" || entry.name.startsWith(".env.")) continue;
+    if (entry.name === "qa-flow-brief.txt") continue;
+    if (entry.name === ".env" || (entry.name.startsWith(".env.") && entry.name !== ".env.example")) continue;
     const source = path.join(from, entry.name);
     const target = path.join(to, entry.name);
     if (entry.isDirectory()) copyDir(source, target);

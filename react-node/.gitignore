@@ -16,3 +16,4 @@ demo_credentials.local
 coverage/
 playwright-report/
 test-results/
+qa-screenshots/

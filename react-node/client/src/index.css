@@ -1,8 +1,193 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --color-brand: #163c6d;
+  --color-accent: #6e95d1;
+  --color-tint: #f6eded;
+  --color-deep: #102846;
+  --color-canvas: #f7f9fc;
+  --color-surface: #ffffff;
+  --color-ink: #0f172a;
+  --color-secondary: #64748b;
+  --color-muted: #64748b;
+  --color-line: #e2e8f0;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #dc2626;
+  --color-info: #2563eb;
+}
+
+:root {
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
 body {
   margin: 0;
-  font-family: Poppins, ui-sans-serif, system-ui, sans-serif;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  background: #f7f9fc;
+  color: #0f172a;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid #6e95d1;
+  outline-offset: 2px;
+}
+
+.pattern-navy {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 88% 12%, rgba(110, 149, 209, 0.28), transparent 34%),
+    linear-gradient(135deg, #102846 0%, #163c6d 58%, #1d4d86 100%);
+}
+
+.pattern-navy::before,
+.pattern-light::before,
+.pattern-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pattern-navy::before {
+  opacity: 0.22;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.55) 0.7px, transparent 0.8px),
+    repeating-linear-gradient(118deg, transparent 0 18px, rgba(110, 149, 209, 0.18) 18px 19px);
+  background-size: 18px 18px, auto;
+}
+
+.pattern-light {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(110, 149, 209, 0.16), transparent 36%),
+    linear-gradient(180deg, #ffffff 0%, #f6eded 100%);
+}
+
+.pattern-light::before {
+  opacity: 0.35;
+  background-image:
+    radial-gradient(#6e95d1 0.6px, transparent 0.7px),
+    repeating-radial-gradient(circle at 80% 20%, transparent 0 14px, rgba(22, 60, 109, 0.08) 14px 15px);
+  background-size: 16px 16px, auto;
+}
+
+.pattern-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.pattern-card::before {
+  opacity: 0.18;
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 22px, rgba(22, 60, 109, 0.12) 22px 23px),
+    repeating-linear-gradient(0deg, transparent 0 22px, rgba(110, 149, 209, 0.1) 22px 23px);
+}
+
+.pattern-wave::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 80px;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='80' viewBox='0 0 240 80'%3E%3Cpath d='M0 48c30-18 50-18 80 0s50 18 80 0 50-18 80 0' fill='none' stroke='%236E95D1' stroke-opacity='0.35' stroke-width='1.2'/%3E%3Cpath d='M0 62c30-14 50-14 80 0s50 14 80 0 50-14 80 0' fill='none' stroke='%23ffffff' stroke-opacity='0.18' stroke-width='1.2'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-position: bottom;
+}
+
+.modal-enter {
+  animation: modal-in 160ms ease-out;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.card-hover {
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.card-hover:hover {
+  transform: translateY(-1px);
+  border-color: #c9d7ea;
+  box-shadow: 0 10px 24px rgba(16, 40, 70, 0.06);
+}
+
+.birthday-banner {
+  background:
+    radial-gradient(circle at 88% 12%, rgba(246, 237, 237, 0.22), transparent 34%),
+    linear-gradient(135deg, #102846 0%, #163c6d 52%, #6e95d1 140%);
+}
+
+.birthday-copy {
+  animation: birthday-in 420ms ease-out;
+}
+
+.birthday-confetti {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.birthday-confetti span {
+  position: absolute;
+  top: -8px;
+  width: 6px;
+  height: 10px;
+  border-radius: 1px;
   background: #f6eded;
-  color: #172334;
+  opacity: 0.7;
+  animation: birthday-fall 1.8s ease-out 1;
+}
+
+.birthday-confetti span:nth-child(odd) {
+  background: #6e95d1;
+}
+
+@keyframes birthday-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes birthday-fall {
+  from { transform: translateY(0) rotate(0deg); opacity: 0.8; }
+  to { transform: translateY(120px) rotate(18deg); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

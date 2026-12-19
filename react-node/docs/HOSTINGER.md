@@ -34,7 +34,6 @@ Verified from Hostinger documentation on 19 December 2026:
 - `DB_USER`
 - `DB_PASSWORD`
 - `SESSION_SECRET`
-- `CSRF_SECRET`
 - `STOREFRONT_ORGANIZATION_NAME=urban nexus`
 - `DEMO_ORGANIZATION_NAME=Content Club Demo`
 - `SMTP_HOST`
@@ -47,6 +46,18 @@ Verified from Hostinger documentation on 19 December 2026:
 - `COOKIE_SECURE=true`
 
 `DB_HOST` must come from hPanel. Local development uses `127.0.0.1`.
+
+Prisma uses `DATABASE_URL` internally. The application builds that URL from `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. CSRF uses a session token. `CSRF_SECRET` is not required.
+
+## Database transfer
+
+1. Back up the local MySQL database and verify the dump.
+2. Create the Hostinger database and user in hPanel.
+3. Import the verified dump if the target database is empty, preserving IDs, password hashes and `_prisma_migrations`.
+4. If the target already has schema only, do not also import a full dump without comparing migration history.
+5. Copy `storage/private` to the persistent upload directory.
+6. Do not run `prisma migrate reset` or seed demo data into production.
+7. Compare record counts and payment totals after import.
 
 ## Storefront ownership
 

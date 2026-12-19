@@ -30,6 +30,10 @@ react-node/backups/
 react-node/*.dump
 react-node/*.backup
 react-node/demo_credentials.local
+.cursor/
+react-node/qa-screenshots/
+react-node/playwright-report/
+react-node/test-results/
 
 # Python environment
 .venv/

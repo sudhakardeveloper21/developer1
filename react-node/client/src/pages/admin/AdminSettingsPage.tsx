@@ -1,35 +1,41 @@
 import { FormEvent, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api";
-import { ErrorState } from "../../components/ErrorState";
-import { LoadingState } from "../../components/LoadingState";
+import { Button, Card, ErrorState, Field, Input, LoadingState, PageHeader } from "../../components/ui";
+import { FormModal } from "../../components/FormModal";
 
 export function AdminSettingsPage() {
   const query = useQuery({ queryKey: ["admin-settings"], queryFn: () => api<any>("/api/admin/settings") });
-  const [message, setMessage] = useState("");
+  const [open, setOpen] = useState(false);
   if (query.isLoading) return <LoadingState />;
   if (query.error) return <ErrorState message={(query.error as Error).message} />;
   const organization = query.data.organization;
 
   async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
     const form = new FormData(event.currentTarget);
     await api("/api/admin/settings", {
       method: "POST",
       body: JSON.stringify({ contactEmail: form.get("contactEmail"), contactPhone: form.get("contactPhone") }),
     });
-    setMessage("Settings saved.");
+    setOpen(false);
+    await query.refetch();
   }
 
   return (
-    <form className="rounded-3xl bg-white p-6" onSubmit={save}>
-      <h1 className="text-3xl font-semibold text-[#163C6D]">Settings</h1>
-      <p className="mt-2 text-sm">{organization?.name}</p>
-      <p className="mt-1 text-sm text-[#475569]">Storefront role: {organization?.storefrontRole || "none"}</p>
-      {message ? <p className="mt-3 text-sm">{message}</p> : null}
-      <input name="contactEmail" defaultValue={organization?.contactEmail} placeholder="Contact email" className="mt-4 w-full rounded-xl border px-3 py-2" />
-      <input name="contactPhone" defaultValue={organization?.contactPhone} placeholder="Contact phone" className="mt-4 w-full rounded-xl border px-3 py-2" />
-      <button className="mt-4 rounded-full bg-[#163C6D] px-4 py-2 text-sm text-white">Save settings</button>
-    </form>
+    <section className="space-y-6">
+      <PageHeader title="Settings" description={`${organization?.name || ""} · Storefront role: ${organization?.storefrontRole || "none"}`} />
+      <Card>
+        <h2 className="text-sm font-semibold">Organization contact</h2>
+        <dl className="mt-4 grid gap-3 text-sm">
+          <div><dt className="text-xs uppercase text-[#64748B]">Contact email</dt><dd>{organization?.contactEmail || "—"}</dd></div>
+          <div><dt className="text-xs uppercase text-[#64748B]">Contact phone</dt><dd>{organization?.contactPhone || "—"}</dd></div>
+        </dl>
+        <Button className="mt-4" variant="secondary" onClick={() => setOpen(true)}>Edit organization settings</Button>
+      </Card>
+      <FormModal open={open} title="Edit organization settings" onClose={() => setOpen(false)} onSubmit={save}>
+        <Field label="Contact email"><Input name="contactEmail" defaultValue={organization?.contactEmail} placeholder="Contact email" /></Field>
+        <Field label="Contact phone"><Input name="contactPhone" defaultValue={organization?.contactPhone} placeholder="Contact phone" /></Field>
+      </FormModal>
+    </section>
   );
 }

@@ -1,50 +1,52 @@
 import { FormEvent, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, download } from "../../api";
-import { EmptyState } from "../../components/EmptyState";
-import { ErrorState } from "../../components/ErrorState";
-import { LoadingState } from "../../components/LoadingState";
+import { Button, Card, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, Textarea } from "../../components/ui";
+import { FormModal } from "../../components/FormModal";
+import { useToast } from "../../components/Toast";
 
 export function ClientDeliverablesPage() {
   const queryClient = useQueryClient();
-  const [message, setMessage] = useState("");
+  const toast = useToast();
+  const [reviseId, setReviseId] = useState("");
   const query = useQuery({ queryKey: ["client-deliverables"], queryFn: () => api<{ rows: any[] }>("/api/client/deliverables") });
   if (query.isLoading) return <LoadingState />;
   if (query.error) return <ErrorState message={(query.error as Error).message} />;
   const rows = query.data?.rows || [];
 
-  async function revise(event: FormEvent<HTMLFormElement>, publicId: string) {
-    event.preventDefault();
+  async function revise(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
-    try {
-      await api(`/api/client/deliverables/${publicId}/revision`, { method: "POST", body: JSON.stringify({ feedback: form.get("feedback") }) });
-      setMessage("Revision requested.");
-      await queryClient.invalidateQueries({ queryKey: ["client-deliverables"] });
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Revision failed.");
-    }
+    await api(`/api/client/deliverables/${reviseId}/revision`, { method: "POST", body: JSON.stringify({ feedback: form.get("feedback") }) });
+    toast("Revision requested.");
+    setReviseId("");
+    await queryClient.invalidateQueries({ queryKey: ["client-deliverables"] });
   }
 
   return (
     <section>
-      <h1 className="text-3xl font-semibold text-[#163C6D]">Deliverables</h1>
-      {message ? <p className="mt-3 text-sm">{message}</p> : null}
+      <PageHeader title="Deliverables" description="Preview, download, approve or request revisions on released files." />
       {rows.length === 0 ? <EmptyState title="No deliverables" message="Released files will appear here." /> : (
-        <ul className="mt-6 space-y-3">
+        <div className="grid gap-4 md:grid-cols-2">
           {rows.map((row) => (
-            <li key={row.publicId} className="rounded-3xl bg-white p-5">
-              <div className="flex items-center justify-between">
-                <span>{row.title}</span>
-                <button className="rounded-full bg-[#163C6D] px-4 py-2 text-sm text-white" onClick={() => download(`/api/client/deliverables/${row.publicId}/download`, row.originalFilename || row.publicId)}>Download</button>
+            <Card key={row.publicId}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold">{row.title}</p>
+                  <p className="text-xs text-[#64748B]">{row.originalFilename || row.publicId}</p>
+                </div>
+                <StatusBadge value={row.releaseStatus || row.status} />
               </div>
-              <form className="mt-3 flex flex-col gap-2 md:flex-row" onSubmit={(event) => revise(event, row.publicId)}>
-                <input name="feedback" required placeholder="Revision feedback" className="flex-1 rounded-xl border px-3 py-2 text-sm" />
-                <button className="rounded-full border px-4 py-2 text-sm">Request revision</button>
-              </form>
-            </li>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button onClick={() => download(`/api/client/deliverables/${row.publicId}/download`, row.originalFilename || row.publicId)}>Download</Button>
+                <Button variant="secondary" onClick={() => setReviseId(row.publicId)}>Request revision</Button>
+              </div>
+            </Card>
           ))}
-        </ul>
+        </div>
       )}
+      <FormModal open={Boolean(reviseId)} title="Request revision" onClose={() => setReviseId("")} onSubmit={revise} submitLabel="Send feedback">
+        <Textarea name="feedback" required placeholder="Revision feedback" />
+      </FormModal>
     </section>
   );
 }
