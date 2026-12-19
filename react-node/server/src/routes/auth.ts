@@ -1,0 +1,242 @@
+import crypto from "node:crypto";
+import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
+import { z } from "zod";
+import { prisma } from "../db.js";
+import { hashPassword, needsRehash, verifyPassword } from "../auth/passwords.js";
+import { portalForRole } from "../auth/permissions.js";
+import { requireAuth, requireCsrf } from "../middleware/auth.js";
+import { currentUser } from "../types.js";
+import { issueOtp, verifyOtp } from "../services/otp.js";
+import { hashToken } from "../services/subscriptions.js";
+import { logActivity } from "../services/activity.js";
+import { sendMail } from "../services/mail.js";
+import { organizationIdFor } from "../services/org.js";
+import { classifyUpload, upload } from "../services/files.js";
+import fs from "node:fs";
+
+export const authRouter = Router();
+const loginLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === "production" ? 20 : 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+authRouter.get("/csrf", (req, res) => {
+  if (!req.session.csrfToken) req.session.csrfToken = crypto.randomBytes(24).toString("hex");
+  res.json({ csrfToken: req.session.csrfToken });
+});
+
+authRouter.get("/me", (req, res) => {
+  try {
+    const user = currentUser(req);
+    res.json({
+      id: user.id,
+      email: user.email,
+      name: `${user.firstName} ${user.lastName}`.trim() || user.email,
+      role: user.role,
+      portal: portalForRole(user.role),
+      company: user.clientProfile?.companyName || "",
+      phone: user.phone,
+    });
+  } catch {
+    res.status(401).json({ error: "Sign in required." });
+  }
+});
+
+authRouter.post("/login", loginLimit, requireCsrf, async (req, res) => {
+  const body = z.object({ email: z.string().email(), password: z.string().min(1), remember: z.boolean().optional() }).parse(req.body);
+  const user = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
+  if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
+    res.status(401).json({ error: "Invalid email or password." });
+    return;
+  }
+  if (user.accountStatus !== "ACTIVE" || !user.isActive) {
+    res.status(403).json({ error: "This account is not active." });
+    return;
+  }
+  if (needsRehash(user.passwordHash)) {
+    await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(body.password) } });
+  }
+  req.session.userId = user.id;
+  if (body.remember) req.session.cookie.maxAge = 1000 * 60 * 60 * 24 * 30;
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  await logActivity({ actorId: user.id, event: "login", message: user.email });
+  res.json({ portal: portalForRole(user.role) });
+});
+
+authRouter.post("/logout", requireCsrf, (req, res) => {
+  const userId = req.session.userId;
+  req.session.destroy(() => {
+    if (userId) void logActivity({ actorId: userId, event: "logout", message: "Signed out" });
+    res.json({ ok: true });
+  });
+});
+
+authRouter.post("/otp/request", loginLimit, requireCsrf, async (req, res) => {
+  try {
+    const body = z.object({ email: z.string().email() }).parse(req.body);
+    const result = await issueOtp(body.email, "login", req.sessionID);
+    req.session.otpChallengeId = result.challengeId || undefined;
+    res.json({ message: result.message });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Request failed." });
+  }
+});
+
+authRouter.post("/otp/resend", loginLimit, requireCsrf, async (req, res) => {
+  try {
+    const body = z.object({ email: z.string().email() }).parse(req.body);
+    const result = await issueOtp(body.email, "login", req.sessionID);
+    req.session.otpChallengeId = result.challengeId || undefined;
+    res.json({ message: result.message });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Request failed." });
+  }
+});
+
+authRouter.post("/otp/verify", loginLimit, requireCsrf, async (req, res) => {
+  try {
+    const body = z.object({ code: z.string().min(4) }).parse(req.body);
+    if (!req.session.otpChallengeId) throw new Error("Invalid or expired verification code.");
+    const userId = await verifyOtp(req.session.otpChallengeId, body.code, "login", req.sessionID);
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.accountStatus !== "ACTIVE") throw new Error("This account is not active.");
+    req.session.userId = user.id;
+    req.session.otpChallengeId = undefined;
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    res.json({ portal: portalForRole(user.role) });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Verification failed." });
+  }
+});
+
+authRouter.post("/password/forgot", loginLimit, requireCsrf, async (req, res) => {
+  try {
+    const body = z.object({ email: z.string().email() }).parse(req.body);
+    const result = await issueOtp(body.email, "password_reset", req.sessionID);
+    req.session.otpChallengeId = result.challengeId || undefined;
+    res.json({ message: result.message });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Request failed." });
+  }
+});
+
+authRouter.post("/password/resend", loginLimit, requireCsrf, async (req, res) => {
+  try {
+    const body = z.object({ email: z.string().email() }).parse(req.body);
+    const result = await issueOtp(body.email, "password_reset", req.sessionID);
+    req.session.otpChallengeId = result.challengeId || undefined;
+    res.json({ message: result.message });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Request failed." });
+  }
+});
+
+authRouter.post("/password/verify", loginLimit, requireCsrf, async (req, res) => {
+  try {
+    const body = z.object({ code: z.string().min(4) }).parse(req.body);
+    if (!req.session.otpChallengeId) throw new Error("Invalid or expired verification code.");
+    const userId = await verifyOtp(req.session.otpChallengeId, body.code, "password_reset", req.sessionID);
+    const grant = await prisma.passwordResetGrant.create({
+      data: { userId, sessionKey: req.sessionID, expiresAt: new Date(Date.now() + 15 * 60 * 1000) },
+    });
+    req.session.passwordResetGrantId = grant.id;
+    req.session.otpChallengeId = undefined;
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Verification failed." });
+  }
+});
+
+authRouter.post("/password/reset", requireCsrf, async (req, res) => {
+  try {
+    const body = z.object({ password: z.string().min(8) }).parse(req.body);
+    const grantId = req.session.passwordResetGrantId;
+    if (!grantId) throw new Error("Password reset is not authorized.");
+    const grant = await prisma.passwordResetGrant.findUnique({ where: { id: grantId } });
+    if (!grant || grant.consumedAt || grant.expiresAt < new Date() || grant.sessionKey !== req.sessionID) {
+      throw new Error("Password reset is not authorized.");
+    }
+    await prisma.user.update({ where: { id: grant.userId }, data: { passwordHash: await hashPassword(body.password) } });
+    await prisma.passwordResetGrant.update({ where: { id: grant.id }, data: { consumedAt: new Date() } });
+    req.session.passwordResetGrantId = undefined;
+    await logActivity({ actorId: grant.userId, event: "password_reset", message: "Password reset" });
+    const user = await prisma.user.findUnique({ where: { id: grant.userId } });
+    if (user) await sendMail(user.email, "Content Club — Your Password Was Changed", "Your Content Club password was changed.");
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Reset failed." });
+  }
+});
+
+authRouter.post("/activate", requireCsrf, async (req, res) => {
+  const body = z.object({ token: z.string().min(20), password: z.string().min(8) }).parse(req.body);
+  const invitation = await prisma.accountInvitation.findUnique({ where: { tokenHash: hashToken(body.token) } });
+  if (!invitation || invitation.consumedAt || invitation.expiresAt < new Date()) {
+    res.status(400).json({ error: "This activation link is invalid or expired." });
+    return;
+  }
+  await prisma.user.update({
+    where: { id: invitation.userId },
+    data: { passwordHash: await hashPassword(body.password), accountStatus: "ACTIVE", isActive: true, emailVerified: true },
+  });
+  await prisma.accountInvitation.update({ where: { id: invitation.id }, data: { consumedAt: new Date() } });
+  await prisma.subscriptionApplication.updateMany({
+    where: { client: { userId: invitation.userId } },
+    data: { status: "activated", activatedAt: new Date() },
+  });
+  await prisma.subscription.updateMany({
+    where: { client: { userId: invitation.userId }, status: "pending" },
+    data: { status: "active" },
+  });
+  res.json({ ok: true });
+});
+
+authRouter.post("/profile", requireAuth, requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  const body = z.object({
+    firstName: z.string().min(1),
+    lastName: z.string().optional(),
+    phone: z.string().optional(),
+  }).parse(req.body);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { firstName: body.firstName, lastName: body.lastName || "", phone: body.phone || "" },
+  });
+  res.json({ ok: true });
+});
+
+authRouter.post("/profile/image", requireAuth, requireCsrf, upload.single("file"), async (req, res) => {
+  try {
+    const user = currentUser(req);
+    if (!req.file) throw new Error("No file selected.");
+    classifyUpload(req.file.originalname, req.file.size);
+    if (user.profileImage && fs.existsSync(user.profileImage)) fs.unlinkSync(user.profileImage);
+    await prisma.user.update({ where: { id: user.id }, data: { profileImage: req.file.path } });
+    res.json({ ok: true, profileImage: `/api/files/profile/${user.id}` });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Upload failed." });
+  }
+});
+
+authRouter.post("/profile/image/remove", requireAuth, requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  if (user.profileImage && fs.existsSync(user.profileImage)) fs.unlinkSync(user.profileImage);
+  await prisma.user.update({ where: { id: user.id }, data: { profileImage: null } });
+  res.json({ ok: true });
+});
+
+authRouter.post("/password/change", requireAuth, requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  const body = z.object({ currentPassword: z.string().min(1), password: z.string().min(8) }).parse(req.body);
+  if (!(await verifyPassword(body.currentPassword, user.passwordHash))) {
+    res.status(400).json({ error: "Current password is incorrect." });
+    return;
+  }
+  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(body.password) } });
+  await logActivity({ organizationId: organizationIdFor(user), actorId: user.id, event: "password_reset", message: "Password changed" });
+  await sendMail(user.email, "Content Club — Your password was changed", "Your Content Club password was changed.");
+  res.json({ ok: true });
+});

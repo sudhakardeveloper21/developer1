@@ -1,0 +1,101 @@
+# Hostinger managed Node.js deployment
+
+Target: Hostinger managed Node.js hosting, no VPS. Use Node.js 24 LTS.
+
+Verified from Hostinger documentation on 19 December 2026:
+
+- Node.js 18, 20, 22 and 24 are supported. Use 24.
+- Managed hosting provides MySQL. PostgreSQL is not hosted on these plans.
+- Connect with host `127.0.0.1` unless hPanel shows a different MySQL hostname. Do not hardcode a production hostname in source.
+- Build command must finish. Use `npm run build`.
+- Entry file must be JavaScript. Use `dist/server/src/index.js`.
+- The app must listen on `process.env.PORT`.
+- Environment variables are set in hPanel and persist across deploys.
+- Cron jobs are supported, run in UTC, and stop after 30 minutes.
+
+## Prepared Hostinger settings
+
+- Application root: `react-node`
+- Node.js version: 24
+- Install command: `npm install`
+- Build command: `npm run build`
+- Start command: `npm start`
+- Entry file: `dist/server/src/index.js`
+- After first deploy: `npm run db:migrate` then `npm run db:storefront-roles`
+
+## Required production environment variables
+
+- `NODE_ENV=production`
+- `PORT` (provided by Hostinger)
+- `APP_URL` (the public HTTPS URL)
+- `DB_HOST`
+- `DB_PORT=3306`
+- `DB_NAME`
+- `DB_USER`
+- `DB_PASSWORD`
+- `SESSION_SECRET`
+- `CSRF_SECRET`
+- `STOREFRONT_ORGANIZATION_NAME=urban nexus`
+- `DEMO_ORGANIZATION_NAME=Content Club Demo`
+- `SMTP_HOST`
+- `SMTP_PORT`
+- `SMTP_USER`
+- `SMTP_PASSWORD`
+- `SMTP_FROM`
+- `UPLOAD_DIR`
+- `PUBLIC_UPLOAD_DIR`
+- `COOKIE_SECURE=true`
+
+`DB_HOST` must come from hPanel. Local development uses `127.0.0.1`.
+
+## Storefront ownership
+
+Public requests with a real email go to the organization named by `STOREFRONT_ORGANIZATION_NAME` and marked `storefront_role=business`.
+
+Public requests with a demo-domain email go to `DEMO_ORGANIZATION_NAME` and marked `storefront_role=demo`.
+
+The app never selects the first organization.
+
+## GitHub integration
+
+1. Keep Django on `main`.
+2. Deploy from `react-node-migration` only after owner approval.
+3. Set the Hostinger application root to `react-node`.
+4. Do not upload `.env`, `demo_credentials.local`, `storage/private` or database dumps.
+
+## ZIP upload
+
+1. From `react-node`, run `npm run package:hostinger`. The ZIP is written to `%USERPROFILE%\ContentClubBackup\content-club-react-node-hostinger.zip` and excludes secrets, uploads and build output.
+2. Upload the ZIP.
+3. Set environment variables in hPanel.
+4. Run install, build, migrate, then start.
+
+## Private files
+
+Contracts and deliverables must live in `UPLOAD_DIR`, outside the build output. Copy existing files from the local `storage/private` archive after deploy if Hostinger provides a persistent private directory.
+
+## Backup and restore
+
+```powershell
+npm.cmd run db:backup
+npm.cmd run db:restore -- C:\path\to\backup.sql
+```
+
+Keep dumps outside the repository.
+
+## Rollback
+
+1. Keep the previous Hostinger build and the latest MySQL dump.
+2. Restore the dump with `db:restore` if schema or data changed.
+3. Redeploy the previous approved commit.
+4. Confirm `/api/health` returns `ok` and `database: up`.
+
+## Still requires hPanel verification
+
+- Persistent private upload directory outside `hbuilds` / `public_html`
+- Exact MySQL hostname and version on the plan
+- SMTP egress to Gmail
+- HTTPS certificate and reverse-proxy headers
+- Whether GitHub integration uses the repository root or `react-node`
+
+Do not deploy until those checks pass and the owner approves.

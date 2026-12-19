@@ -1,0 +1,720 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  STUDIO_MANAGER
+  SALES_EXECUTIVE
+  ACCOUNT_MANAGER
+  PRODUCER
+  QUALITY_ANALYST
+  CLIENT
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING
+}
+
+model Organization {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  status       String   @default("active")
+  contactEmail String   @default("") @map("contact_email")
+  contactPhone String   @default("") @map("contact_phone")
+  storefrontRole String @default("none") @map("storefront_role")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  administrators AdministratorProfile[]
+  employees      EmployeeProfile[]
+  clients        ClientProfile[]
+  leads          Lead[]
+  applications   SubscriptionApplication[]
+  subscriptions  Subscription[]
+  orders         Order[]
+  tasks          Task[]
+  payments       PaymentRecord[]
+  contracts      Contract[]
+  notifications  InAppNotification[]
+  activityLogs   ActivityLog[]
+  attachments    Attachment[]
+
+  @@map("organizations")
+}
+
+model User {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  passwordHash  String        @default("") @map("password_hash")
+  firstName     String        @default("") @map("first_name")
+  lastName      String        @default("") @map("last_name")
+  phone         String        @default("")
+  profileImage  String?       @map("profile_image")
+  role          UserRole
+  accountStatus AccountStatus @default(PENDING) @map("account_status")
+  emailVerified Boolean       @default(false) @map("email_verified")
+  isActive      Boolean       @default(true) @map("is_active")
+  lastLoginAt   DateTime?     @map("last_login_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  administratorProfile AdministratorProfile?
+  employeeProfile      EmployeeProfile?
+  clientProfile        ClientProfile?
+  invitations          AccountInvitation[]
+  passwordResetGrants  PasswordResetGrant[]
+  otpChallenges        OtpChallenge[]
+  notifications        InAppNotification[]
+  comments             TaskComment[]
+
+  @@index([role, accountStatus])
+  @@map("users")
+}
+
+model AdministratorProfile {
+  id                String       @id @default(uuid())
+  userId            String       @unique @map("user_id")
+  organizationId    String       @map("organization_id")
+  department        String       @default("")
+  administratorRole String       @default("") @map("administrator_role")
+  notes             String       @db.Text
+  user              User         @relation(fields: [userId], references: [id])
+  organization      Organization @relation(fields: [organizationId], references: [id])
+
+  @@map("administrator_profiles")
+}
+
+model EmployeeProfile {
+  id               String       @id @default(uuid())
+  userId           String       @unique @map("user_id")
+  organizationId   String       @map("organization_id")
+  publicId         String       @unique @map("public_id")
+  department       String       @default("")
+  designation      String       @default("")
+  employmentType   String       @default("") @map("employment_type")
+  reportingManagerId String?    @map("reporting_manager_id")
+  joiningDate      DateTime?    @map("joining_date") @db.Date
+  workLocation     String       @default("") @map("work_location")
+  skills           String       @db.Text
+  availability     String       @default("")
+  employmentStatus String       @default("active") @map("employment_status")
+  user             User         @relation(fields: [userId], references: [id])
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  reportingManager EmployeeProfile? @relation("EmployeeReports", fields: [reportingManagerId], references: [id])
+  directReports    EmployeeProfile[] @relation("EmployeeReports")
+  assignedTasks    Task[]
+  producedOrders   Order[]      @relation("ProducerOrders")
+  managedOrders    Order[]      @relation("AccountManagerOrders")
+  managedClients   ClientProfile[]
+  managedSubscriptions Subscription[]
+  timeLogs         TimeLog[]
+  creditLogs       CreditLog[]
+
+  @@map("employee_profiles")
+}
+
+model ClientProfile {
+  id             String       @id @default(uuid())
+  userId         String       @unique @map("user_id")
+  organizationId String       @map("organization_id")
+  publicId       String       @unique @map("public_id")
+  companyName    String       @map("company_name")
+  industry       String       @default("")
+  website        String       @default("")
+  companySize    String       @default("") @map("company_size")
+  designation    String       @default("")
+  whatsapp       String       @default("")
+  address        String       @db.Text
+  city           String       @default("")
+  state          String       @default("")
+  country        String       @default("India")
+  postalCode     String       @default("") @map("postal_code")
+  billingAddress String       @map("billing_address") @db.Text
+  gstNumber      String       @default("") @map("gst_number")
+  clientType     String       @default("business") @map("client_type")
+  assignedAccountManagerId String? @map("assigned_account_manager_id")
+  accountStatus  String       @default("active") @map("account_status")
+  joiningDate    DateTime?    @map("joining_date") @db.Date
+  notes          String       @db.Text
+  user           User         @relation(fields: [userId], references: [id])
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  assignedAccountManager EmployeeProfile? @relation(fields: [assignedAccountManagerId], references: [id])
+  subscriptions  Subscription[]
+  orders         Order[]
+  tasks          Task[]
+  payments       PaymentRecord[]
+  contracts      Contract[]
+  applications   SubscriptionApplication[]
+
+  @@map("client_profiles")
+}
+
+model AccountInvitation {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  tokenHash  String    @unique @map("token_hash")
+  purpose    String
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  invitedById String?  @map("invited_by_id")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  user       User      @relation(fields: [userId], references: [id])
+
+  @@map("account_invitations")
+}
+
+model PasswordResetGrant {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  sessionKey String    @default("") @map("session_key")
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  user       User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, consumedAt])
+  @@map("password_reset_grants")
+}
+
+model OtpChallenge {
+  id            String    @id @default(uuid())
+  email         String
+  userId        String?   @map("user_id")
+  purpose       String
+  otpDigest     String    @map("otp_digest")
+  expiresAt     DateTime  @map("expires_at")
+  attemptCount  Int       @default(0) @map("attempt_count")
+  sessionKey    String    @default("") @map("session_key")
+  lastSentAt    DateTime  @default(now()) @map("last_sent_at")
+  consumedAt    DateTime? @map("consumed_at")
+  invalidatedAt DateTime? @map("invalidated_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  user          User?     @relation(fields: [userId], references: [id])
+
+  @@index([email, purpose])
+  @@map("otp_challenges")
+}
+
+model Service {
+  id                 String    @id @default(uuid())
+  slug               String    @unique
+  name               String
+  description        String    @db.Text
+  status             String    @default("active")
+  publicationStatus  String    @default("published") @map("publication_status")
+  homepageVisible    Boolean   @default(true) @map("homepage_visible")
+  imagePath          String    @default("") @map("image_path")
+  sortOrder          Int       @default(0) @map("sort_order")
+  packages           Package[]
+  orders             Order[]
+  tasks              Task[]
+  applications       SubscriptionApplication[]
+
+  @@map("services")
+}
+
+model Package {
+  id                 String    @id @default(uuid())
+  serviceId          String    @map("service_id")
+  slug               String
+  name               String
+  description        String    @db.Text
+  shortDescription   String    @default("") @map("short_description")
+  basePrice          Decimal   @map("base_price") @db.Decimal(12, 2)
+  promotionalPrice   Decimal?  @map("promotional_price") @db.Decimal(12, 2)
+  compareAtPrice     Decimal?  @map("compare_at_price") @db.Decimal(12, 2)
+  gstRate            Decimal   @default(18) @map("gst_rate") @db.Decimal(5, 2)
+  status             String    @default("active")
+  publicationStatus  String    @default("draft") @map("publication_status")
+  billingType        String    @default("one_time") @map("billing_type")
+  billingInterval    String    @default("") @map("billing_interval")
+  subscriptionMonths Int       @default(0) @map("subscription_months")
+  turnaroundDays     Int       @default(0) @map("turnaround_days")
+  revisionsIncluded  Int       @default(0) @map("revisions_included")
+  aiCreditBudget     Int       @default(0) @map("ai_credit_budget")
+  taskAllowance      Int       @default(0) @map("task_allowance")
+  orderAllowance     Int       @default(0) @map("order_allowance")
+  badge              String    @default("")
+  featured           Boolean   @default(false)
+  homepageVisible    Boolean   @default(false) @map("homepage_visible")
+  ctaText            String    @default("Choose package") @map("cta_text")
+  terms              String    @db.Text
+  pricingNote        String    @default("") @map("pricing_note")
+  imagePath          String    @default("") @map("image_path")
+  isBundle           Boolean   @default(false) @map("is_bundle")
+  enquiryOnly        Boolean   @default(false) @map("enquiry_only")
+  sortOrder          Int       @default(0) @map("sort_order")
+  archivedAt         DateTime? @map("archived_at")
+  service            Service   @relation(fields: [serviceId], references: [id])
+  deliverables       PackageDeliverable[]
+  bundleComponents   BundleComponent[] @relation("BundleParent")
+  includedInBundles  BundleComponent[] @relation("BundleChild")
+  subscriptions      Subscription[]
+  orders             Order[]
+  applications       SubscriptionApplication[]
+
+  @@unique([serviceId, slug])
+  @@map("packages")
+}
+
+model PackageDeliverable {
+  id        String  @id @default(uuid())
+  packageId String  @map("package_id")
+  text      String
+  sortOrder Int     @default(0) @map("sort_order")
+  package   Package @relation(fields: [packageId], references: [id])
+
+  @@map("package_deliverables")
+}
+
+model BundleComponent {
+  id            String  @id @default(uuid())
+  bundleId      String  @map("bundle_id")
+  componentId   String  @map("component_id")
+  quantityLabel String  @default("") @map("quantity_label")
+  bundle        Package @relation("BundleParent", fields: [bundleId], references: [id])
+  component     Package @relation("BundleChild", fields: [componentId], references: [id])
+
+  @@unique([bundleId, componentId])
+  @@map("bundle_components")
+}
+
+model SequenceCounter {
+  name  String @id
+  value Int    @default(0)
+
+  @@map("sequence_counters")
+}
+
+model Lead {
+  id             String       @id @default(uuid())
+  publicId       String       @unique @map("public_id")
+  organizationId String       @map("organization_id")
+  name           String
+  email          String       @default("")
+  phone          String       @default("")
+  company        String       @default("")
+  source         String       @default("")
+  status         String       @default("new")
+  notes          String       @db.Text
+  assignedToId   String?      @map("assigned_to_id")
+  createdById    String?      @map("created_by_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  applications   SubscriptionApplication[]
+
+  @@map("leads")
+}
+
+model SubscriptionApplication {
+  id                       String        @id @default(uuid())
+  publicId                 String        @unique @map("public_id")
+  organizationId           String        @map("organization_id")
+  leadId                   String?       @map("lead_id")
+  fullName                 String        @map("full_name")
+  businessName             String        @default("") @map("business_name")
+  email                    String
+  whatsapp                 String        @default("")
+  industry                 String        @default("")
+  website                  String        @default("")
+  serviceId                String        @map("service_id")
+  packageId                String        @map("package_id")
+  priceSnapshot            Decimal       @map("price_snapshot") @db.Decimal(12, 2)
+  gstSnapshot              Decimal       @map("gst_snapshot") @db.Decimal(12, 2)
+  requirements             String        @db.Text
+  consentAt                DateTime?     @map("consent_at")
+  assignedToId             String?       @map("assigned_to_id")
+  adminNotes               String        @map("admin_notes") @db.Text
+  status                   String        @default("new")
+  clientId                 String?       @map("client_id")
+  subscriptionId           String?       @map("subscription_id")
+  confirmationEmailStatus  String        @default("pending") @map("confirmation_email_status")
+  confirmationEmailError   String        @default("") @map("confirmation_email_error")
+  activatedAt              DateTime?     @map("activated_at")
+  createdAt                DateTime      @default(now()) @map("created_at")
+  updatedAt                DateTime      @updatedAt @map("updated_at")
+  organization             Organization  @relation(fields: [organizationId], references: [id])
+  lead                     Lead?         @relation(fields: [leadId], references: [id])
+  service                  Service       @relation(fields: [serviceId], references: [id])
+  package                  Package       @relation(fields: [packageId], references: [id])
+  client                   ClientProfile? @relation(fields: [clientId], references: [id])
+  subscription             Subscription? @relation(fields: [subscriptionId], references: [id])
+
+  @@index([email, status])
+  @@map("subscription_applications")
+}
+
+model Subscription {
+  id                   String        @id @default(uuid())
+  publicId             String        @unique @map("public_id")
+  organizationId       String        @map("organization_id")
+  clientId             String        @map("client_id")
+  packageId            String        @map("package_id")
+  status               String        @default("pending")
+  startDate            DateTime?     @map("start_date") @db.Date
+  periodStart          DateTime?     @map("period_start") @db.Date
+  periodEnd            DateTime?     @map("period_end") @db.Date
+  renewalDate          DateTime?     @map("renewal_date") @db.Date
+  monthlyPieces        Int           @default(0) @map("monthly_pieces")
+  calendarStatus       String        @default("draft") @map("calendar_status")
+  calendarNotes        String        @map("calendar_notes") @db.Text
+  agreedPrice          Decimal       @default(0) @map("agreed_price") @db.Decimal(12, 2)
+  gstAmount            Decimal       @default(0) @map("gst_amount") @db.Decimal(12, 2)
+  billingInterval      String        @default("") @map("billing_interval")
+  packageSnapshotName  String        @default("") @map("package_snapshot_name")
+  deliverablesSnapshot Json          @map("deliverables_snapshot")
+  taskAllowance        Int           @default(0) @map("task_allowance")
+  orderAllowance       Int           @default(0) @map("order_allowance")
+  paymentStatus        String        @default("pending") @map("payment_status")
+  pricingNote          String        @default("") @map("pricing_note")
+  isDemo               Boolean       @default(false) @map("is_demo")
+  accountManagerId     String?       @map("account_manager_id")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  organization         Organization  @relation(fields: [organizationId], references: [id])
+  client               ClientProfile @relation(fields: [clientId], references: [id])
+  package              Package       @relation(fields: [packageId], references: [id])
+  accountManager       EmployeeProfile? @relation(fields: [accountManagerId], references: [id])
+  applications         SubscriptionApplication[]
+  payments             PaymentRecord[]
+
+  @@map("subscriptions")
+}
+
+model Order {
+  id                    String        @id @default(uuid())
+  publicId              String        @unique @map("public_id")
+  title                 String        @default("")
+  organizationId        String        @map("organization_id")
+  clientId              String        @map("client_id")
+  serviceId             String        @map("service_id")
+  packageId             String        @map("package_id")
+  packageSnapshotName   String        @default("") @map("package_snapshot_name")
+  packageSnapshotPrice  Decimal       @default(0) @map("package_snapshot_price") @db.Decimal(12, 2)
+  quantity              Int           @default(1)
+  workflowStage         String        @default("submitted") @map("workflow_stage")
+  lifecycleStage        String        @default("") @map("lifecycle_stage")
+  requirements          String        @db.Text
+  referenceLinks        String        @map("reference_links") @db.Text
+  priority              String        @default("medium")
+  subtotal              Decimal       @default(0) @db.Decimal(12, 2)
+  gstAmount             Decimal       @default(0) @map("gst_amount") @db.Decimal(12, 2)
+  total                 Decimal       @default(0) @db.Decimal(12, 2)
+  revisionsAllowed      Int           @default(0) @map("revisions_allowed")
+  revisionsUsed         Int           @default(0) @map("revisions_used")
+  turnaroundSnapshot    Int           @default(0) @map("turnaround_snapshot")
+  creditBudgetSnapshot  Int           @default(0) @map("credit_budget_snapshot")
+  deliverablesSnapshot  Json          @map("deliverables_snapshot")
+  briefSubmittedAt      DateTime?     @map("brief_submitted_at")
+  deliveredAt           DateTime?     @map("delivered_at")
+  approvedAt            DateTime?     @map("approved_at")
+  autoApproveOn         DateTime?     @map("auto_approve_on") @db.Date
+  upsellFollowUpOn      DateTime?     @map("upsell_follow_up_on") @db.Date
+  creditAlert           Boolean       @default(false) @map("credit_alert")
+  orderStatus           String        @default("pending") @map("order_status")
+  assignedProducerId    String?       @map("assigned_producer_id")
+  assignedAccountManagerId String?    @map("assigned_account_manager_id")
+  startDate             DateTime?     @map("start_date") @db.Date
+  expectedDeliveryDate  DateTime?     @map("expected_delivery_date") @db.Date
+  isDemo                Boolean       @default(false) @map("is_demo")
+  createdById           String?       @map("created_by_id")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+  organization          Organization  @relation(fields: [organizationId], references: [id])
+  client                ClientProfile @relation(fields: [clientId], references: [id])
+  service               Service       @relation(fields: [serviceId], references: [id])
+  package               Package       @relation(fields: [packageId], references: [id])
+  assignedProducer      EmployeeProfile? @relation("ProducerOrders", fields: [assignedProducerId], references: [id])
+  assignedAccountManager EmployeeProfile? @relation("AccountManagerOrders", fields: [assignedAccountManagerId], references: [id])
+  tasks                 Task[]
+  payments              PaymentRecord[]
+  deliverables          Deliverable[]
+  attachments           Attachment[]
+  statusHistory         OrderStatusHistory[]
+  timeLogs              TimeLog[]
+  creditLogs            CreditLog[]
+  revisionRequests      RevisionRequest[]
+
+  @@map("orders")
+}
+
+model OrderStatusHistory {
+  id        String   @id @default(uuid())
+  orderId   String   @map("order_id")
+  fromStage String   @default("") @map("from_stage")
+  toStage   String   @map("to_stage")
+  note      String   @default("")
+  actorId   String?  @map("actor_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  order     Order    @relation(fields: [orderId], references: [id])
+
+  @@map("order_status_history")
+}
+
+model Task {
+  id                   String        @id @default(uuid())
+  publicId             String        @unique @map("public_id")
+  organizationId       String        @map("organization_id")
+  orderId              String        @map("order_id")
+  clientId             String        @map("client_id")
+  assignedEmployeeId   String?       @map("assigned_employee_id")
+  serviceId            String        @map("service_id")
+  title                String
+  description          String        @db.Text
+  contentType          String        @default("") @map("content_type")
+  targetAudience       String        @map("target_audience") @db.Text
+  contentObjective     String        @map("content_objective") @db.Text
+  platform             String        @default("")
+  dimensions           String        @default("")
+  referenceLinks       String        @map("reference_links") @db.Text
+  brandGuidelines      String        @map("brand_guidelines") @db.Text
+  specialInstructions  String        @map("special_instructions") @db.Text
+  internalNotes        String        @map("internal_notes") @db.Text
+  priority             String        @default("medium")
+  status               String        @default("submitted")
+  expectedDeliveryDate DateTime?     @map("expected_delivery_date") @db.Date
+  createdById          String?       @map("created_by_id")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+  organization         Organization  @relation(fields: [organizationId], references: [id])
+  order                Order         @relation(fields: [orderId], references: [id])
+  client               ClientProfile @relation(fields: [clientId], references: [id])
+  service              Service       @relation(fields: [serviceId], references: [id])
+  assignedEmployee     EmployeeProfile? @relation(fields: [assignedEmployeeId], references: [id])
+  statusHistory        TaskStatusHistory[]
+  assignmentHistory    TaskAssignmentHistory[]
+  comments             TaskComment[]
+  attachments          Attachment[]
+
+  @@map("tasks")
+}
+
+model TaskStatusHistory {
+  id         String   @id @default(uuid())
+  taskId     String   @map("task_id")
+  fromStatus String   @default("") @map("from_status")
+  toStatus   String   @map("to_status")
+  note       String   @default("")
+  actorId    String?  @map("actor_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  task       Task     @relation(fields: [taskId], references: [id])
+
+  @@map("task_status_history")
+}
+
+model TaskAssignmentHistory {
+  id             String   @id @default(uuid())
+  taskId         String   @map("task_id")
+  fromEmployeeId String?  @map("from_employee_id")
+  toEmployeeId   String?  @map("to_employee_id")
+  actorId        String?  @map("actor_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  task           Task     @relation(fields: [taskId], references: [id])
+
+  @@map("task_assignment_history")
+}
+
+model TaskComment {
+  id        String   @id @default(uuid())
+  taskId    String   @map("task_id")
+  authorId  String   @map("author_id")
+  body      String   @db.Text
+  internal  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  task      Task     @relation(fields: [taskId], references: [id])
+  author    User     @relation(fields: [authorId], references: [id])
+
+  @@map("task_comments")
+}
+
+model Attachment {
+  id               String    @id @default(uuid())
+  organizationId   String?   @map("organization_id")
+  orderId          String?   @map("order_id")
+  taskId           String?   @map("task_id")
+  contractId       String?   @map("contract_id")
+  purpose          String    @default("task")
+  category         String    @default("document")
+  clientVisible    Boolean   @default(false) @map("client_visible")
+  ownerUserId      String?   @map("owner_user_id")
+  originalFilename String    @map("original_filename")
+  storedPath       String    @map("stored_path")
+  fileSize         Int       @map("file_size")
+  contentType      String    @default("") @map("content_type")
+  uploadedById     String?   @map("uploaded_by_id")
+  deletedAt        DateTime? @map("deleted_at")
+  uploadedAt       DateTime  @default(now()) @map("uploaded_at")
+  organization     Organization? @relation(fields: [organizationId], references: [id])
+  order            Order?    @relation(fields: [orderId], references: [id])
+  task             Task?     @relation(fields: [taskId], references: [id])
+  contract         Contract? @relation(fields: [contractId], references: [id])
+
+  @@map("attachments")
+}
+
+model Deliverable {
+  id            String   @id @default(uuid())
+  publicId      String   @unique @map("public_id")
+  orderId       String   @map("order_id")
+  title         String
+  version       Int      @default(1)
+  releaseStatus String   @default("draft") @map("release_status")
+  storedPath    String   @default("") @map("stored_path")
+  originalFilename String @default("") @map("original_filename")
+  clientVisible Boolean  @default(false) @map("client_visible")
+  uploadedById  String?  @map("uploaded_by_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  order         Order    @relation(fields: [orderId], references: [id])
+  revisions     RevisionRequest[]
+
+  @@map("deliverables")
+}
+
+model RevisionRequest {
+  id                     String      @id @default(uuid())
+  orderId                String      @map("order_id")
+  deliverableId          String      @map("deliverable_id")
+  requestedById          String?     @map("requested_by_id")
+  feedback               String      @db.Text
+  extraPurchaseRequested Boolean     @default(false) @map("extra_purchase_requested")
+  createdAt              DateTime    @default(now()) @map("created_at")
+  order                  Order       @relation(fields: [orderId], references: [id])
+  deliverable            Deliverable @relation(fields: [deliverableId], references: [id])
+
+  @@map("revision_requests")
+}
+
+model TimeLog {
+  id         String   @id @default(uuid())
+  orderId    String   @map("order_id")
+  employeeId String   @map("employee_id")
+  minutes    Int
+  note       String   @default("")
+  createdAt  DateTime @default(now()) @map("created_at")
+  order      Order    @relation(fields: [orderId], references: [id])
+  employee   EmployeeProfile @relation(fields: [employeeId], references: [id])
+
+  @@map("time_logs")
+}
+
+model CreditLog {
+  id         String   @id @default(uuid())
+  orderId    String   @map("order_id")
+  employeeId String?  @map("employee_id")
+  credits    Int
+  note       String   @default("")
+  createdAt  DateTime @default(now()) @map("created_at")
+  order      Order    @relation(fields: [orderId], references: [id])
+  employee   EmployeeProfile? @relation(fields: [employeeId], references: [id])
+
+  @@map("credit_logs")
+}
+
+model PaymentRecord {
+  id             String        @id @default(uuid())
+  publicId       String        @unique @map("public_id")
+  organizationId String        @map("organization_id")
+  orderId        String?       @map("order_id")
+  subscriptionId String?       @map("subscription_id")
+  clientId       String        @map("client_id")
+  baseAmount     Decimal       @default(0) @map("base_amount") @db.Decimal(12, 2)
+  gstAmount      Decimal       @default(0) @map("gst_amount") @db.Decimal(12, 2)
+  amount         Decimal       @db.Decimal(12, 2)
+  amountReceived Decimal       @default(0) @map("amount_received") @db.Decimal(12, 2)
+  proofPath      String        @default("") @map("proof_path")
+  isDemo         Boolean       @default(false) @map("is_demo")
+  status         String        @default("pending")
+  method         String        @default("")
+  reference      String        @default("")
+  dueDate        DateTime?     @map("due_date") @db.Date
+  recordedAt     DateTime?     @map("recorded_at")
+  notes          String        @db.Text
+  createdById    String?       @map("created_by_id")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  order          Order?        @relation(fields: [orderId], references: [id])
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
+  client         ClientProfile @relation(fields: [clientId], references: [id])
+
+  @@map("payment_records")
+}
+
+model Contract {
+  id               String        @id @default(uuid())
+  publicId         String        @unique @map("public_id")
+  organizationId   String        @map("organization_id")
+  clientId         String        @map("client_id")
+  orderId          String?       @map("order_id")
+  title            String
+  category         String        @default("")
+  version          Int           @default(1)
+  documentStatus   String        @default("") @map("document_status")
+  documentPath     String        @default("") @map("document_path")
+  acknowledgedAt   DateTime?     @map("acknowledged_at")
+  acknowledgedById String?       @map("acknowledged_by_id")
+  value            Decimal       @default(0) @db.Decimal(12, 2)
+  status           String        @default("draft")
+  startDate        DateTime?     @map("start_date") @db.Date
+  endDate          DateTime?     @map("end_date") @db.Date
+  notes            String        @db.Text
+  createdById      String?       @map("created_by_id")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+  organization     Organization  @relation(fields: [organizationId], references: [id])
+  client           ClientProfile @relation(fields: [clientId], references: [id])
+  attachments      Attachment[]
+
+  @@map("contracts")
+}
+
+model InAppNotification {
+  id              String       @id @default(uuid())
+  organizationId  String       @map("organization_id")
+  recipientId     String       @map("recipient_id")
+  workspace       String
+  notificationType String      @default("system") @map("notification_type")
+  title           String
+  message         String       @db.Text
+  actionUrl       String       @default("") @map("action_url")
+  relatedPublicId String       @default("") @map("related_public_id")
+  dedupeKey       String       @default("") @map("dedupe_key")
+  readAt          DateTime?    @map("read_at")
+  emailStatus     String       @default("skipped") @map("email_status")
+  emailError      String       @default("") @map("email_error")
+  emailSentAt     DateTime?    @map("email_sent_at")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  recipient       User         @relation(fields: [recipientId], references: [id])
+
+  @@map("in_app_notifications")
+}
+
+model ActivityLog {
+  id             String        @id @default(uuid())
+  organizationId String?       @map("organization_id")
+  actorId        String?       @map("actor_id")
+  event          String
+  message        String        @default("")
+  metadata       Json
+  createdAt      DateTime      @default(now()) @map("created_at")
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+
+  @@map("activity_logs")
+}
+
+model Session {
+  sid       String   @id
+  data      String   @db.Text
+  expiresAt DateTime @map("expires_at")
+
+  @@map("sessions")
+}

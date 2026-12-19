@@ -18,6 +18,18 @@ htmlcov/
 .env.*
 !.env.example
 demo_credentials.local
+react-node/.env
+react-node/.env.*
+!react-node/.env.example
+react-node/storage/private/
+react-node/storage/public/
+react-node/node_modules/
+react-node/dist/
+react-node/client/dist/
+react-node/backups/
+react-node/*.dump
+react-node/*.backup
+react-node/demo_credentials.local
 
 # Python environment
 .venv/

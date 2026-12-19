@@ -1,0 +1,1114 @@
+import crypto from "node:crypto";
+import { Router } from "express";
+import { z } from "zod";
+import { prisma } from "../db.js";
+import { requireAuth, requireCsrf, requirePermission, requireRole } from "../middleware/auth.js";
+import { currentUser, param } from "../types.js";
+import { requireOrganizationId } from "../services/org.js";
+import { approveApplication, hashToken, sendActivationEmail } from "../services/subscriptions.js";
+import { sendMail } from "../services/mail.js";
+import { nextPublicId } from "../services/ids.js";
+import { logActivity } from "../services/activity.js";
+import { notifyUser } from "../services/notify.js";
+import { permittedOrderStages } from "../services/workflow.js";
+import { classifyUpload, upload } from "../services/files.js";
+import { adminReport } from "../services/reports.js";
+import { csvBytes, pdfBytes } from "../reports/export.js";
+import { hashPassword } from "../auth/passwords.js";
+import { env } from "../config/env.js";
+import type { Prisma } from "@prisma/client";
+
+export const adminRouter = Router();
+adminRouter.use(requireAuth);
+adminRouter.use(requireRole("SUPER_ADMIN", "STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER"));
+
+function orgOf(req: Parameters<typeof currentUser>[0]) {
+  return requireOrganizationId(currentUser(req));
+}
+
+adminRouter.get("/summary", requirePermission("client.manage"), async (req, res) => {
+  const organizationId = orgOf(req);
+  const [clients, orders, tasks, payments, applications] = await Promise.all([
+    prisma.clientProfile.count({ where: { organizationId } }),
+    prisma.order.count({ where: { organizationId } }),
+    prisma.task.count({ where: { organizationId } }),
+    prisma.paymentRecord.findMany({ where: { organizationId } }),
+    prisma.subscriptionApplication.count({ where: { organizationId, status: "new" } }),
+  ]);
+  res.json({
+    clients,
+    orders,
+    tasks,
+    newRequests: applications,
+    received: payments.reduce((sum, row) => sum + Number(row.amountReceived), 0),
+    outstanding: payments.reduce((sum, row) => sum + Math.max(Number(row.amount) - Number(row.amountReceived), 0), 0),
+  });
+});
+
+adminRouter.get("/subscription-requests", requirePermission("client.manage"), async (req, res) => {
+  const rows = await prisma.subscriptionApplication.findMany({
+    where: { organizationId: orgOf(req) },
+    include: { package: true, client: true },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json({ rows });
+});
+
+adminRouter.get("/subscription-requests/:id", requirePermission("client.manage"), async (req, res) => {
+  const row = await prisma.subscriptionApplication.findFirst({
+    where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+    include: { package: true, service: true, lead: true, client: true, subscription: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/subscription-requests/:id/action", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const application = await prisma.subscriptionApplication.findFirst({
+      where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+    });
+    if (!application) throw new Error("Not found.");
+    const body = z.object({
+      action: z.enum(["note", "approve", "reject", "request_info", "resend", "retry_email"]),
+      adminNotes: z.string().optional(),
+      status: z.string().optional(),
+      validityDays: z.number().optional(),
+    }).parse(req.body);
+    if (body.action === "note" || body.action === "request_info") {
+      await prisma.subscriptionApplication.update({
+        where: { id: application.id },
+        data: {
+          adminNotes: body.adminNotes ?? application.adminNotes,
+          status: body.action === "request_info" ? "on_hold" : (body.status || application.status),
+        },
+      });
+      res.json({ ok: true });
+      return;
+    }
+    if (body.action === "reject") {
+      await prisma.subscriptionApplication.update({ where: { id: application.id }, data: { status: "rejected", adminNotes: body.adminNotes || application.adminNotes } });
+      res.json({ ok: true });
+      return;
+    }
+    if (body.action === "retry_email") {
+      const mail = await sendMail(application.email, "Subscription Request Received — Content Club", `Request ID: ${application.publicId}`);
+      await prisma.subscriptionApplication.update({
+        where: { id: application.id },
+        data: { confirmationEmailStatus: mail.status, confirmationEmailError: mail.error },
+      });
+      res.json({ status: mail.status, error: mail.error });
+      return;
+    }
+    if (body.action === "resend") {
+      if (!application.clientId) throw new Error("Approve the application before resending activation.");
+      const client = await prisma.clientProfile.findUnique({ where: { id: application.clientId } });
+      if (!client) throw new Error("Client not found.");
+      const token = crypto.randomBytes(32).toString("hex");
+      await prisma.accountInvitation.create({
+        data: { userId: client.userId, tokenHash: hashToken(token), purpose: "client", invitedById: user.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
+      });
+      const mail = await sendActivationEmail(application.email, application.publicId, token);
+      res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" ? `/activate/${token}` : undefined });
+      return;
+    }
+    const result = await approveApplication(application.publicId, user.id, body.validityDays || 30);
+    if (result.token) {
+      const mail = await sendActivationEmail(result.application.email, result.application.publicId, result.token);
+      res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" ? `/activate/${result.token}` : undefined });
+      return;
+    }
+    res.json({ ok: true, alreadyApproved: result.alreadyApproved });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Action failed." });
+  }
+});
+
+adminRouter.get("/subscriptions", requirePermission("client.manage"), async (req, res) => {
+  const rows = await prisma.subscription.findMany({
+    where: { organizationId: orgOf(req) },
+    include: { client: true, package: true },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json({ rows });
+});
+
+adminRouter.get("/subscriptions/:id", requirePermission("client.manage"), async (req, res) => {
+  const row = await prisma.subscription.findFirst({
+    where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+    include: { client: true, package: true, payments: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.get("/leads", requirePermission("client.manage"), async (req, res) => {
+  res.json({ rows: await prisma.lead.findMany({ where: { organizationId: orgOf(req) }, orderBy: { createdAt: "desc" } }) });
+});
+
+adminRouter.get("/leads/:id", requirePermission("client.manage"), async (req, res) => {
+  const row = await prisma.lead.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/leads", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  const body = z.object({ name: z.string().min(2), email: z.string().optional(), phone: z.string().optional(), company: z.string().optional(), notes: z.string().optional() }).parse(req.body);
+  const lead = await prisma.lead.create({
+    data: { publicId: await nextPublicId("LED"), organizationId: orgOf(req), name: body.name, email: body.email || "", phone: body.phone || "", company: body.company || "", notes: body.notes || "", createdById: user.id, source: "admin" },
+  });
+  await logActivity({ organizationId: orgOf(req), actorId: user.id, event: "lead_created", message: lead.publicId });
+  res.status(201).json(lead);
+});
+
+adminRouter.post("/leads/:id", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  const body = z.object({ status: z.string().optional(), notes: z.string().optional(), name: z.string().optional() }).parse(req.body);
+  const lead = await prisma.lead.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!lead) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json(await prisma.lead.update({ where: { id: lead.id }, data: body }));
+});
+
+adminRouter.get("/clients", requirePermission("client.manage"), async (req, res) => {
+  const rows = await prisma.clientProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: true }, orderBy: { companyName: "asc" } });
+  res.json({ rows });
+});
+
+adminRouter.get("/clients/:id", requirePermission("client.manage"), async (req, res) => {
+  const row = await prisma.clientProfile.findFirst({
+    where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+    include: { user: true, subscriptions: true, orders: true, payments: true, contracts: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/clients", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const body = z.object({ email: z.string().email(), fullName: z.string().min(2), companyName: z.string().min(1), phone: z.string().optional() }).parse(req.body);
+    const existing = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
+    if (existing) throw new Error("An account with this email already exists.");
+    const [firstName, ...rest] = body.fullName.split(" ");
+    const created = await prisma.user.create({
+      data: { email: body.email.toLowerCase(), firstName, lastName: rest.join(" "), phone: body.phone || "", role: "CLIENT", accountStatus: "PENDING", isActive: false },
+    });
+    const client = await prisma.clientProfile.create({
+      data: { userId: created.id, organizationId: orgOf(req), publicId: await nextPublicId("CLT"), companyName: body.companyName, address: "", billingAddress: "", notes: "" },
+    });
+    const token = crypto.randomBytes(32).toString("hex");
+    await prisma.accountInvitation.create({
+      data: { userId: created.id, tokenHash: hashToken(token), purpose: "client", invitedById: user.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
+    });
+    await sendMail(created.email, "Activate Your Content Club Account", `Create your password: ${env.appUrl}/activate/${token}`);
+    await logActivity({ organizationId: orgOf(req), actorId: user.id, event: "client_created", message: client.publicId });
+    res.status(201).json(client);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
+  }
+});
+
+adminRouter.post("/clients/:id", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  const client = await prisma.clientProfile.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!client) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const body = z.object({ companyName: z.string().optional(), industry: z.string().optional(), notes: z.string().optional(), gstNumber: z.string().optional(), city: z.string().optional() }).parse(req.body);
+  res.json(await prisma.clientProfile.update({ where: { id: client.id }, data: body }));
+});
+
+adminRouter.get("/employees", requirePermission("employee.manage"), async (req, res) => {
+  res.json({ rows: await prisma.employeeProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: true } }) });
+});
+
+adminRouter.get("/employees/:id", requirePermission("employee.manage"), async (req, res) => {
+  const row = await prisma.employeeProfile.findFirst({
+    where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+    include: { user: true, assignedTasks: true, producedOrders: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/employees/:id", requirePermission("employee.manage"), requireCsrf, async (req, res) => {
+  const employee = await prisma.employeeProfile.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!employee) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const body = z.object({
+    designation: z.string().optional(),
+    department: z.string().optional(),
+    employmentType: z.string().optional(),
+    workLocation: z.string().optional(),
+    skills: z.string().optional(),
+    availability: z.string().optional(),
+    employmentStatus: z.string().optional(),
+  }).parse(req.body);
+  res.json(await prisma.employeeProfile.update({ where: { id: employee.id }, data: body }));
+});
+
+adminRouter.post("/employees", requirePermission("employee.manage"), requireCsrf, async (req, res) => {
+  try {
+    const actor = currentUser(req);
+    const body = z.object({ email: z.string().email(), fullName: z.string().min(2), role: z.enum(["PRODUCER", "QUALITY_ANALYST", "ACCOUNT_MANAGER", "SALES_EXECUTIVE", "STUDIO_MANAGER"]), designation: z.string().optional() }).parse(req.body);
+    const existing = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
+    if (existing) throw new Error("An account with this email already exists.");
+    const [firstName, ...rest] = body.fullName.split(" ");
+    const created = await prisma.user.create({
+      data: { email: body.email.toLowerCase(), firstName, lastName: rest.join(" "), role: body.role, accountStatus: "PENDING", isActive: false },
+    });
+    const employee = await prisma.employeeProfile.create({
+      data: { userId: created.id, organizationId: orgOf(req), publicId: await nextPublicId("EMP"), designation: body.designation || "", skills: "" },
+    });
+    const token = crypto.randomBytes(32).toString("hex");
+    await prisma.accountInvitation.create({
+      data: { userId: created.id, tokenHash: hashToken(token), purpose: "employee", invitedById: actor.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
+    });
+    await sendMail(created.email, "Activate Your Content Club Account", `Create your password: ${env.appUrl}/activate/${token}`);
+    res.status(201).json(employee);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
+  }
+});
+
+adminRouter.get("/administrators", requirePermission("admin.manage"), async (req, res) => {
+  res.json({ rows: await prisma.administratorProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: true } }) });
+});
+
+adminRouter.get("/administrators/:id", requirePermission("admin.manage"), async (req, res) => {
+  const row = await prisma.administratorProfile.findFirst({
+    where: { id: param(req, "id"), organizationId: orgOf(req) },
+    include: { user: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/administrators/:id", requirePermission("admin.manage"), requireCsrf, async (req, res) => {
+  const admin = await prisma.administratorProfile.findFirst({ where: { id: param(req, "id"), organizationId: orgOf(req) } });
+  if (!admin) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const body = z.object({ department: z.string().optional(), notes: z.string().optional(), administratorRole: z.string().optional() }).parse(req.body);
+  res.json(await prisma.administratorProfile.update({ where: { id: admin.id }, data: body }));
+});
+
+adminRouter.post("/administrators", requirePermission("admin.manage"), requireCsrf, async (req, res) => {
+  try {
+    const actor = currentUser(req);
+    const body = z.object({ email: z.string().email(), fullName: z.string().min(2), role: z.enum(["SUPER_ADMIN", "STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER"]) }).parse(req.body);
+    const existing = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
+    if (existing) throw new Error("An account with this email already exists.");
+    const [firstName, ...rest] = body.fullName.split(" ");
+    const created = await prisma.user.create({
+      data: { email: body.email.toLowerCase(), firstName, lastName: rest.join(" "), role: body.role, accountStatus: "PENDING", isActive: false, passwordHash: await hashPassword(crypto.randomBytes(12).toString("hex")) },
+    });
+    const admin = await prisma.administratorProfile.create({
+      data: { userId: created.id, organizationId: orgOf(req), administratorRole: body.role, notes: "" },
+    });
+    const token = crypto.randomBytes(32).toString("hex");
+    await prisma.accountInvitation.create({
+      data: { userId: created.id, tokenHash: hashToken(token), purpose: "admin", invitedById: actor.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
+    });
+    await sendMail(created.email, "Activate Your Content Club Account", `Create your password: ${env.appUrl}/activate/${token}`);
+    res.status(201).json(admin);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
+  }
+});
+
+adminRouter.post("/users/:id/resend-invite", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  try {
+    const actor = currentUser(req);
+    const target = await prisma.user.findUnique({
+      where: { id: param(req, "id") },
+      include: { administratorProfile: true, employeeProfile: true, clientProfile: true },
+    });
+    const orgId = orgOf(req);
+    const targetOrg = target?.administratorProfile?.organizationId || target?.employeeProfile?.organizationId || target?.clientProfile?.organizationId;
+    if (!target || targetOrg !== orgId) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    const token = crypto.randomBytes(32).toString("hex");
+    const purpose = target.clientProfile ? "client" : target.employeeProfile ? "employee" : "admin";
+    await prisma.accountInvitation.create({
+      data: { userId: target.id, tokenHash: hashToken(token), purpose, invitedById: actor.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
+    });
+    const mail = await sendMail(target.email, "Activate Your Content Club Account", `Create your password: ${env.appUrl}/activate/${token}`);
+    res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" ? `/activate/${token}` : undefined });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invite failed." });
+  }
+});
+
+adminRouter.post("/users/:id/status", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  const actor = currentUser(req);
+  const target = await prisma.user.findUnique({
+    where: { id: param(req, "id") },
+    include: { administratorProfile: true, employeeProfile: true, clientProfile: true },
+  });
+  const orgId = orgOf(req);
+  const targetOrg = target?.administratorProfile?.organizationId || target?.employeeProfile?.organizationId || target?.clientProfile?.organizationId;
+  if (!target || targetOrg !== orgId) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  if (target.role === "SUPER_ADMIN" && req.body.active === false) {
+    res.status(403).json({ error: "Cannot deactivate Super Admin." });
+    return;
+  }
+  const active = Boolean(req.body.active);
+  await prisma.user.update({
+    where: { id: target.id },
+    data: { isActive: active, accountStatus: active ? "ACTIVE" : "INACTIVE" },
+  });
+  await logActivity({ organizationId: orgId, actorId: actor.id, event: "user_status_changed", message: target.email });
+  res.json({ ok: true });
+});
+
+adminRouter.get("/orders", requirePermission("order.manage"), async (req, res) => {
+  res.json({ rows: await prisma.order.findMany({ where: { organizationId: orgOf(req) }, include: { client: true, package: true }, orderBy: { createdAt: "desc" } }) });
+});
+
+adminRouter.get("/orders/:id", requirePermission("order.manage"), async (req, res) => {
+  const row = await prisma.order.findFirst({
+    where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+    include: { client: true, package: true, tasks: true, payments: true, deliverables: true, statusHistory: true, timeLogs: true, creditLogs: true, attachments: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row, nextStages: permittedOrderStages(currentUser(req).role, row.workflowStage) });
+});
+
+adminRouter.post("/orders", requirePermission("order.manage"), requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const body = z.object({ clientId: z.string(), packageSlug: z.string(), title: z.string().min(2), requirements: z.string().optional() }).parse(req.body);
+    const client = await prisma.clientProfile.findFirst({ where: { publicId: body.clientId, organizationId: orgOf(req) } });
+    const pkg = await prisma.package.findFirst({ where: { slug: body.packageSlug }, include: { deliverables: true } });
+    if (!client || !pkg) throw new Error("Client or package not found.");
+    const subscription = await prisma.subscription.findFirst({ where: { clientId: client.id, packageId: pkg.id }, orderBy: { createdAt: "desc" } });
+    const price = Number(subscription?.agreedPrice ?? pkg.basePrice);
+    const gst = Number(subscription?.gstAmount ?? (price * Number(pkg.gstRate) / 100));
+    const order = await prisma.order.create({
+      data: {
+        publicId: await nextPublicId("ORD"),
+        title: body.title,
+        organizationId: orgOf(req),
+        clientId: client.id,
+        serviceId: pkg.serviceId,
+        packageId: pkg.id,
+        packageSnapshotName: subscription?.packageSnapshotName || pkg.name,
+        packageSnapshotPrice: price,
+        requirements: body.requirements || "",
+        referenceLinks: "",
+        lifecycleStage: "requested",
+        subtotal: price,
+        gstAmount: gst,
+        total: price + gst,
+        revisionsAllowed: pkg.revisionsIncluded,
+        turnaroundSnapshot: pkg.turnaroundDays,
+        creditBudgetSnapshot: pkg.aiCreditBudget,
+        deliverablesSnapshot: pkg.deliverables.map((line) => line.text),
+        createdById: user.id,
+      },
+    });
+    res.status(201).json(order);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
+  }
+});
+
+adminRouter.post("/orders/:id/transition", requirePermission("order.manage"), requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const order = await prisma.order.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+    if (!order) throw new Error("Not found.");
+    const toStage = String(req.body.toStage || "");
+    if (!permittedOrderStages(user.role, order.workflowStage).includes(toStage)) throw new Error("Invalid transition.");
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { workflowStage: toStage, orderStatus: toStage === "completed" ? "completed" : order.orderStatus },
+    });
+    await prisma.orderStatusHistory.create({ data: { orderId: order.id, fromStage: order.workflowStage, toStage, note: String(req.body.note || ""), actorId: user.id } });
+    const client = await prisma.clientProfile.findUnique({ where: { id: order.clientId }, include: { user: true } });
+    if (client) {
+      await notifyUser({
+        organizationId: orgOf(req),
+        recipientId: client.userId,
+        workspace: "client",
+        title: "Order update",
+        message: `${order.publicId} moved to ${toStage.replace(/_/g, " ")}.`,
+        actionUrl: `/client/orders/${order.publicId}`,
+        relatedPublicId: order.publicId,
+        email: client.user.email,
+        emailSubject: "Order update — Content Club",
+      });
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Transition failed." });
+  }
+});
+
+adminRouter.post("/orders/:id", requirePermission("order.manage"), requireCsrf, async (req, res) => {
+  const order = await prisma.order.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!order) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const body = z.object({
+    title: z.string().optional(),
+    requirements: z.string().optional(),
+    priority: z.string().optional(),
+    lifecycleStage: z.string().optional(),
+    assignedProducerId: z.string().nullable().optional(),
+    assignedAccountManagerId: z.string().nullable().optional(),
+  }).parse(req.body);
+  res.json(await prisma.order.update({ where: { id: order.id }, data: body }));
+});
+
+adminRouter.get("/tasks", requirePermission("task.manage"), async (req, res) => {
+  res.json({ rows: await prisma.task.findMany({ where: { organizationId: orgOf(req) }, include: { client: true, assignedEmployee: { include: { user: true } } }, orderBy: { createdAt: "desc" } }) });
+});
+
+adminRouter.get("/tasks/:id", requirePermission("task.manage"), async (req, res) => {
+  const row = await prisma.task.findFirst({
+    where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+    include: { client: true, order: true, assignedEmployee: { include: { user: true } }, comments: { include: { author: true } }, attachments: true, statusHistory: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/tasks", requirePermission("task.manage"), requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const body = z.object({ orderId: z.string(), title: z.string().min(2), description: z.string().optional(), assignedEmployeeId: z.string().optional() }).parse(req.body);
+    const order = await prisma.order.findFirst({ where: { publicId: body.orderId, organizationId: orgOf(req) } });
+    if (!order) throw new Error("Order not found.");
+    const task = await prisma.task.create({
+      data: {
+        publicId: await nextPublicId("TSK"),
+        organizationId: orgOf(req),
+        orderId: order.id,
+        clientId: order.clientId,
+        serviceId: order.serviceId,
+        title: body.title,
+        description: body.description || "",
+        targetAudience: "",
+        contentObjective: "",
+        referenceLinks: "",
+        brandGuidelines: "",
+        specialInstructions: "",
+        internalNotes: "",
+        assignedEmployeeId: body.assignedEmployeeId || null,
+        createdById: user.id,
+      },
+    });
+    res.status(201).json(task);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
+  }
+});
+
+adminRouter.post("/tasks/:id/comments", requirePermission("task.manage"), requireCsrf, async (req, res) => {
+  const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!task) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const body = z.object({ body: z.string().min(1), internal: z.boolean().optional() }).parse(req.body);
+  res.status(201).json(await prisma.taskComment.create({
+    data: { taskId: task.id, authorId: currentUser(req).id, body: body.body, internal: Boolean(body.internal) },
+  }));
+});
+
+adminRouter.post("/attachments/:id/delete", requireCsrf, async (req, res) => {
+  const attachment = await prisma.attachment.findFirst({ where: { id: param(req, "id"), organizationId: orgOf(req), deletedAt: null } });
+  if (!attachment) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json(await prisma.attachment.update({ where: { id: attachment.id }, data: { deletedAt: new Date() } }));
+});
+
+adminRouter.post("/tasks/:id", requirePermission("task.manage"), requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!task) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const body = z.object({ status: z.string().optional(), assignedEmployeeId: z.string().nullable().optional(), priority: z.string().optional(), internalNotes: z.string().optional() }).parse(req.body);
+  if (body.status && body.status !== task.status) {
+    await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: task.status, toStatus: body.status, actorId: user.id } });
+  }
+  if (body.assignedEmployeeId !== undefined && body.assignedEmployeeId !== task.assignedEmployeeId) {
+    await prisma.taskAssignmentHistory.create({ data: { taskId: task.id, fromEmployeeId: task.assignedEmployeeId, toEmployeeId: body.assignedEmployeeId, actorId: user.id } });
+  }
+  res.json(await prisma.task.update({ where: { id: task.id }, data: body }));
+});
+
+adminRouter.get("/production", requirePermission("task.manage"), async (req, res) => {
+  const tasks = await prisma.task.findMany({ where: { organizationId: orgOf(req) }, include: { client: true } });
+  res.json({ rows: tasks });
+});
+
+adminRouter.get("/approvals", requirePermission("task.manage"), async (req, res) => {
+  res.json({ rows: await prisma.task.findMany({ where: { organizationId: orgOf(req), status: "review" }, include: { client: true } }) });
+});
+
+adminRouter.get("/deliverables", requirePermission("order.manage"), async (req, res) => {
+  res.json({ rows: await prisma.deliverable.findMany({ where: { order: { organizationId: orgOf(req) } }, include: { order: true }, orderBy: { createdAt: "desc" } }) });
+});
+
+adminRouter.get("/services", requirePermission("service.manage"), async (_req, res) => {
+  res.json({ rows: await prisma.service.findMany({ include: { packages: true }, orderBy: { sortOrder: "asc" } }) });
+});
+
+adminRouter.get("/services/:id", requirePermission("service.manage"), async (req, res) => {
+  const row = await prisma.service.findFirst({
+    where: { OR: [{ id: param(req, "id") }, { slug: param(req, "id") }] },
+    include: { packages: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/services/:id", requirePermission("service.manage"), requireCsrf, async (req, res) => {
+  const service = await prisma.service.findFirst({ where: { OR: [{ id: param(req, "id") }, { slug: param(req, "id") }] } });
+  if (!service) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const body = z.object({ name: z.string().optional(), description: z.string().optional(), publicationStatus: z.string().optional(), homepageVisible: z.boolean().optional(), status: z.string().optional() }).parse(req.body);
+  res.json(await prisma.service.update({ where: { id: service.id }, data: body }));
+});
+
+adminRouter.get("/packages", requirePermission("service.manage"), async (_req, res) => {
+  res.json({ rows: await prisma.package.findMany({ include: { service: true, deliverables: true }, orderBy: { sortOrder: "asc" } }) });
+});
+
+adminRouter.get("/packages/:id", requirePermission("service.manage"), async (req, res) => {
+  const row = await prisma.package.findFirst({ where: { slug: param(req, "id") }, include: { service: true, deliverables: true, bundleComponents: true } });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/packages", requirePermission("service.manage"), requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    if (!["SUPER_ADMIN", "STUDIO_MANAGER"].includes(user.role)) throw new Error("Only an administrator or studio manager can create packages.");
+    const body = z.object({ serviceSlug: z.string(), name: z.string().min(2), slug: z.string().optional(), description: z.string().optional(), basePrice: z.number() }).parse(req.body);
+    const service = await prisma.service.findUnique({ where: { slug: body.serviceSlug } });
+    if (!service) throw new Error("Service not found.");
+    const slug = (body.slug || body.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
+    const pkg = await prisma.package.create({
+      data: { serviceId: service.id, slug, name: body.name, description: body.description || "", terms: "", basePrice: body.basePrice, status: "inactive", publicationStatus: "draft" },
+    });
+    res.status(201).json(pkg);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
+  }
+});
+
+adminRouter.post("/packages/:id", requirePermission("service.manage"), requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  if (!["SUPER_ADMIN", "STUDIO_MANAGER"].includes(user.role)) {
+    res.status(403).json({ error: "Only an administrator or studio manager can edit packages." });
+    return;
+  }
+  const pkg = await prisma.package.findFirst({ where: { slug: param(req, "id") } });
+  if (!pkg) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const body = z.object({
+    name: z.string().optional(),
+    description: z.string().optional(),
+    shortDescription: z.string().optional(),
+    basePrice: z.number().optional(),
+    promotionalPrice: z.number().nullable().optional(),
+    gstRate: z.number().optional(),
+    publicationStatus: z.string().optional(),
+    homepageVisible: z.boolean().optional(),
+    featured: z.boolean().optional(),
+    sortOrder: z.number().optional(),
+    turnaroundDays: z.number().optional(),
+    revisionsIncluded: z.number().optional(),
+    aiCreditBudget: z.number().optional(),
+    taskAllowance: z.number().optional(),
+    orderAllowance: z.number().optional(),
+    subscriptionMonths: z.number().optional(),
+    badge: z.string().optional(),
+    ctaText: z.string().optional(),
+    deliverables: z.array(z.string()).optional(),
+  }).parse(req.body);
+  const { deliverables, ...fields } = body;
+  const updated = await prisma.package.update({ where: { id: pkg.id }, data: fields });
+  if (deliverables) {
+    await prisma.packageDeliverable.deleteMany({ where: { packageId: pkg.id } });
+    await prisma.packageDeliverable.createMany({ data: deliverables.map((text, index) => ({ packageId: pkg.id, text, sortOrder: index })) });
+  }
+  res.json(updated);
+});
+
+adminRouter.post("/packages/:id/duplicate", requirePermission("service.manage"), requireCsrf, async (req, res) => {
+  const source = await prisma.package.findFirst({ where: { slug: param(req, "id") }, include: { deliverables: true } });
+  if (!source) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  let slug = `${source.slug}-copy`;
+  let suffix = 2;
+  while (await prisma.package.findFirst({ where: { serviceId: source.serviceId, slug } })) {
+    slug = `${source.slug}-copy-${suffix}`;
+    suffix += 1;
+  }
+  const copy = await prisma.package.create({
+    data: {
+      serviceId: source.serviceId,
+      slug,
+      name: `${source.name} copy`,
+      description: source.description,
+      shortDescription: source.shortDescription,
+      basePrice: source.basePrice,
+      promotionalPrice: source.promotionalPrice,
+      gstRate: source.gstRate,
+      billingType: source.billingType,
+      billingInterval: source.billingInterval,
+      subscriptionMonths: source.subscriptionMonths,
+      turnaroundDays: source.turnaroundDays,
+      revisionsIncluded: source.revisionsIncluded,
+      aiCreditBudget: source.aiCreditBudget,
+      taskAllowance: source.taskAllowance,
+      orderAllowance: source.orderAllowance,
+      status: "inactive",
+      publicationStatus: "draft",
+      homepageVisible: false,
+      featured: false,
+      terms: source.terms,
+    },
+  });
+  await prisma.packageDeliverable.createMany({ data: source.deliverables.map((line) => ({ packageId: copy.id, text: line.text, sortOrder: line.sortOrder })) });
+  res.json(copy);
+});
+
+adminRouter.post("/packages/:id/archive", requirePermission("service.manage"), requireCsrf, async (req, res) => {
+  const pkg = await prisma.package.findFirst({ where: { slug: param(req, "id") } });
+  if (!pkg) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const restore = Boolean(req.body.restore);
+  res.json(await prisma.package.update({
+    where: { id: pkg.id },
+    data: restore
+      ? { archivedAt: null, publicationStatus: "draft", status: "inactive", homepageVisible: false }
+      : { archivedAt: new Date(), publicationStatus: "archived", status: "inactive", homepageVisible: false },
+  }));
+});
+
+adminRouter.get("/payments", requirePermission("order.manage"), async (req, res) => {
+  res.json({ rows: await prisma.paymentRecord.findMany({ where: { organizationId: orgOf(req) }, include: { client: true }, orderBy: { createdAt: "desc" } }) });
+});
+
+adminRouter.get("/payments/:id", requirePermission("order.manage"), async (req, res) => {
+  const row = await prisma.paymentRecord.findFirst({
+    where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+    include: { client: true, order: true, subscription: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/payments", requirePermission("order.manage"), requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  const body = z.object({ clientId: z.string(), amount: z.number(), orderId: z.string().optional(), notes: z.string().optional() }).parse(req.body);
+  const client = await prisma.clientProfile.findFirst({ where: { publicId: body.clientId, organizationId: orgOf(req) } });
+  if (!client) {
+    res.status(404).json({ error: "Client not found." });
+    return;
+  }
+  const order = body.orderId ? await prisma.order.findFirst({ where: { publicId: body.orderId, clientId: client.id } }) : null;
+  const payment = await prisma.paymentRecord.create({
+    data: {
+      publicId: await nextPublicId("PAY"),
+      organizationId: orgOf(req),
+      clientId: client.id,
+      orderId: order?.id,
+      amount: body.amount,
+      notes: body.notes || "",
+      createdById: user.id,
+    },
+  });
+  res.status(201).json(payment);
+});
+
+adminRouter.post("/payments/:id/record", requirePermission("order.manage"), requireCsrf, async (req, res) => {
+  const payment = await prisma.paymentRecord.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!payment) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const received = Number(req.body.amountReceived ?? payment.amountReceived);
+  const amount = Number(payment.amount);
+  const status = req.body.markOverdue ? "overdue" : received <= 0 ? "pending" : received < amount ? "partial" : "paid";
+  const updated = await prisma.paymentRecord.update({
+    where: { id: payment.id },
+    data: {
+      amountReceived: received,
+      method: String(req.body.method || payment.method),
+      reference: String(req.body.reference || payment.reference),
+      notes: String(req.body.notes || payment.notes),
+      status,
+      recordedAt: new Date(),
+    },
+  });
+  if (payment.subscriptionId && status === "paid") {
+    await prisma.subscription.update({ where: { id: payment.subscriptionId }, data: { paymentStatus: "paid" } });
+  }
+  await logActivity({ organizationId: orgOf(req), actorId: currentUser(req).id, event: "payment_recorded", message: payment.publicId });
+  res.json(updated);
+});
+
+adminRouter.get("/contracts", requirePermission("client.manage"), async (req, res) => {
+  res.json({ rows: await prisma.contract.findMany({ where: { organizationId: orgOf(req) }, include: { client: true }, orderBy: { createdAt: "desc" } }) });
+});
+
+adminRouter.get("/contracts/:id", requirePermission("client.manage"), async (req, res) => {
+  const row = await prisma.contract.findFirst({
+    where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+    include: { client: true, attachments: true },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row });
+});
+
+adminRouter.post("/contracts/:id/upload", requirePermission("client.manage"), requireCsrf, upload.single("file"), async (req, res) => {
+  try {
+    const contract = await prisma.contract.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+    if (!contract || !req.file) throw new Error("No file selected.");
+    if (!req.file.originalname.toLowerCase().endsWith(".pdf")) throw new Error("Contract files must be PDF.");
+    const category = classifyUpload(req.file.originalname, req.file.size);
+    await prisma.attachment.create({
+      data: {
+        organizationId: orgOf(req),
+        contractId: contract.id,
+        purpose: "contract",
+        category,
+        clientVisible: true,
+        originalFilename: req.file.originalname,
+        storedPath: req.file.path,
+        fileSize: req.file.size,
+        contentType: req.file.mimetype,
+        uploadedById: currentUser(req).id,
+      },
+    });
+    res.json(await prisma.contract.update({
+      where: { id: contract.id },
+      data: { documentPath: req.file.path, documentStatus: "uploaded", status: contract.status === "draft" ? "active" : contract.status },
+    }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Upload failed." });
+  }
+});
+
+adminRouter.post("/contracts", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  const body = z.object({ clientId: z.string(), title: z.string().min(2), value: z.number().optional(), notes: z.string().optional() }).parse(req.body);
+  const client = await prisma.clientProfile.findFirst({ where: { publicId: body.clientId, organizationId: orgOf(req) } });
+  if (!client) {
+    res.status(404).json({ error: "Client not found." });
+    return;
+  }
+  const contract = await prisma.contract.create({
+    data: { publicId: await nextPublicId("CON"), organizationId: orgOf(req), clientId: client.id, title: body.title, value: body.value || 0, notes: body.notes || "", createdById: user.id },
+  });
+  res.status(201).json(contract);
+});
+
+adminRouter.post("/contracts/:id", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  const contract = await prisma.contract.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!contract) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const body = z.object({ title: z.string().optional(), status: z.string().optional(), notes: z.string().optional(), value: z.number().optional() }).parse(req.body);
+  res.json(await prisma.contract.update({ where: { id: contract.id }, data: body }));
+});
+
+adminRouter.post("/contracts/:id/archive", requirePermission("client.manage"), requireCsrf, async (req, res) => {
+  const contract = await prisma.contract.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!contract) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json(await prisma.contract.update({ where: { id: contract.id }, data: { status: "terminated" } }));
+});
+
+adminRouter.get("/notifications", async (req, res) => {
+  const user = currentUser(req);
+  res.json({ rows: await prisma.inAppNotification.findMany({ where: { recipientId: user.id }, orderBy: { createdAt: "desc" } }) });
+});
+
+adminRouter.post("/notifications/read-all", requireCsrf, async (req, res) => {
+  await prisma.inAppNotification.updateMany({ where: { recipientId: currentUser(req).id, readAt: null }, data: { readAt: new Date() } });
+  res.json({ ok: true });
+});
+
+adminRouter.post("/notifications/:id/read", requireCsrf, async (req, res) => {
+  const row = await prisma.inAppNotification.findFirst({ where: { id: param(req, "id"), recipientId: currentUser(req).id } });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json(await prisma.inAppNotification.update({ where: { id: row.id }, data: { readAt: row.readAt || new Date() } }));
+});
+
+adminRouter.get("/activity", requirePermission("org.settings"), async (req, res) => {
+  res.json({ rows: await prisma.activityLog.findMany({ where: { organizationId: orgOf(req) }, orderBy: { createdAt: "desc" }, take: 200 }) });
+});
+
+adminRouter.get("/settings", requirePermission("org.settings"), async (req, res) => {
+  res.json({ organization: await prisma.organization.findUnique({ where: { id: orgOf(req) } }) });
+});
+
+adminRouter.post("/settings", requirePermission("org.settings"), requireCsrf, async (req, res) => {
+  const body = z.object({ contactEmail: z.string().optional(), contactPhone: z.string().optional() }).parse(req.body);
+  res.json(await prisma.organization.update({ where: { id: orgOf(req) }, data: body }));
+});
+
+adminRouter.get("/reports", requirePermission("client.manage"), async (req, res) => {
+  const report = await adminReport(currentUser(req), String(req.query.kind || "clients"), String(req.query.from || ""), String(req.query.to || ""), String(req.query.status || ""));
+  const download = String(req.query.download || "");
+  if (download === "csv") {
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", 'attachment; filename="content-club-report.csv"');
+    res.send(csvBytes(report));
+    return;
+  }
+  if (download === "pdf") {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", 'attachment; filename="content-club-report.pdf"');
+    res.send(await pdfBytes(report));
+    return;
+  }
+  res.json(report);
+});
+
+adminRouter.post("/uploads", requireCsrf, upload.single("file"), async (req, res) => {
+  try {
+    const user = currentUser(req);
+    if (!req.file) throw new Error("No file selected.");
+    const category = classifyUpload(req.file.originalname, req.file.size);
+    const attachment = await prisma.attachment.create({
+      data: {
+        organizationId: orgOf(req),
+        orderId: req.body.orderId || null,
+        taskId: req.body.taskId || null,
+        contractId: req.body.contractId || null,
+        purpose: req.body.purpose || "task",
+        category,
+        clientVisible: req.body.clientVisible === "1",
+        originalFilename: req.file.originalname,
+        storedPath: req.file.path,
+        fileSize: req.file.size,
+        contentType: req.file.mimetype,
+        uploadedById: user.id,
+      },
+    });
+    res.status(201).json(attachment);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Upload failed." });
+  }
+});
+
+adminRouter.post("/orders/:id/time", requirePermission("order.manage"), requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  if (!user.employeeProfile) {
+    res.status(403).json({ error: "Employee profile required." });
+    return;
+  }
+  const order = await prisma.order.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!order) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.status(201).json(await prisma.timeLog.create({ data: { orderId: order.id, employeeId: user.employeeProfile.id, minutes: Number(req.body.minutes || 0), note: String(req.body.note || "") } }));
+});
+
+adminRouter.post("/orders/:id/credits", requirePermission("order.manage"), requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  const order = await prisma.order.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  if (!order) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const credits = Number(req.body.credits || 0);
+  const row = await prisma.creditLog.create({ data: { orderId: order.id, employeeId: user.employeeProfile?.id, credits, note: String(req.body.note || "") } });
+  const used = await prisma.creditLog.aggregate({ where: { orderId: order.id }, _sum: { credits: true } });
+  if ((used._sum.credits || 0) > order.creditBudgetSnapshot) {
+    await prisma.order.update({ where: { id: order.id }, data: { creditAlert: true } });
+  }
+  res.status(201).json(row);
+});
+
+adminRouter.post("/deliverables", requirePermission("order.manage"), requireCsrf, upload.single("file"), async (req, res) => {
+  try {
+    const order = await prisma.order.findFirst({ where: { publicId: String(req.body.orderId), organizationId: orgOf(req) } });
+    if (!order) throw new Error("Order not found.");
+    if (req.file) classifyUpload(req.file.originalname, req.file.size);
+    const deliverable = await prisma.deliverable.create({
+      data: {
+        publicId: await nextPublicId("DEL"),
+        orderId: order.id,
+        title: String(req.body.title || "Deliverable"),
+        storedPath: req.file?.path || "",
+        originalFilename: req.file?.originalname || "",
+        uploadedById: currentUser(req).id,
+      },
+    });
+    res.status(201).json(deliverable);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Upload failed." });
+  }
+});
+
+adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"), requireCsrf, async (req, res) => {
+  try {
+    const actor = currentUser(req);
+    if (actor.role !== "SUPER_ADMIN") {
+      res.status(403).json({ error: "Only Super Admin can delete accounts." });
+      return;
+    }
+    const module = param(req, "module");
+    const recordId = param(req, "id");
+    const organizationId = orgOf(req);
+    let userId = "";
+    if (module === "clients") {
+      const client = await prisma.clientProfile.findFirst({ where: { publicId: recordId, organizationId }, include: { subscriptions: true, orders: true, tasks: true, payments: true, contracts: true } });
+      if (!client) throw new Error("Record not found.");
+      if (client.subscriptions.length || client.orders.length || client.tasks.length || client.payments.length || client.contracts.length) {
+        throw new Error("Account has related business records or history. Deactivate instead.");
+      }
+      userId = client.userId;
+    } else if (module === "employees") {
+      const employee = await prisma.employeeProfile.findFirst({
+        where: { publicId: recordId, organizationId },
+        include: { assignedTasks: true, producedOrders: true, managedOrders: true, managedClients: true, managedSubscriptions: true, timeLogs: true, creditLogs: true },
+      });
+      if (!employee) throw new Error("Record not found.");
+      if (employee.assignedTasks.length || employee.producedOrders.length || employee.managedOrders.length || employee.managedClients.length || employee.managedSubscriptions.length || employee.timeLogs.length || employee.creditLogs.length) {
+        throw new Error("Account has related business records or history. Deactivate instead.");
+      }
+      userId = employee.userId;
+    } else if (module === "administrators") {
+      const admin = await prisma.administratorProfile.findFirst({ where: { id: recordId, organizationId } });
+      if (!admin) throw new Error("Record not found.");
+      userId = admin.userId;
+    } else {
+      throw new Error("Unknown module.");
+    }
+    const target = await prisma.user.findUnique({ where: { id: userId } });
+    if (!target || target.id === actor.id || target.role === "SUPER_ADMIN") throw new Error("This account cannot be deleted.");
+    if (target.profileImage) throw new Error("Account has a profile file. Deactivate instead.");
+    const related = await Promise.all([
+      prisma.taskComment.count({ where: { authorId: target.id } }),
+      prisma.attachment.count({ where: { OR: [{ uploadedById: target.id }, { ownerUserId: target.id }] } }),
+      prisma.deliverable.count({ where: { uploadedById: target.id } }),
+      prisma.revisionRequest.count({ where: { requestedById: target.id } }),
+      prisma.order.count({ where: { createdById: target.id } }),
+      prisma.task.count({ where: { createdById: target.id } }),
+      prisma.paymentRecord.count({ where: { createdById: target.id } }),
+      prisma.contract.count({ where: { OR: [{ createdById: target.id }, { acknowledgedById: target.id }] } }),
+      prisma.lead.count({ where: { OR: [{ assignedToId: target.id }, { createdById: target.id }] } }),
+    ]);
+    if (related.some((count) => count > 0)) throw new Error("Account has related business records or history. Deactivate instead.");
+    await prisma.$transaction(async (tx) => {
+      const logs = await tx.activityLog.findMany({ where: { actorId: target.id } });
+      for (const log of logs) {
+        const metadata = typeof log.metadata === "object" && log.metadata && !Array.isArray(log.metadata) ? { ...(log.metadata as Record<string, unknown>) } : {};
+        metadata.deleted_actor_id = target.id;
+        await tx.activityLog.update({ where: { id: log.id }, data: { actorId: null, metadata: metadata as Prisma.InputJsonValue } });
+      }
+      await tx.accountInvitation.deleteMany({ where: { userId: target.id } });
+      await tx.passwordResetGrant.deleteMany({ where: { userId: target.id } });
+      await tx.otpChallenge.deleteMany({ where: { userId: target.id } });
+      await tx.inAppNotification.deleteMany({ where: { recipientId: target.id } });
+      await tx.administratorProfile.deleteMany({ where: { userId: target.id } });
+      await tx.employeeProfile.deleteMany({ where: { userId: target.id } });
+      await tx.clientProfile.deleteMany({ where: { userId: target.id } });
+      await tx.user.delete({ where: { id: target.id } });
+    });
+    await logActivity({ organizationId, actorId: actor.id, event: "user_status_changed", message: `Account deleted: ${module}`, metadata: { module, recordId } });
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Delete failed." });
+  }
+});
+
+adminRouter.post("/deliverables/:id/release", requirePermission("order.manage"), requireCsrf, async (req, res) => {
+  const row = await prisma.deliverable.findFirst({ where: { publicId: param(req, "id"), order: { organizationId: orgOf(req) } }, include: { order: { include: { client: { include: { user: true } } } } } });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const updated = await prisma.deliverable.update({ where: { id: row.id }, data: { releaseStatus: "released", clientVisible: true } });
+  await notifyUser({
+    organizationId: orgOf(req),
+    recipientId: row.order.client.userId,
+    workspace: "client",
+    title: "Deliverable ready",
+    message: `${row.title} is ready to download.`,
+    actionUrl: "/client/deliverables",
+    relatedPublicId: row.publicId,
+    email: row.order.client.user.email,
+    emailSubject: "Deliverable ready — Content Club",
+  });
+  res.json(updated);
+});
