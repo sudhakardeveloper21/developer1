@@ -15,6 +15,7 @@ import { completePasswordChange, inspectPasswordChangeToken, maskEmail, requestP
 import { assertProfileImageBytes, classifyProfileImage, upload } from "../services/files.js";
 import { dateOnlyToUtc, formatDateOnly, validateDateOfBirth } from "../services/greeting.js";
 import { organizationIdFor } from "../services/org.js";
+import { env } from "../config/env.js";
 import fs from "node:fs";
 
 export const authRouter = Router();
@@ -95,7 +96,7 @@ authRouter.post("/logout", requireCsrf, (req, res) => {
   const userId = req.session.userId;
   req.session.destroy(() => {
     if (userId) void logActivity({ actorId: userId, event: "logout", message: "Signed out" });
-    res.clearCookie("cc.sid", { path: "/", httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true" || (process.env.APP_URL || "").startsWith("https://") });
+    res.clearCookie("cc.sid", { path: "/", httpOnly: true, sameSite: "lax", secure: env.cookieSecure });
     res.json({ ok: true });
   });
 });

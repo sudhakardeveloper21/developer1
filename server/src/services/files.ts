@@ -26,10 +26,14 @@ function isInsideUploadRoot(candidate: string) {
 export function resolveStoredPath(storedPath: string) {
   if (!storedPath) return "";
   const uploadRoot = path.resolve(env.uploadDir);
+  const normalized = storedPath.replace(/\\/g, "/");
+  const baseName = path.basename(normalized);
   const candidates = [
     path.resolve(storedPath),
     path.resolve(uploadRoot, storedPath),
     path.resolve(uploadRoot, storedPath.replace(/^private[\\/]/, "")),
+    path.resolve(uploadRoot, normalized.replace(/^private\//, "")),
+    path.resolve(uploadRoot, baseName),
   ];
   const existing = candidates.find((candidate) => isInsideUploadRoot(candidate) && fs.existsSync(candidate));
   return existing || candidates.find((candidate) => isInsideUploadRoot(candidate)) || "";

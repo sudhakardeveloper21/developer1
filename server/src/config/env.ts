@@ -35,13 +35,22 @@ export function assertRuntimeSecrets(): void {
   process.env.DATABASE_URL = databaseUrl();
 }
 
+function resolveAppUrl() {
+  const raw = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const production = (process.env.NODE_ENV || "") === "production" || process.env.COOKIE_SECURE === "true";
+  return `${production ? "https" : "http"}://${raw}`;
+}
+
+const appUrl = resolveAppUrl();
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || "development",
   port: Number(process.env.PORT || 3000),
-  appUrl: (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/$/, ""),
+  appUrl,
   storefrontOrganizationName: process.env.STOREFRONT_ORGANIZATION_NAME || "urban nexus",
   demoOrganizationName: process.env.DEMO_ORGANIZATION_NAME || "Content Club Demo",
   uploadDir: process.env.UPLOAD_DIR || "storage/private",
   publicUploadDir: process.env.PUBLIC_UPLOAD_DIR || "storage/public",
-  cookieSecure: (process.env.APP_URL || "").startsWith("https://") || process.env.COOKIE_SECURE === "true",
+  cookieSecure: appUrl.startsWith("https://") || process.env.COOKIE_SECURE === "true",
 };

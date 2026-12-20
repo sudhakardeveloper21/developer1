@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { assertRuntimeSecrets } from "../../server/src/config/env";
+import { assertRuntimeSecrets, env } from "../../server/src/config/env";
 
 const original = { ...process.env };
 
@@ -20,5 +20,9 @@ describe("runtime secrets", () => {
     process.env.DB_USER = "root";
     process.env.SESSION_SECRET = "x".repeat(32);
     expect(() => assertRuntimeSecrets()).toThrow(/root/i);
+  });
+
+  it("keeps a usable application URL", () => {
+    expect(env.appUrl.startsWith("http://") || env.appUrl.startsWith("https://")).toBe(true);
   });
 });

@@ -38,7 +38,10 @@ export async function createApp() {
   app.use((req, res, next) => {
     const original = res.json.bind(res);
     const allowDateOfBirth = (req.originalUrl || req.url || "").split("?")[0] === "/api/auth/me";
-    res.json = ((body: unknown) => original(stripSensitiveFields(body, allowDateOfBirth))) as typeof res.json;
+    res.json = ((body: unknown) => {
+      if (res.headersSent) return res;
+      return original(stripSensitiveFields(body, allowDateOfBirth));
+    }) as typeof res.json;
     next();
   });
   app.use(
@@ -65,11 +68,16 @@ export async function createApp() {
   app.get("/{*path}", (_req, res) => {
     res.sendFile(path.join(clientDir, "index.html"));
   });
-  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use((error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
     if (error instanceof ZodError) {
       res.status(400).json({ error: "Check the submitted fields and try again." });
       return;
     }
+    console.error(error instanceof Error ? error.stack || error.message : error);
     res.status(500).json({ error: "The request could not be completed." });
   });
   return app;
