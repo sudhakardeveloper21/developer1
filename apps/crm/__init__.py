@@ -1,1 +1,0 @@
-"""CRM business services (accounts, catalog, orders, tasks)."""

@@ -1,3 +1,0 @@
-Hi {{ first_name }},
-
-{{ message }}

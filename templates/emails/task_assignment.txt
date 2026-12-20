@@ -1,4 +1,0 @@
-Hi {{ first_name }},
-
-Task {{ task_id }}: {{ title }}
-{% if action_url %}{{ action_url }}{% endif %}

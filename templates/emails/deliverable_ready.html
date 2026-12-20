@@ -1,7 +1,0 @@
-{% extends "emails/base.html" %}
-{% block email_body %}
-<p>Hi {{ first_name }},</p>
-<p>A deliverable is available for task <strong>{{ related_id }}</strong>.</p>
-<p>{{ message }}</p>
-{% if action_url %}<p><a href="{{ action_url }}" style="color:#163C6D;">View and download</a></p>{% endif %}
-{% endblock %}

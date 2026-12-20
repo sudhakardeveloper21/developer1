@@ -1,7 +1,0 @@
-{% extends "emails/base.html" %}
-{% block email_body %}
-<p>Hi {{ first_name }},</p>
-<p><strong>{{ title }}</strong></p>
-<p>{{ message }}</p>
-{% if action_url %}<p><a href="{{ action_url }}" style="color:#163C6D;font-weight:600;">Open in Content Club</a></p>{% endif %}
-{% endblock %}

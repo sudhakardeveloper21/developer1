@@ -1,3 +1,0 @@
-{% extends "layouts/base_public.html" %}
-{% load cc_tags %}
-{% block body %}<main class="mx-auto max-w-4xl px-4 py-12"><a href="{% url 'storefront:services' %}" class="text-sm text-brand-primary">← Services</a><h1 class="mt-4 text-3xl font-semibold">{{ service.name }}</h1><p class="mt-4 text-ink-secondary">{{ service.description }}</p><p class="mt-6 text-xl font-semibold text-brand-primary">From {{ service.price_from|inr }}</p><a href="{% url 'orders:order_start' %}" class="btn-primary mt-8 inline-flex">Start order</a></main>{% endblock %}

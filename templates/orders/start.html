@@ -1,9 +1,0 @@
-{% extends "layouts/base_public.html" %}
-{% load cc_tags %}
-{% block body %}
-<header class="border-b border-border bg-white"><div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4"><a href="/" class="font-semibold text-brand-primary">Content Club</a><span class="text-sm text-ink-secondary">Order journey · Step {{ step }} of 6</span></div></header>
-<main class="mx-auto max-w-6xl px-4 py-10">
-  <h1 class="text-2xl font-semibold">Select a service</h1>
-  <div class="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">{% for s in services %}<a href="{% url 'orders:order_review' %}" class="card block hover:shadow-elevated"><h2 class="font-semibold">{{ s.name }}</h2><p class="mt-2 text-sm text-ink-secondary">{{ s.description|truncatechars:100 }}</p><p class="mt-3 font-semibold text-brand-primary">From {{ s.price_from|inr }}</p></a>{% endfor %}</div>
-</main>
-{% endblock %}
