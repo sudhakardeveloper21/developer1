@@ -9,6 +9,7 @@ if (!fs.existsSync(entry)) {
   process.exit(1);
 }
 
+process.env.NODE_ENV = process.env.NODE_ENV || "production";
 process.env.TOKIO_WORKER_THREADS = process.env.TOKIO_WORKER_THREADS || "2";
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || "2";
 
