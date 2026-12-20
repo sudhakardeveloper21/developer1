@@ -11,7 +11,7 @@ const host = process.env.DB_HOST || "127.0.0.1";
 const port = process.env.DB_PORT || "3306";
 const name = process.env.DB_NAME || "";
 if (process.env.DB_USER && process.env.DB_PASSWORD && process.env.DB_NAME) {
-  process.env.DATABASE_URL = `mysql://${user}:${password}@${host}:${port}/${name}?allowPublicKeyRetrieval=true`;
+  process.env.DATABASE_URL = `mysql://${user}:${password}@${host}:${port}/${name}?allowPublicKeyRetrieval=true&connection_limit=5&pool_timeout=20`;
 } else if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL = "mysql://prisma:prisma@127.0.0.1:3306/prisma";
 }

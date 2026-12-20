@@ -32,7 +32,10 @@ export function assertRuntimeSecrets(): void {
   if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
     throw new Error("SESSION_SECRET must be at least 32 characters.");
   }
-  process.env.DATABASE_URL = databaseUrl();
+  const url = databaseUrl();
+  process.env.DATABASE_URL = url.includes("connection_limit=")
+    ? url
+    : `${url}${url.includes("?") ? "&" : "?"}connection_limit=5&pool_timeout=20`;
 }
 
 function resolveAppUrl() {
