@@ -8,7 +8,7 @@ Verified from Hostinger documentation on 19 December 2026:
 - Managed hosting provides MySQL.
 - Connect with host `127.0.0.1` unless hPanel shows a different MySQL hostname. Do not hardcode a production hostname in source.
 - Build command must finish. Use `npm run build`.
-- Entry file must be JavaScript. Use `dist/server/src/index.js`.
+- Entry file must be JavaScript. Use `server.js`. That file loads the compiled Express server at `dist/server/src/index.js`.
 - The app must listen on `process.env.PORT`.
 - Environment variables are set in hPanel and persist across deploys.
 - Cron jobs are supported, run in UTC, and stop after 30 minutes.
@@ -22,7 +22,7 @@ Verified from Hostinger documentation on 19 December 2026:
 - Install command: `npm ci`
 - Build command: `npm run build`
 - Start command: `npm start`
-- Entry file: `dist/server/src/index.js`
+- Entry file: `server.js`
 - After first deploy: `npm run db:migrate` then `npm run db:storefront-roles`
 
 ## Required production environment variables

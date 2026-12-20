@@ -9,7 +9,7 @@
     "dev": "tsx watch server/src/index.ts",
     "dev:client": "vite --config client/vite.config.ts",
     "build": "node scripts/with-prisma-env.mjs generate && tsc -p server/tsconfig.json && vite build --config client/vite.config.ts",
-    "start": "node dist/server/src/index.js",
+    "start": "node server.js",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "db:generate": "node scripts/with-prisma-env.mjs generate",

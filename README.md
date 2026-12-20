@@ -105,7 +105,7 @@ npm run build
 npm start
 ```
 
-The production entry point is `dist/server/src/index.js`. The process listens on `process.env.PORT`.
+The production entry point is `server.js`. That file loads the compiled Express server at `dist/server/src/index.js`. The process listens on `process.env.PORT`.
 
 ## Hostinger deployment
 
@@ -115,7 +115,7 @@ Use the `production` branch and Node.js 24.
 - Install command: `npm ci`
 - Build command: `npm run build`
 - Start command: `npm start`
-- Entry file: `dist/server/src/index.js`
+- Entry file: `server.js`
 
 Set the environment variables in hPanel. After the first deploy, run `npm run db:migrate` and `npm run db:storefront-roles`. Import the verified MySQL dump only into an empty Hostinger database. Copy private files to the persistent upload directory.
 
