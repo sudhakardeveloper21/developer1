@@ -8,6 +8,7 @@ import { api, ensureCsrf, resetCsrf } from "../api";
 import { useSession } from "../hooks/useSession";
 import { LoadingState } from "../components/ui";
 import { navForRole, type NavItem } from "../routes/nav";
+import { displayRole } from "../utils/role";
 import { Avatar } from "../components/Avatar";
 
 const ICONS: Record<string, typeof LayoutDashboard> = {
@@ -146,7 +147,7 @@ export function AppShell({ workspace, items, portal }: { workspace: string; item
           {!collapsed ? (
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{session.data.name}</p>
-              <p className="truncate text-xs text-[#64748B]">{session.data.role.replace(/_/g, " ")}</p>
+              <p className="truncate text-xs text-[#64748B]">{displayRole(session.data.role)}</p>
             </div>
           ) : null}
         </div>

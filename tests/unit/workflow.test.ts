@@ -5,8 +5,9 @@ import { hasPermission, portalForRole } from "../../server/src/auth/permissions"
 import { classifyUpload } from "../../server/src/services/files";
 
 describe("workflow", () => {
-  it("lets producers move production work forward", () => {
-    expect(permittedOrderStages("PRODUCER", "assigned")).toEqual(["production"]);
+  it("lets every employee move production work forward", () => {
+    expect(permittedOrderStages("PRODUCER", "assigned")).toEqual(["production", "requirements_review"]);
+    expect(permittedOrderStages("QUALITY_ANALYST", "assigned")).toEqual(["production", "requirements_review"]);
   });
 
   it("blocks clients from assigning production", () => {
@@ -40,18 +41,19 @@ describe("roles", () => {
     expect(portalForRole("CLIENT")).toBe("/client");
   });
 
-  it("keeps quality analysts off client management", () => {
-    expect(hasPermission("QUALITY_ANALYST", "client.manage")).toBe(false);
-    expect(hasPermission("SALES_EXECUTIVE", "order.manage")).toBe(true);
+  it("gives every employee the same workspace permissions", () => {
+    for (const role of ["STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER", "PRODUCER", "QUALITY_ANALYST"] as const) {
+      expect(hasPermission(role, "client.manage")).toBe(true);
+      expect(hasPermission(role, "order.manage")).toBe(true);
+      expect(hasPermission(role, "task.manage")).toBe(true);
+      expect(hasPermission(role, "employee.manage")).toBe(true);
+      expect(hasPermission(role, "admin.manage")).toBe(false);
+    }
   });
 
-  it("enforces the Django permission matrix for all seven roles", () => {
+  it("keeps Super Admin and client permissions distinct", () => {
     expect(hasPermission("SUPER_ADMIN", "admin.manage")).toBe(true);
-    expect(hasPermission("STUDIO_MANAGER", "employee.manage")).toBe(true);
     expect(hasPermission("STUDIO_MANAGER", "admin.manage")).toBe(false);
-    expect(hasPermission("SALES_EXECUTIVE", "task.manage")).toBe(false);
-    expect(hasPermission("ACCOUNT_MANAGER", "task.manage")).toBe(true);
-    expect(hasPermission("PRODUCER", "order.view_assigned")).toBe(true);
     expect(hasPermission("CLIENT", "client.view_own")).toBe(true);
     expect(hasPermission("CLIENT", "order.manage")).toBe(false);
   });

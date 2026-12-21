@@ -69,13 +69,15 @@ export const CLIENT_NAV: NavItem[] = [
   { to: "/client/support", label: "Support" },
 ];
 
+const EMPLOYEE_PERMISSIONS = ["employee.manage", "client.manage", "order.manage", "task.manage", "service.manage"];
+
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   SUPER_ADMIN: ["admin.manage", "employee.manage", "client.manage", "order.manage", "task.manage", "service.manage", "org.settings"],
-  STUDIO_MANAGER: ["employee.manage", "client.manage", "order.manage", "task.manage", "service.manage"],
-  SALES_EXECUTIVE: ["client.manage", "order.manage"],
-  ACCOUNT_MANAGER: ["client.manage", "order.manage", "task.manage"],
-  PRODUCER: [],
-  QUALITY_ANALYST: [],
+  STUDIO_MANAGER: EMPLOYEE_PERMISSIONS,
+  SALES_EXECUTIVE: EMPLOYEE_PERMISSIONS,
+  ACCOUNT_MANAGER: EMPLOYEE_PERMISSIONS,
+  PRODUCER: EMPLOYEE_PERMISSIONS,
+  QUALITY_ANALYST: EMPLOYEE_PERMISSIONS,
 };
 
 export function navForRole(items: NavItem[], role: string) {

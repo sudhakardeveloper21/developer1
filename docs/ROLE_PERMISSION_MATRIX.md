@@ -1,13 +1,11 @@
 # Role permission matrix
 
-| Role | Portal | Confirmed production control |
+| Role | Portal | Access |
 | --- | --- | --- |
-| Super Admin | `/admin` | Subscription approval, activation, assignment, quality review, client delivery |
-| Studio Manager | `/employee` | Existing employee CRM modules and task management where already permitted |
-| Sales Executive | `/employee` | Existing sales modules |
-| Account Manager | `/employee` | Existing account modules and task management where already permitted |
-| Producer | `/employee` | Assigned production work |
-| Quality Analyst | `/employee` | Assigned work and existing quality queue visibility |
+| Super Admin | `/admin` | Full workspace, including administrators, settings and activity logs |
+| Employee | `/employee` | Same access for every employee: CRM, orders, tasks, services, packages, departments and job roles |
 | Client | `/client` | Own orders, tasks, deliverables, payments, contracts |
+
+Job roles remain job titles for assignment. They do not change login access.
 
 Backend permission checks remain the authority. Frontend navigation is not sufficient.

@@ -24,10 +24,7 @@ export const LIFECYCLE_STAGES = [
 
 export function permittedOrderStages(role: string, current: string): string[] {
   const next = ORDER_TRANSITIONS[current] || [];
-  if (role === "SUPER_ADMIN" || role === "STUDIO_MANAGER") return next;
-  if (role === "ACCOUNT_MANAGER") return next.filter((stage) => ["requirements_review", "assigned", "client_review"].includes(stage));
-  if (role === "PRODUCER") return next.filter((stage) => ["production", "quality_review"].includes(stage));
-  if (role === "QUALITY_ANALYST") return next.filter((stage) => ["quality_review", "client_review"].includes(stage));
+  if (role === "SUPER_ADMIN" || ["STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER", "PRODUCER", "QUALITY_ANALYST"].includes(role)) return next;
   if (role === "CLIENT") return next.filter((stage) => ["client_review", "final_delivery"].includes(stage));
   return [];
 }

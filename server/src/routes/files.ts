@@ -30,7 +30,7 @@ filesRouter.get("/profile/:userId", requireAuth, async (req, res) => {
     return;
   }
   const sameOrg = user.administratorProfile?.organizationId && target.clientProfile?.organizationId === user.administratorProfile.organizationId;
-  if (user.id !== target.id && user.role !== "SUPER_ADMIN" && user.role !== "STUDIO_MANAGER" && !sameOrg) {
+  if (user.id !== target.id && user.role !== "SUPER_ADMIN" && !user.employeeProfile && !sameOrg) {
     res.status(404).json({ error: "File not found." });
     return;
   }

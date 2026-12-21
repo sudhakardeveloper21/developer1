@@ -6,6 +6,7 @@ import { Avatar } from "../../components/Avatar";
 import { Button, Card, Field, Input, LoadingState, Modal, Select } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { daysInMonth, formatDisplayDate } from "../../lib/greeting";
+import { displayRole } from "../../utils/role";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -220,7 +221,7 @@ export function ProfilePage() {
           <h2 className="text-sm font-semibold">Account information</h2>
           <dl className="mt-4 grid gap-3 text-sm md:grid-cols-2">
             <div><dt className="text-xs uppercase text-[#64748B]">Registered email address</dt><dd>{session.data.email}</dd></div>
-            <div><dt className="text-xs uppercase text-[#64748B]">Role</dt><dd>{session.data.role.replace(/_/g, " ")}</dd></div>
+            <div><dt className="text-xs uppercase text-[#64748B]">Role</dt><dd>{displayRole(session.data.role)}</dd></div>
             <div><dt className="text-xs uppercase text-[#64748B]">Organization</dt><dd>{session.data.organization || "—"}</dd></div>
             <div><dt className="text-xs uppercase text-[#64748B]">Account status</dt><dd>{session.data.accountStatus || "—"}</dd></div>
           </dl>

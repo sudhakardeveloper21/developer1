@@ -76,7 +76,7 @@ export function AdminOrderDetailPage() {
             {["requested", "approved_for_work", "paid", "brief_complete", "brief_checked", "queued", "in_production", "qa", "delivered", "approved"].map((stage) => <option key={stage}>{stage}</option>)}
           </Select>
         </Field>
-        <SearchSelect name="assignedProducerId" label="Producer" options={employees.options.filter((option) => !option.hint || option.hint === "PRODUCER" || option.hint.includes("PRODUCER"))} value={row.assignedProducerId || ""} placeholder="Search producers" />
+        <SearchSelect name="assignedProducerId" label="Producer" options={employees.options} value={row.assignedProducerId || ""} placeholder="Search employees" />
         <SearchSelect name="assignedAccountManagerId" label="Account manager" options={employees.options} value={row.assignedAccountManagerId || ""} placeholder="Search team" />
       </FormModal>
     </section>

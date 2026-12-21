@@ -235,10 +235,6 @@ export async function employeeAnalytics(input: {
   role: Role;
   query: AnalyticsQuery;
 }) {
-  if (input.role === "ACCOUNT_MANAGER") {
-    const clients = await prisma.clientProfile.findMany({ where: { organizationId: input.organizationId, assignedAccountManagerId: input.employeeId }, select: { id: true } });
-    return organizationAnalytics(input.organizationId, input.query, { clientIds: clients.map((row) => row.id) });
-  }
   if (seesAssignedWorkOnly(input.role)) {
     const data = await organizationAnalytics(input.organizationId, input.query);
     const range = resolveDateRange(input.query);

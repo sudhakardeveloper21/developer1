@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useSession } from "../../hooks/useSession";
 import { Card, LoadingState, PageHeader } from "../../components/ui";
+import { displayRole } from "../../utils/role";
 
 export function SettingsPage({ title, description }: { title: string; description: string }) {
   const session = useSession();
@@ -12,7 +13,7 @@ export function SettingsPage({ title, description }: { title: string; descriptio
         <h2 className="text-sm font-semibold">Account information</h2>
         <dl className="mt-4 grid gap-3 text-sm md:grid-cols-2">
           <div><dt className="text-xs uppercase text-[#64748B]">Signed in as</dt><dd>{session.data.email}</dd></div>
-          <div><dt className="text-xs uppercase text-[#64748B]">Role</dt><dd>{session.data.role.replace(/_/g, " ")}</dd></div>
+          <div><dt className="text-xs uppercase text-[#64748B]">Role</dt><dd>{displayRole(session.data.role)}</dd></div>
           <div><dt className="text-xs uppercase text-[#64748B]">Workspace</dt><dd>{session.data.portal}</dd></div>
         </dl>
       </Card>

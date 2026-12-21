@@ -91,7 +91,7 @@ export async function canDownloadAttachment(user: CurrentUser, attachmentId: str
   if (!orgId || attachment.organizationId !== orgId) return null;
   if (attachment.ownerUserId) {
     if (user.id === attachment.ownerUserId) return attachment;
-    if (user.role === "SUPER_ADMIN" || user.role === "STUDIO_MANAGER") return attachment;
+    if (user.role === "SUPER_ADMIN" || user.employeeProfile) return attachment;
     return null;
   }
   if (user.role === "CLIENT") {
@@ -100,11 +100,6 @@ export async function canDownloadAttachment(user: CurrentUser, attachmentId: str
     if (attachment.task && attachment.task.clientId !== user.clientProfile?.id) return null;
     if (attachment.contract && attachment.contract.clientId !== user.clientProfile?.id) return null;
     return attachment;
-  }
-  if (user.role === "PRODUCER" || user.role === "QUALITY_ANALYST") {
-    if (attachment.task?.assignedEmployeeId === user.employeeProfile?.id) return attachment;
-    if (attachment.order?.assignedProducerId === user.employeeProfile?.id) return attachment;
-    return null;
   }
   return attachment;
 }

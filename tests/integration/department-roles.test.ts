@@ -44,7 +44,6 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     const mismatch = await agent.post("/api/admin/employees").set("x-csrf-token", studio.csrf).send({
       email: `qa-mismatch-${stamp}@example.com`,
       fullName: "QA Mismatch",
-      role: "PRODUCER",
       departmentId: otherDepartment.body.id,
       jobRoleId: jobRole.body.id,
     });
@@ -53,7 +52,6 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     const created = await agent.post("/api/admin/employees").set("x-csrf-token", studio.csrf).send({
       email: `qa-employee-${stamp}@example.com`,
       fullName: "QA Employee",
-      role: "PRODUCER",
       departmentId: department.body.id,
       jobRoleId: jobRole.body.id,
     });

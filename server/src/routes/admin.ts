@@ -40,7 +40,7 @@ import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
 import { resolveEmployeeAssignment } from "../services/orgStructure.js";
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
-adminRouter.use(requireRole("SUPER_ADMIN", "STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER"));
+adminRouter.use(requireRole("SUPER_ADMIN", "STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER", "PRODUCER", "QUALITY_ANALYST"));
 
 function orgOf(req: Parameters<typeof currentUser>[0]) {
   return requireOrganizationId(currentUser(req));
@@ -68,11 +68,6 @@ adminRouter.get("/summary", requirePermission("client.manage"), async (req, res)
 adminRouter.get("/analytics", requirePermission("client.manage"), async (req, res) => {
   const user = currentUser(req);
   const organizationId = orgOf(req);
-  if (user.role === "ACCOUNT_MANAGER" && user.employeeProfile) {
-    const clients = await prisma.clientProfile.findMany({ where: { organizationId, assignedAccountManagerId: user.employeeProfile.id }, select: { id: true } });
-    res.json(await organizationAnalytics(organizationId, req.query as Record<string, string>, { clientIds: clients.map((row) => row.id) }));
-    return;
-  }
   res.json(await organizationAnalytics(organizationId, req.query as Record<string, string>));
 });
 
@@ -522,7 +517,7 @@ adminRouter.post("/employees", requirePermission("employee.manage"), requireCsrf
     const body = z.object({
       email: z.string().email(),
       fullName: z.string().min(2),
-      role: z.enum(["PRODUCER", "QUALITY_ANALYST", "ACCOUNT_MANAGER", "SALES_EXECUTIVE", "STUDIO_MANAGER"]),
+      role: z.enum(["PRODUCER", "QUALITY_ANALYST", "ACCOUNT_MANAGER", "SALES_EXECUTIVE", "STUDIO_MANAGER"]).optional(),
       designation: z.string().optional(),
       departmentId: z.string().optional(),
       jobRoleId: z.string().optional(),
@@ -532,7 +527,7 @@ adminRouter.post("/employees", requirePermission("employee.manage"), requireCsrf
     const assignment = await resolveEmployeeAssignment(orgOf(req), body.departmentId, body.jobRoleId);
     const [firstName, ...rest] = body.fullName.split(" ");
     const created = await prisma.user.create({
-      data: { email: body.email.toLowerCase(), firstName, lastName: rest.join(" "), role: body.role, accountStatus: "PENDING", isActive: false },
+      data: { email: body.email.toLowerCase(), firstName, lastName: rest.join(" "), role: "PRODUCER", accountStatus: "PENDING", isActive: false },
     });
     const employee = await prisma.employeeProfile.create({
       data: {
@@ -1075,7 +1070,7 @@ adminRouter.get("/packages/:id", requirePermission("service.manage"), async (req
 adminRouter.post("/packages", requirePermission("service.manage"), requireCsrf, async (req, res) => {
   try {
     const user = currentUser(req);
-    if (!["SUPER_ADMIN", "STUDIO_MANAGER"].includes(user.role)) throw new Error("Only an administrator or studio manager can create packages.");
+    if (user.role !== "SUPER_ADMIN" && !user.employeeProfile) throw new Error("Only an administrator or employee can create packages.");
     const body = z.object({ serviceSlug: z.string(), name: z.string().min(2), slug: z.string().optional(), description: z.string().optional(), basePrice: z.number() }).parse(req.body);
     const service = await prisma.service.findUnique({ where: { slug: body.serviceSlug } });
     if (!service) throw new Error("Service not found.");
@@ -1091,8 +1086,8 @@ adminRouter.post("/packages", requirePermission("service.manage"), requireCsrf, 
 
 adminRouter.post("/packages/:id", requirePermission("service.manage"), requireCsrf, async (req, res) => {
   const user = currentUser(req);
-  if (!["SUPER_ADMIN", "STUDIO_MANAGER"].includes(user.role)) {
-    res.status(403).json({ error: "Only an administrator or studio manager can edit packages." });
+  if (user.role !== "SUPER_ADMIN" && !user.employeeProfile) {
+    res.status(403).json({ error: "Only an administrator or employee can edit packages." });
     return;
   }
   const pkg = await prisma.package.findFirst({ where: { slug: param(req, "id") } });

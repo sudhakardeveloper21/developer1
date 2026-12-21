@@ -191,7 +191,7 @@ export function AdminEmployeesPage() {
   const departmentRoles = useMemo(() => (jobRoles.data?.rows || []).filter((row) => row.status === "active"), [jobRoles.data]);
   async function create(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
-    await api("/api/admin/employees", { method: "POST", body: JSON.stringify({ email: form.get("email"), fullName: form.get("fullName"), role: form.get("role"), departmentId: departmentId || undefined, jobRoleId: jobRoleId || undefined }) });
+    await api("/api/admin/employees", { method: "POST", body: JSON.stringify({ email: form.get("email"), fullName: form.get("fullName"), departmentId: departmentId || undefined, jobRoleId: jobRoleId || undefined }) });
     setOpen(false);
     setDepartmentId("");
     setJobRoleId("");
@@ -199,16 +199,10 @@ export function AdminEmployeesPage() {
   }
   return (
     <section className="space-y-6">
-      <PageHeader title="Employees" description="Studio producers and quality analysts." actions={<Button onClick={() => setOpen(true)}>Add Employee</Button>} />
+      <PageHeader title="Employees" description="Studio team members with the same workspace access." actions={<Button onClick={() => setOpen(true)}>Add Employee</Button>} />
       <FormModal open={open} title="Add employee" onClose={() => { setOpen(false); setDepartmentId(""); setJobRoleId(""); }} onSubmit={create} submitLabel="Create employee">
         <Field label="Full name" required><Input name="fullName" required placeholder="Full name" /></Field>
         <Field label="Email" required><Input name="email" type="email" required placeholder="Email" /></Field>
-        <Field label="Access role">
-          <Select name="role">
-            <option value="PRODUCER">Producer</option>
-            <option value="QUALITY_ANALYST">Quality analyst</option>
-          </Select>
-        </Field>
         <Field label="Department">
           <Select name="departmentId" value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setJobRoleId(""); }}>
             <option value="">Select department</option>
@@ -270,9 +264,8 @@ function AdminEmployeeRecords() {
             name: `${row.user?.firstName || ""} ${row.user?.lastName || ""}`.trim() || row.user?.email || "",
             departmentName: row.assignedDepartment?.name || row.department || "",
             jobRoleName: row.assignedJobRole?.name || row.designation || "",
-            role: row.user?.role || "",
           }))}
-          columns={[{ key: "publicId", label: "Employee" }, { key: "name", label: "Name" }, { key: "departmentName", label: "Department" }, { key: "jobRoleName", label: "Job role" }, { key: "role", label: "Access role" }]}
+          columns={[{ key: "publicId", label: "Employee" }, { key: "name", label: "Name" }, { key: "departmentName", label: "Department" }, { key: "jobRoleName", label: "Job role" }]}
           detailBase={`${workspaceBase()}/employees`}
         />
       )}
@@ -307,7 +300,7 @@ export function AdminEmployeeDetailPage() {
   }
   return (
     <Card>
-      <PageHeader title={row.user ? `${row.user.firstName} ${row.user.lastName}` : row.publicId} description={`${row.user?.email} · ${row.user?.role}`} actions={<Button onClick={() => { setDepartmentId(row.departmentId || ""); setJobRoleId(row.jobRoleId || ""); setOpen(true); }}>Edit employee</Button>} />
+      <PageHeader title={row.user ? `${row.user.firstName} ${row.user.lastName}` : row.publicId} description={row.user?.email || row.publicId} actions={<Button onClick={() => { setDepartmentId(row.departmentId || ""); setJobRoleId(row.jobRoleId || ""); setOpen(true); }}>Edit employee</Button>} />
       <Message text={message} />
       <p className="text-sm text-[#475569]">{row.assignedJobRole?.name || row.designation || "No job role"} · {row.assignedDepartment?.name || row.department || "No department"}</p>
       <div className="mt-4"><AdminEmployeeDeleteButton id={id || ""} onMessage={setMessage} /></div>

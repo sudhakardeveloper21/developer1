@@ -6,7 +6,7 @@ import { currentUser, param } from "../types.js";
 import { classifyUpload, upload } from "../services/files.js";
 import { permittedOrderStages } from "../services/workflow.js";
 import { nextPublicId } from "../services/ids.js";
-import { hasPermission, seesAssignedWorkOnly, type Role } from "../auth/permissions.js";
+import { hasPermission, type Role } from "../auth/permissions.js";
 import { notifyUser } from "../services/notify.js";
 import { orderEmail } from "../email/templates.js";
 import { employeeAnalytics } from "../services/analytics.js";
@@ -24,24 +24,11 @@ function employeeOf(req: Parameters<typeof currentUser>[0]) {
   return { user, employee: user.employeeProfile };
 }
 
-function taskScope(user: ReturnType<typeof currentUser>, employeeId: string, organizationId: string) {
-  if (seesAssignedWorkOnly(user.role as Role)) return { assignedEmployeeId: employeeId };
+function taskScope(_user: ReturnType<typeof currentUser>, _employeeId: string, organizationId: string) {
   return { organizationId };
 }
 
-function orderScope(user: ReturnType<typeof currentUser>, employeeId: string, organizationId: string) {
-  if (user.role === "ACCOUNT_MANAGER") {
-    return {
-      organizationId,
-      OR: [{ assignedAccountManagerId: employeeId }, { client: { assignedAccountManagerId: employeeId } }],
-    };
-  }
-  if (seesAssignedWorkOnly(user.role as Role)) {
-    return {
-      organizationId,
-      OR: [{ assignedProducerId: employeeId }, { tasks: { some: { assignedEmployeeId: employeeId } } }],
-    };
-  }
+function orderScope(_user: ReturnType<typeof currentUser>, _employeeId: string, organizationId: string) {
   return { organizationId };
 }
 
@@ -84,18 +71,11 @@ employeeRouter.get("/tasks", async (req, res) => {
 
 employeeRouter.get("/tasks/:id", async (req, res) => {
   try {
-    const { user, employee } = employeeOf(req);
+    const { employee } = employeeOf(req);
     const row = await prisma.task.findFirst({
       where: {
         publicId: param(req, "id"),
-        ...(seesAssignedWorkOnly(user.role as Role)
-          ? {
-              OR: [
-                { assignedEmployeeId: employee.id },
-                ...(user.role === "QUALITY_ANALYST" ? [{ status: { in: ["review", "quality_check"] }, organizationId: employee.organizationId }] : []),
-              ],
-            }
-          : { organizationId: employee.organizationId }),
+        organizationId: employee.organizationId,
       },
       include: { client: true, order: true, comments: { include: { author: { select: publicUserSelect } } }, attachments: { where: { deletedAt: null } }, statusHistory: { orderBy: { createdAt: "asc" } }, assignmentHistory: true },
     });
