@@ -36,6 +36,8 @@ model Organization {
 
   administrators AdministratorProfile[]
   employees      EmployeeProfile[]
+  departments    Department[]
+  jobRoles       JobRole[]
   clients        ClientProfile[]
   leads          Lead[]
   applications   SubscriptionApplication[]
@@ -94,6 +96,42 @@ model AdministratorProfile {
   @@map("administrator_profiles")
 }
 
+model Department {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  name           String
+  description    String   @default("") @db.Text
+  status         String   @default("active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  jobRoles       JobRole[]
+  employees      EmployeeProfile[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("departments")
+}
+
+model JobRole {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  departmentId   String   @map("department_id")
+  name           String
+  description    String   @default("") @db.Text
+  status         String   @default("active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  department     Department @relation(fields: [departmentId], references: [id])
+  employees      EmployeeProfile[]
+
+  @@unique([departmentId, name])
+  @@index([organizationId])
+  @@index([departmentId])
+  @@map("job_roles")
+}
+
 model EmployeeProfile {
   id               String       @id @default(uuid())
   userId           String       @unique @map("user_id")
@@ -101,6 +139,8 @@ model EmployeeProfile {
   publicId         String       @unique @map("public_id")
   department       String       @default("")
   designation      String       @default("")
+  departmentId     String?      @map("department_id")
+  jobRoleId        String?      @map("job_role_id")
   employmentType   String       @default("") @map("employment_type")
   reportingManagerId String?    @map("reporting_manager_id")
   joiningDate      DateTime?    @map("joining_date") @db.Date
@@ -110,6 +150,8 @@ model EmployeeProfile {
   employmentStatus String       @default("active") @map("employment_status")
   user             User         @relation(fields: [userId], references: [id])
   organization     Organization @relation(fields: [organizationId], references: [id])
+  assignedDepartment Department? @relation(fields: [departmentId], references: [id])
+  assignedJobRole  JobRole?     @relation(fields: [jobRoleId], references: [id])
   reportingManager EmployeeProfile? @relation("EmployeeReports", fields: [reportingManagerId], references: [id])
   directReports    EmployeeProfile[] @relation("EmployeeReports")
   assignedTasks    Task[]
@@ -120,6 +162,8 @@ model EmployeeProfile {
   timeLogs         TimeLog[]
   creditLogs       CreditLog[]
 
+  @@index([departmentId])
+  @@index([jobRoleId])
   @@map("employee_profiles")
 }
 

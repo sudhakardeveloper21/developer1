@@ -25,7 +25,7 @@ export async function notifyUser(input: {
   if (input.email && input.emailSubject) {
     const mail = await sendMail(input.email, input.emailSubject, input.message);
     emailStatus = mail.status;
-    emailError = mail.error;
+    emailError = mail.error.slice(0, 191);
   }
   return prisma.inAppNotification.create({
     data: {

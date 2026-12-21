@@ -11,6 +11,7 @@ export function ResourceListPage({
   detailBase,
   idKey = "publicId",
   nested = false,
+  rowsOverride,
 }: {
   title: string;
   endpoint: string;
@@ -18,6 +19,7 @@ export function ResourceListPage({
   detailBase?: string;
   idKey?: string;
   nested?: boolean;
+  rowsOverride?: Array<Record<string, unknown>>;
 }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
@@ -27,7 +29,7 @@ export function ResourceListPage({
     queryKey: [endpoint],
     queryFn: () => api<{ rows: Array<Record<string, unknown>> }>(endpoint),
   });
-  const flattened = useMemo(() => (query.data?.rows || []).map((row) => flattenRow(row)), [query.data]);
+  const flattened = useMemo(() => (rowsOverride || query.data?.rows || []).map((row) => flattenRow(row)), [query.data, rowsOverride]);
   const statuses = useMemo(() => Array.from(new Set(flattened.map((row) => String(row.status || row.workflowStage || row.lifecycleStage || "")).filter(Boolean))), [flattened]);
   const filtered = useMemo(() => {
     return flattened.filter((row) => {
