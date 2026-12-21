@@ -26,6 +26,8 @@ test("super admin can open every admin screen", async ({ page }) => {
     ["/admin/leads", "Leads"],
     ["/admin/clients", "Clients"],
     ["/admin/employees", "Employees"],
+    ["/admin/departments", "Departments"],
+    ["/admin/job-roles", "Job Roles"],
     ["/admin/administrators", "Administrators"],
     ["/admin/orders", "Orders"],
     ["/admin/tasks", "Tasks"],

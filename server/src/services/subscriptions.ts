@@ -85,7 +85,7 @@ export async function submitRequest(input: {
   );
   await prisma.subscriptionApplication.update({
     where: { id: application.id },
-    data: { confirmationEmailStatus: mail.status, confirmationEmailError: mail.error },
+    data: { confirmationEmailStatus: mail.status, confirmationEmailError: mail.error.slice(0, 191) },
   });
   await notifyOrgAdmins(organization.id, "New subscription request", `${application.fullName} requested ${pkg.name}.`, {
     actionUrl: `/admin/subscription-requests/${application.publicId}`,

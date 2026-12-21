@@ -60,6 +60,7 @@ import { SubscriptionDetailPage } from "./pages/admin/SubscriptionDetailPage";
 import { EmployeeTaskDetailPage } from "./pages/employee/EmployeeTaskDetailPage";
 import { EmployeeTasksPage } from "./pages/employee/EmployeeTasksPage";
 import { EmployeeOrderDetailPage } from "./pages/employee/EmployeeOrderDetailPage";
+import { AdminDepartmentDetailPage, AdminDepartmentsPage, AdminJobRoleDetailPage, AdminJobRolesPage } from "./pages/admin/AdminOrgPages";
 
 const ADMIN_REPORTS: Array<[string, string]> = [
   ["clients", "Client report"],
@@ -109,6 +110,10 @@ export function App() {
         <Route path="clients/:id" element={<AdminClientDetailPage />} />
         <Route path="employees" element={<AdminEmployeesPage />} />
         <Route path="employees/:id" element={<AdminEmployeeDetailPage />} />
+        <Route path="departments" element={<AdminDepartmentsPage />} />
+        <Route path="departments/:id" element={<AdminDepartmentDetailPage />} />
+        <Route path="job-roles" element={<AdminJobRolesPage />} />
+        <Route path="job-roles/:id" element={<AdminJobRoleDetailPage />} />
         <Route path="administrators" element={<AdminAdministratorsPage />} />
         <Route path="administrators/:id" element={<AdminAdministratorDetailPage />} />
         <Route path="orders" element={<AdminOrdersPage />} />
@@ -143,6 +148,10 @@ export function App() {
         <Route path="clients/:id" element={<AdminClientDetailPage />} />
         <Route path="employees" element={<AdminEmployeesPage />} />
         <Route path="employees/:id" element={<AdminEmployeeDetailPage />} />
+        <Route path="departments" element={<AdminDepartmentsPage />} />
+        <Route path="departments/:id" element={<AdminDepartmentDetailPage />} />
+        <Route path="job-roles" element={<AdminJobRolesPage />} />
+        <Route path="job-roles/:id" element={<AdminJobRoleDetailPage />} />
         <Route path="services" element={<AdminServicesPage />} />
         <Route path="services/:id" element={<AdminServiceDetailPage />} />
         <Route path="packages" element={<AdminPackagesPage />} />

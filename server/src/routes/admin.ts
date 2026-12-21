@@ -23,6 +23,7 @@ import { assignTask, approveAndSubmitToClient, rejectQuality } from "../services
 import { publicUserSelect } from "../auth/publicUser.js";
 import { canAdminTransition } from "../services/taskWorkflow.js";
 import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
+import { resolveEmployeeAssignment } from "../services/orgStructure.js";
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
 adminRouter.use(requireRole("SUPER_ADMIN", "STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER"));
@@ -115,7 +116,7 @@ adminRouter.post("/subscription-requests/:id/action", requirePermission("client.
       const mail = await sendMail(application.email, "Subscription Request Received — Content Club", `Request ID: ${application.publicId}`);
       await prisma.subscriptionApplication.update({
         where: { id: application.id },
-        data: { confirmationEmailStatus: mail.status, confirmationEmailError: mail.error },
+        data: { confirmationEmailStatus: mail.status, confirmationEmailError: mail.error.slice(0, 191) },
       });
       res.json({ status: mail.status, error: mail.error });
       return;
@@ -250,8 +251,167 @@ adminRouter.post("/clients/:id", requirePermission("client.manage"), requireCsrf
   res.json(await prisma.clientProfile.update({ where: { id: client.id }, data: body }));
 });
 
+adminRouter.get("/departments", requirePermission("employee.manage"), async (req, res) => {
+  const rows = await prisma.department.findMany({
+    where: { organizationId: orgOf(req) },
+    include: { _count: { select: { jobRoles: true, employees: true } } },
+    orderBy: { name: "asc" },
+  });
+  res.json({
+    rows: rows.map((row) => ({
+      ...row,
+      jobRoleCount: row._count.jobRoles,
+      employeeCount: row._count.employees,
+    })),
+  });
+});
+
+adminRouter.post("/departments", requirePermission("employee.manage"), requireCsrf, async (req, res) => {
+  try {
+    const body = z.object({ name: z.string().min(2), description: z.string().optional(), status: z.enum(["active", "inactive"]).optional() }).parse(req.body);
+    const created = await prisma.department.create({
+      data: { organizationId: orgOf(req), name: body.name.trim(), description: body.description || "", status: body.status || "active" },
+    });
+    res.status(201).json(created);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
+  }
+});
+
+adminRouter.get("/departments/:id", requirePermission("employee.manage"), async (req, res) => {
+  const row = await prisma.department.findFirst({
+    where: { id: param(req, "id"), organizationId: orgOf(req) },
+    include: { jobRoles: { orderBy: { name: "asc" } }, _count: { select: { employees: true } } },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row: { ...row, employeeCount: row._count.employees } });
+});
+
+adminRouter.post("/departments/:id", requirePermission("employee.manage"), requireCsrf, async (req, res) => {
+  try {
+    const department = await prisma.department.findFirst({ where: { id: param(req, "id"), organizationId: orgOf(req) } });
+    if (!department) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    const body = z.object({ name: z.string().min(2).optional(), description: z.string().optional(), status: z.enum(["active", "inactive"]).optional() }).parse(req.body);
+    const updated = await prisma.department.update({
+      where: { id: department.id },
+      data: {
+        name: body.name?.trim() || department.name,
+        description: body.description ?? department.description,
+        status: body.status || department.status,
+      },
+    });
+    if (body.name && body.name.trim() !== department.name) {
+      await prisma.employeeProfile.updateMany({ where: { departmentId: department.id }, data: { department: updated.name } });
+    }
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
+  }
+});
+
+adminRouter.get("/job-roles", requirePermission("employee.manage"), async (req, res) => {
+  const departmentId = typeof req.query.departmentId === "string" ? req.query.departmentId : "";
+  const rows = await prisma.jobRole.findMany({
+    where: { organizationId: orgOf(req), ...(departmentId ? { departmentId } : {}) },
+    include: { department: true, _count: { select: { employees: true } } },
+    orderBy: { name: "asc" },
+  });
+  res.json({
+    rows: rows.map((row) => ({
+      ...row,
+      departmentName: row.department.name,
+      employeeCount: row._count.employees,
+    })),
+  });
+});
+
+adminRouter.post("/job-roles", requirePermission("employee.manage"), requireCsrf, async (req, res) => {
+  try {
+    const body = z.object({ departmentId: z.string().min(1), name: z.string().min(2), description: z.string().optional(), status: z.enum(["active", "inactive"]).optional() }).parse(req.body);
+    const department = await prisma.department.findFirst({ where: { id: body.departmentId, organizationId: orgOf(req) } });
+    if (!department) throw new Error("Select a department in this organization.");
+    const created = await prisma.jobRole.create({
+      data: {
+        organizationId: orgOf(req),
+        departmentId: department.id,
+        name: body.name.trim(),
+        description: body.description || "",
+        status: body.status || "active",
+      },
+    });
+    res.status(201).json(created);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
+  }
+});
+
+adminRouter.get("/job-roles/:id", requirePermission("employee.manage"), async (req, res) => {
+  const row = await prisma.jobRole.findFirst({
+    where: { id: param(req, "id"), organizationId: orgOf(req) },
+    include: { department: true, _count: { select: { employees: true } } },
+  });
+  if (!row) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  res.json({ row: { ...row, departmentName: row.department.name, employeeCount: row._count.employees } });
+});
+
+adminRouter.post("/job-roles/:id", requirePermission("employee.manage"), requireCsrf, async (req, res) => {
+  try {
+    const jobRole = await prisma.jobRole.findFirst({ where: { id: param(req, "id"), organizationId: orgOf(req) } });
+    if (!jobRole) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    const body = z.object({
+      departmentId: z.string().min(1).optional(),
+      name: z.string().min(2).optional(),
+      description: z.string().optional(),
+      status: z.enum(["active", "inactive"]).optional(),
+    }).parse(req.body);
+    let departmentId = jobRole.departmentId;
+    if (body.departmentId) {
+      const department = await prisma.department.findFirst({ where: { id: body.departmentId, organizationId: orgOf(req) } });
+      if (!department) throw new Error("Select a department in this organization.");
+      departmentId = department.id;
+    }
+    const updated = await prisma.jobRole.update({
+      where: { id: jobRole.id },
+      data: {
+        departmentId,
+        name: body.name?.trim() || jobRole.name,
+        description: body.description ?? jobRole.description,
+        status: body.status || jobRole.status,
+      },
+    });
+    if ((body.name && body.name.trim() !== jobRole.name) || departmentId !== jobRole.departmentId) {
+      const department = await prisma.department.findUnique({ where: { id: departmentId } });
+      await prisma.employeeProfile.updateMany({
+        where: { jobRoleId: jobRole.id },
+        data: { designation: updated.name, departmentId, department: department?.name || "" },
+      });
+    }
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
+  }
+});
+
 adminRouter.get("/employees", requirePermission("employee.manage"), async (req, res) => {
-  res.json({ rows: await prisma.employeeProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: { select: publicUserSelect } } }) });
+  res.json({
+    rows: await prisma.employeeProfile.findMany({
+      where: { organizationId: orgOf(req) },
+      include: { user: { select: publicUserSelect }, assignedDepartment: true, assignedJobRole: true },
+      orderBy: { publicId: "asc" },
+    }),
+  });
 });
 
 adminRouter.get("/assignable-employees", requirePermission("task.manage"), async (req, res) => {
@@ -261,7 +421,7 @@ adminRouter.get("/assignable-employees", requirePermission("task.manage"), async
 adminRouter.get("/employees/:id", requirePermission("employee.manage"), async (req, res) => {
   const row = await prisma.employeeProfile.findFirst({
     where: { publicId: param(req, "id"), organizationId: orgOf(req) },
-    include: { user: { select: publicUserSelect }, assignedTasks: true, producedOrders: true },
+    include: { user: { select: publicUserSelect }, assignedDepartment: true, assignedJobRole: true, assignedTasks: true, producedOrders: true },
   });
   if (!row) {
     res.status(404).json({ error: "Not found." });
@@ -276,30 +436,69 @@ adminRouter.post("/employees/:id", requirePermission("employee.manage"), require
     res.status(404).json({ error: "Not found." });
     return;
   }
-  const body = z.object({
-    designation: z.string().optional(),
-    department: z.string().optional(),
-    employmentType: z.string().optional(),
-    workLocation: z.string().optional(),
-    skills: z.string().optional(),
-    availability: z.string().optional(),
-    employmentStatus: z.string().optional(),
-  }).parse(req.body);
-  res.json(await prisma.employeeProfile.update({ where: { id: employee.id }, data: body }));
+  try {
+    const body = z.object({
+      designation: z.string().optional(),
+      department: z.string().optional(),
+      departmentId: z.string().nullable().optional(),
+      jobRoleId: z.string().nullable().optional(),
+      employmentType: z.string().optional(),
+      workLocation: z.string().optional(),
+      skills: z.string().optional(),
+      availability: z.string().optional(),
+      employmentStatus: z.string().optional(),
+    }).parse(req.body);
+    const assignment = body.departmentId !== undefined || body.jobRoleId !== undefined
+      ? await resolveEmployeeAssignment(orgOf(req), body.departmentId, body.jobRoleId)
+      : null;
+    res.json(await prisma.employeeProfile.update({
+      where: { id: employee.id },
+      data: {
+        designation: assignment ? assignment.designation : body.designation,
+        department: assignment ? assignment.department : body.department,
+        departmentId: assignment ? assignment.departmentId : undefined,
+        jobRoleId: assignment ? assignment.jobRoleId : undefined,
+        employmentType: body.employmentType,
+        workLocation: body.workLocation,
+        skills: body.skills,
+        availability: body.availability,
+        employmentStatus: body.employmentStatus,
+      },
+    }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
+  }
 });
 
 adminRouter.post("/employees", requirePermission("employee.manage"), requireCsrf, async (req, res) => {
   try {
     const actor = currentUser(req);
-    const body = z.object({ email: z.string().email(), fullName: z.string().min(2), role: z.enum(["PRODUCER", "QUALITY_ANALYST", "ACCOUNT_MANAGER", "SALES_EXECUTIVE", "STUDIO_MANAGER"]), designation: z.string().optional() }).parse(req.body);
+    const body = z.object({
+      email: z.string().email(),
+      fullName: z.string().min(2),
+      role: z.enum(["PRODUCER", "QUALITY_ANALYST", "ACCOUNT_MANAGER", "SALES_EXECUTIVE", "STUDIO_MANAGER"]),
+      designation: z.string().optional(),
+      departmentId: z.string().optional(),
+      jobRoleId: z.string().optional(),
+    }).parse(req.body);
     const existing = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
     if (existing) throw new Error("An account with this email already exists.");
+    const assignment = await resolveEmployeeAssignment(orgOf(req), body.departmentId, body.jobRoleId);
     const [firstName, ...rest] = body.fullName.split(" ");
     const created = await prisma.user.create({
       data: { email: body.email.toLowerCase(), firstName, lastName: rest.join(" "), role: body.role, accountStatus: "PENDING", isActive: false },
     });
     const employee = await prisma.employeeProfile.create({
-      data: { userId: created.id, organizationId: orgOf(req), publicId: await nextPublicId("EMP"), designation: body.designation || "", skills: "" },
+      data: {
+        userId: created.id,
+        organizationId: orgOf(req),
+        publicId: await nextPublicId("EMP"),
+        department: assignment.department,
+        designation: assignment.designation || body.designation || "",
+        departmentId: assignment.departmentId,
+        jobRoleId: assignment.jobRoleId,
+        skills: "",
+      },
     });
     const token = crypto.randomBytes(32).toString("hex");
     await prisma.accountInvitation.create({

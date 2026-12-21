@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, apiUpload } from "../../api";
@@ -6,7 +6,7 @@ import { ResourceListPage } from "../shared/ResourceListPage";
 import { workspaceBase } from "../../utils/workspace";
 import { useSession } from "../../hooks/useSession";
 import { useLookup } from "../../hooks/useLookup";
-import { Button, Card, CurrencyInput, ErrorState, Field, FileUploader, Input, LoadingState, MetricCard, MultiFileUploader, PageHeader, SearchSelect, Select, StatusBadge, Textarea } from "../../components/ui";
+import { Button, Card, CurrencyInput, DataTable, EmptyState, ErrorState, Field, FileUploader, Input, LoadingState, MetricCard, MultiFileUploader, PageHeader, SearchSelect, Select, StatusBadge, Textarea } from "../../components/ui";
 import { ActivityTimeline } from "../../components/ActivityTimeline";
 import { FormModal } from "../../components/FormModal";
 import { WorkflowTracker } from "../../components/WorkflowTracker";
@@ -180,27 +180,102 @@ export function AdminClientDetailPage() {
 export function AdminEmployeesPage() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [departmentId, setDepartmentId] = useState("");
+  const [jobRoleId, setJobRoleId] = useState("");
+  const departments = useQuery({ queryKey: ["/api/admin/departments"], queryFn: () => api<{ rows: Array<{ id: string; name: string; status: string }> }>("/api/admin/departments") });
+  const jobRoles = useQuery({
+    queryKey: ["/api/admin/job-roles", departmentId],
+    queryFn: () => api<{ rows: Array<{ id: string; name: string; status: string; departmentId: string }> }>(`/api/admin/job-roles?departmentId=${encodeURIComponent(departmentId)}`),
+    enabled: Boolean(departmentId),
+  });
+  const departmentRoles = useMemo(() => (jobRoles.data?.rows || []).filter((row) => row.status === "active"), [jobRoles.data]);
   async function create(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
-    await api("/api/admin/employees", { method: "POST", body: JSON.stringify({ email: form.get("email"), fullName: form.get("fullName"), role: form.get("role"), designation: form.get("designation") }) });
+    await api("/api/admin/employees", { method: "POST", body: JSON.stringify({ email: form.get("email"), fullName: form.get("fullName"), role: form.get("role"), departmentId: departmentId || undefined, jobRoleId: jobRoleId || undefined }) });
     setOpen(false);
+    setDepartmentId("");
+    setJobRoleId("");
     await queryClient.invalidateQueries({ queryKey: ["/api/admin/employees"] });
   }
   return (
     <section className="space-y-6">
       <PageHeader title="Employees" description="Studio producers and quality analysts." actions={<Button onClick={() => setOpen(true)}>Add Employee</Button>} />
-      <FormModal open={open} title="Add employee" onClose={() => setOpen(false)} onSubmit={create} submitLabel="Create employee">
+      <FormModal open={open} title="Add employee" onClose={() => { setOpen(false); setDepartmentId(""); setJobRoleId(""); }} onSubmit={create} submitLabel="Create employee">
         <Field label="Full name" required><Input name="fullName" required placeholder="Full name" /></Field>
         <Field label="Email" required><Input name="email" type="email" required placeholder="Email" /></Field>
-        <Field label="Role">
+        <Field label="Access role">
           <Select name="role">
             <option value="PRODUCER">Producer</option>
             <option value="QUALITY_ANALYST">Quality analyst</option>
           </Select>
         </Field>
-        <Field label="Designation"><Input name="designation" placeholder="Designation" /></Field>
+        <Field label="Department">
+          <Select name="departmentId" value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setJobRoleId(""); }}>
+            <option value="">Select department</option>
+            {(departments.data?.rows || []).filter((row) => row.status === "active").map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Job role">
+          <Select name="jobRoleId" value={jobRoleId} onChange={(event) => setJobRoleId(event.target.value)} disabled={!departmentId}>
+            <option value="">{departmentId ? "Select job role" : "Select a department first"}</option>
+            {departmentRoles.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </Select>
+        </Field>
       </FormModal>
-      <ResourceListPage nested title="Employee records" endpoint="/api/admin/employees" detailBase={`${workspaceBase()}/employees`} columns={[{ key: "publicId", label: "Employee" }, { key: "name", label: "Name" }, { key: "designation", label: "Designation" }, { key: "role", label: "Role" }]} />
+      <AdminEmployeeRecords />
+    </section>
+  );
+}
+
+function AdminEmployeeRecords() {
+  const [q, setQ] = useState("");
+  const [departmentId, setDepartmentId] = useState("");
+  const [jobRoleId, setJobRoleId] = useState("");
+  const employees = useQuery({ queryKey: ["/api/admin/employees"], queryFn: () => api<{ rows: any[] }>("/api/admin/employees") });
+  const departments = useQuery({ queryKey: ["/api/admin/departments"], queryFn: () => api<{ rows: Array<{ id: string; name: string }> }>("/api/admin/departments") });
+  const jobRoles = useQuery({
+    queryKey: ["/api/admin/job-roles", departmentId],
+    queryFn: () => api<{ rows: Array<{ id: string; name: string; departmentId: string }> }>(departmentId ? `/api/admin/job-roles?departmentId=${encodeURIComponent(departmentId)}` : "/api/admin/job-roles"),
+  });
+  const rows = useMemo(() => {
+    return (employees.data?.rows || []).filter((row) => {
+      const haystack = `${row.publicId} ${row.user?.firstName || ""} ${row.user?.lastName || ""} ${row.user?.email || ""} ${row.department || ""} ${row.designation || ""} ${row.assignedDepartment?.name || ""} ${row.assignedJobRole?.name || ""}`.toLowerCase();
+      const matchesQuery = !q || haystack.includes(q.toLowerCase());
+      const matchesDepartment = !departmentId || row.departmentId === departmentId;
+      const matchesRole = !jobRoleId || row.jobRoleId === jobRoleId;
+      return matchesQuery && matchesDepartment && matchesRole;
+    });
+  }, [employees.data, q, departmentId, jobRoleId]);
+  if (employees.isLoading) return <LoadingState />;
+  if (employees.error) return <ErrorState message={(employees.error as Error).message} />;
+  return (
+    <section>
+      <h2 className="mb-2 text-lg font-semibold">Employee records</h2>
+      <p className="mb-4 text-sm text-[#475569]">{rows.length} records in your workspace.</p>
+      <div className="mb-4 grid gap-3 md:grid-cols-3">
+        <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search employees" />
+        <Select value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setJobRoleId(""); }}>
+          <option value="">All departments</option>
+          {(departments.data?.rows || []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </Select>
+        <Select value={jobRoleId} onChange={(event) => setJobRoleId(event.target.value)}>
+          <option value="">All job roles</option>
+          {(jobRoles.data?.rows || []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </Select>
+      </div>
+      {rows.length === 0 ? <EmptyState title="No employees found" message="No matching records in your organization." /> : (
+        <DataTable
+          rows={rows.map((row) => ({
+            ...row,
+            name: `${row.user?.firstName || ""} ${row.user?.lastName || ""}`.trim() || row.user?.email || "",
+            departmentName: row.assignedDepartment?.name || row.department || "",
+            jobRoleName: row.assignedJobRole?.name || row.designation || "",
+            role: row.user?.role || "",
+          }))}
+          columns={[{ key: "publicId", label: "Employee" }, { key: "name", label: "Name" }, { key: "departmentName", label: "Department" }, { key: "jobRoleName", label: "Job role" }, { key: "role", label: "Access role" }]}
+          detailBase={`${workspaceBase()}/employees`}
+        />
+      )}
     </section>
   );
 }
@@ -211,25 +286,44 @@ export function AdminEmployeeDetailPage() {
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
   const query = useQuery({ queryKey: ["employee", id], queryFn: () => api<{ row: any }>(`/api/admin/employees/${id}`), enabled: Boolean(id) });
+  const departments = useQuery({ queryKey: ["/api/admin/departments"], queryFn: () => api<{ rows: Array<{ id: string; name: string; status: string }> }>("/api/admin/departments") });
+  const [departmentId, setDepartmentId] = useState("");
+  const [jobRoleId, setJobRoleId] = useState("");
+  const selectedDepartmentId = departmentId || query.data?.row?.departmentId || "";
+  const jobRoles = useQuery({
+    queryKey: ["/api/admin/job-roles", selectedDepartmentId],
+    queryFn: () => api<{ rows: Array<{ id: string; name: string; status: string }> }>(`/api/admin/job-roles?departmentId=${encodeURIComponent(selectedDepartmentId)}`),
+    enabled: Boolean(selectedDepartmentId),
+  });
   if (query.isLoading) return <LoadingState />;
   if (query.error || !query.data) return <ErrorState message={(query.error as Error)?.message || "Not found."} />;
   const row = query.data.row;
   async function save(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
-    await api(`/api/admin/employees/${id}`, { method: "POST", body: JSON.stringify({ designation: form.get("designation"), department: form.get("department"), skills: form.get("skills"), availability: form.get("availability") }) });
+    await api(`/api/admin/employees/${id}`, { method: "POST", body: JSON.stringify({ departmentId: departmentId || row.departmentId || null, jobRoleId: jobRoleId || (departmentId && departmentId !== row.departmentId ? null : row.jobRoleId) || null, skills: form.get("skills"), availability: form.get("availability") }) });
     setMessage("Employee updated.");
     setOpen(false);
     await queryClient.invalidateQueries({ queryKey: ["employee", id] });
   }
   return (
     <Card>
-      <PageHeader title={row.user ? `${row.user.firstName} ${row.user.lastName}` : row.publicId} description={`${row.user?.email} · ${row.user?.role}`} actions={<Button onClick={() => setOpen(true)}>Edit employee</Button>} />
+      <PageHeader title={row.user ? `${row.user.firstName} ${row.user.lastName}` : row.publicId} description={`${row.user?.email} · ${row.user?.role}`} actions={<Button onClick={() => { setDepartmentId(row.departmentId || ""); setJobRoleId(row.jobRoleId || ""); setOpen(true); }}>Edit employee</Button>} />
       <Message text={message} />
-      <p className="text-sm text-[#475569]">{row.designation || "No designation"} · {row.department || "No department"}</p>
+      <p className="text-sm text-[#475569]">{row.assignedJobRole?.name || row.designation || "No job role"} · {row.assignedDepartment?.name || row.department || "No department"}</p>
       <div className="mt-4"><AdminEmployeeDeleteButton id={id || ""} onMessage={setMessage} /></div>
       <FormModal open={open} title="Edit employee" onClose={() => setOpen(false)} onSubmit={save} submitLabel="Save employee">
-        <Field label="Designation"><Input name="designation" defaultValue={row.designation} /></Field>
-        <Field label="Department"><Input name="department" defaultValue={row.department} /></Field>
+        <Field label="Department">
+          <Select name="departmentId" value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setJobRoleId(""); }}>
+            <option value="">Select department</option>
+            {(departments.data?.rows || []).filter((item) => item.status === "active" || item.id === row.departmentId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Job role">
+          <Select name="jobRoleId" value={jobRoleId} onChange={(event) => setJobRoleId(event.target.value)} disabled={!departmentId}>
+            <option value="">{departmentId ? "Select job role" : "Select a department first"}</option>
+            {(jobRoles.data?.rows || []).filter((item) => item.status === "active" || item.id === row.jobRoleId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </Select>
+        </Field>
         <Field label="Skills"><Textarea name="skills" defaultValue={row.skills} /></Field>
         <Field label="Availability"><Input name="availability" defaultValue={row.availability} /></Field>
       </FormModal>

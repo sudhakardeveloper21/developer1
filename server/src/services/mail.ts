@@ -25,6 +25,6 @@ export async function sendMail(to: string, subject: string, text: string): Promi
     });
     return { status: "sent", error: "" };
   } catch (error) {
-    return { status: "failed", error: error instanceof Error ? error.message.slice(0, 255) : "send failed" };
+    return { status: "failed", error: error instanceof Error ? error.message.slice(0, 191) : "send failed" };
   }
 }
