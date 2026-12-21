@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { prisma } from "../db.js";
-import { sendMail } from "./mail.js";
+import { loginOtpEmail, passwordResetOtpEmail } from "../email/templates.js";
+import { sendRenderedMail } from "./mail.js";
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_MS = 60 * 1000;
@@ -39,11 +40,11 @@ export async function issueOtp(email: string, purpose: "login" | "password_reset
       sessionKey,
     },
   });
-  await sendMail(
-    normalized,
-    purpose === "login" ? "Content Club — Your Login Verification Code" : "Content Club — Password Recovery Code",
-    `Your verification code is ${code}. It expires in 5 minutes.`,
-  );
+  const expiresIn = "5 minutes";
+  const rendered = purpose === "login"
+    ? loginOtpEmail({ firstName: user.firstName, code, expiresIn })
+    : passwordResetOtpEmail({ firstName: user.firstName, code, expiresIn });
+  await sendRenderedMail(normalized, rendered);
   return { message: generic, challengeId: challenge.id };
 }
 

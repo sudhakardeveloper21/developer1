@@ -6,7 +6,21 @@ import { requireAuth, requireCsrf, requirePermission, requireRole } from "../mid
 import { currentUser, param } from "../types.js";
 import { requireOrganizationId } from "../services/org.js";
 import { approveApplication, hashToken, sendActivationEmail } from "../services/subscriptions.js";
-import { sendMail } from "../services/mail.js";
+import { sendRenderedMail } from "../services/mail.js";
+import {
+  accountStatusEmail,
+  adminWelcomeEmail,
+  applicationApprovedEmail,
+  applicationReceivedEmail,
+  applicationRejectedEmail,
+  subscriptionActivatedEmail,
+  clientWelcomeEmail,
+  contractEmail,
+  deliverableEmail,
+  employeeWelcomeEmail,
+  orderEmail,
+  paymentEmail,
+} from "../email/templates.js";
 import { nextPublicId } from "../services/ids.js";
 import { logActivity } from "../services/activity.js";
 import { notifyUser } from "../services/notify.js";
@@ -88,6 +102,7 @@ adminRouter.post("/subscription-requests/:id/action", requirePermission("client.
     const user = currentUser(req);
     const application = await prisma.subscriptionApplication.findFirst({
       where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+      include: { package: true },
     });
     if (!application) throw new Error("Not found.");
     const body = z.object({
@@ -109,11 +124,21 @@ adminRouter.post("/subscription-requests/:id/action", requirePermission("client.
     }
     if (body.action === "reject") {
       await prisma.subscriptionApplication.update({ where: { id: application.id }, data: { status: "rejected", adminNotes: body.adminNotes || application.adminNotes } });
+      await sendRenderedMail(application.email, applicationRejectedEmail({
+        clientName: application.fullName,
+        applicationId: application.publicId,
+        packageName: application.package?.name || "Selected package",
+      }));
       res.json({ ok: true });
       return;
     }
     if (body.action === "retry_email") {
-      const mail = await sendMail(application.email, "Subscription Request Received — Content Club", `Request ID: ${application.publicId}`);
+      const mail = await sendRenderedMail(application.email, applicationReceivedEmail({
+        clientName: application.fullName,
+        applicationId: application.publicId,
+        packageName: application.package?.name || "Selected package",
+        submittedAt: application.createdAt,
+      }));
       await prisma.subscriptionApplication.update({
         where: { id: application.id },
         data: { confirmationEmailStatus: mail.status, confirmationEmailError: mail.error.slice(0, 191) },
@@ -134,10 +159,24 @@ adminRouter.post("/subscription-requests/:id/action", requirePermission("client.
       return;
     }
     const result = await approveApplication(application.publicId, user.id, body.validityDays || 30);
+    if (!result.alreadyApproved) {
+      await sendRenderedMail(application.email, applicationApprovedEmail({
+        clientName: application.fullName,
+        applicationId: application.publicId,
+        packageName: application.package?.name || "Selected package",
+      }));
+    }
     if (result.token) {
       const mail = await sendActivationEmail(result.application.email, result.application.publicId, result.token);
       res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" && process.env.NODE_ENV !== "production" ? `/activate/${result.token}` : undefined });
       return;
+    }
+    if (!result.alreadyApproved) {
+      await sendRenderedMail(application.email, subscriptionActivatedEmail({
+        clientName: application.fullName,
+        packageName: application.package?.name || "Selected package",
+        status: "active",
+      }));
     }
     res.json({ ok: true, alreadyApproved: result.alreadyApproved });
   } catch (error) {
@@ -233,7 +272,13 @@ adminRouter.post("/clients", requirePermission("client.manage"), requireCsrf, as
     await prisma.accountInvitation.create({
       data: { userId: created.id, tokenHash: hashToken(token), purpose: "client", invitedById: user.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
     });
-    await sendMail(created.email, "Activate Your Content Club Account", `Create your password: ${env.appUrl}/activate/${token}`);
+    await sendRenderedMail(created.email, clientWelcomeEmail({
+      clientName: body.fullName,
+      clientId: client.publicId,
+      companyName: body.companyName,
+      activationUrl: `${env.appUrl}/activate/${token}`,
+      expiresIn: "72 hours",
+    }));
     await logActivity({ organizationId: orgOf(req), actorId: user.id, event: "client_created", message: client.publicId });
     res.status(201).json(client);
   } catch (error) {
@@ -270,7 +315,7 @@ adminRouter.post("/departments", requirePermission("employee.manage"), requireCs
   try {
     const body = z.object({ name: z.string().min(2), description: z.string().optional(), status: z.enum(["active", "inactive"]).optional() }).parse(req.body);
     const created = await prisma.department.create({
-      data: { organizationId: orgOf(req), name: body.name.trim(), description: body.description || "", status: body.status || "active" },
+      data: { publicId: await nextPublicId("DEP"), organizationId: orgOf(req), name: body.name.trim(), description: body.description || "", status: body.status || "active" },
     });
     res.status(201).json(created);
   } catch (error) {
@@ -338,6 +383,7 @@ adminRouter.post("/job-roles", requirePermission("employee.manage"), requireCsrf
     if (!department) throw new Error("Select a department in this organization.");
     const created = await prisma.jobRole.create({
       data: {
+        publicId: await nextPublicId("ROLE"),
         organizationId: orgOf(req),
         departmentId: department.id,
         name: body.name.trim(),
@@ -504,7 +550,16 @@ adminRouter.post("/employees", requirePermission("employee.manage"), requireCsrf
     await prisma.accountInvitation.create({
       data: { userId: created.id, tokenHash: hashToken(token), purpose: "employee", invitedById: actor.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
     });
-    await sendMail(created.email, "Activate Your Content Club Account", `Create your password: ${env.appUrl}/activate/${token}`);
+    const organization = await prisma.organization.findUnique({ where: { id: orgOf(req) } });
+    await sendRenderedMail(created.email, employeeWelcomeEmail({
+      firstName,
+      employeeId: employee.publicId,
+      department: employee.department,
+      jobRole: employee.designation,
+      organizationName: organization?.name || "Content Club",
+      activationUrl: `${env.appUrl}/activate/${token}`,
+      expiresIn: "72 hours",
+    }));
     res.status(201).json(employee);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
@@ -554,7 +609,11 @@ adminRouter.post("/administrators", requirePermission("admin.manage"), requireCs
     await prisma.accountInvitation.create({
       data: { userId: created.id, tokenHash: hashToken(token), purpose: "admin", invitedById: actor.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
     });
-    await sendMail(created.email, "Activate Your Content Club Account", `Create your password: ${env.appUrl}/activate/${token}`);
+    await sendRenderedMail(created.email, adminWelcomeEmail({
+      firstName,
+      activationUrl: `${env.appUrl}/activate/${token}`,
+      expiresIn: "72 hours",
+    }));
     res.status(201).json(admin);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
@@ -579,7 +638,27 @@ adminRouter.post("/users/:id/resend-invite", requirePermission("client.manage"),
     await prisma.accountInvitation.create({
       data: { userId: target.id, tokenHash: hashToken(token), purpose, invitedById: actor.id, expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000) },
     });
-    const mail = await sendMail(target.email, "Activate Your Content Club Account", `Create your password: ${env.appUrl}/activate/${token}`);
+    const activationUrl = `${env.appUrl}/activate/${token}`;
+    const rendered = target.employeeProfile
+      ? employeeWelcomeEmail({
+        firstName: target.firstName,
+        employeeId: target.employeeProfile.publicId,
+        department: target.employeeProfile.department,
+        jobRole: target.employeeProfile.designation,
+        organizationName: "Content Club",
+        activationUrl,
+        expiresIn: "72 hours",
+      })
+      : target.clientProfile
+        ? clientWelcomeEmail({
+          clientName: `${target.firstName} ${target.lastName}`.trim() || target.email,
+          clientId: target.clientProfile.publicId,
+          companyName: target.clientProfile.companyName,
+          activationUrl,
+          expiresIn: "72 hours",
+        })
+        : adminWelcomeEmail({ firstName: target.firstName, activationUrl, expiresIn: "72 hours" });
+    const mail = await sendRenderedMail(target.email, rendered);
     res.json({ ok: true, emailStatus: mail.status, activationPath: mail.status === "skipped_demo" && process.env.NODE_ENV !== "production" ? `/activate/${token}` : undefined });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Invite failed." });
@@ -607,6 +686,7 @@ adminRouter.post("/users/:id/status", requirePermission("client.manage"), requir
     where: { id: target.id },
     data: { isActive: active, accountStatus: active ? "ACTIVE" : "INACTIVE" },
   });
+  await sendRenderedMail(target.email, accountStatusEmail({ firstName: target.firstName, status: active ? "ACTIVE" : "INACTIVE" }));
   await logActivity({ organizationId: orgId, actorId: actor.id, event: "user_status_changed", message: target.email });
   res.json({ ok: true });
 });
@@ -660,6 +740,30 @@ adminRouter.post("/orders", requirePermission("order.manage"), requireCsrf, asyn
         createdById: user.id,
       },
     });
+    const createdClient = await prisma.clientProfile.findUnique({ where: { id: client.id }, include: { user: { select: publicUserSelect }, organization: true } });
+    if (createdClient) {
+      await notifyUser({
+        organizationId: orgOf(req),
+        recipientId: createdClient.userId,
+        workspace: "client",
+        title: `Order created ${order.publicId}`,
+        message: `${order.title} was created.`,
+        actionUrl: `/client/orders/${order.publicId}`,
+        relatedPublicId: order.publicId,
+        email: createdClient.user.email,
+        emailSubject: `Order ${order.publicId} created — Content Club`,
+        recipientName: createdClient.user.firstName,
+        renderedEmail: orderEmail({
+          kind: "created",
+          clientName: createdClient.user.firstName || createdClient.companyName,
+          orderId: order.publicId,
+          serviceName: order.packageSnapshotName || pkg.name,
+          orderDate: order.createdAt,
+          amount: Number(order.total),
+          status: order.workflowStage,
+        }),
+      });
+    }
     res.status(201).json(order);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
@@ -680,6 +784,7 @@ adminRouter.post("/orders/:id/transition", requirePermission("order.manage"), re
     await prisma.orderStatusHistory.create({ data: { orderId: order.id, fromStage: order.workflowStage, toStage, note: String(req.body.note || ""), actorId: user.id } });
     const client = await prisma.clientProfile.findUnique({ where: { id: order.clientId }, include: { user: { select: publicUserSelect } } });
     if (client) {
+      const kind = toStage === "completed" ? "completed" : toStage === "assigned" || toStage === "requirements_review" ? "confirmed" : "updated";
       await notifyUser({
         organizationId: orgOf(req),
         recipientId: client.userId,
@@ -690,6 +795,16 @@ adminRouter.post("/orders/:id/transition", requirePermission("order.manage"), re
         relatedPublicId: order.publicId,
         email: client.user.email,
         emailSubject: "Order update — Content Club",
+        recipientName: client.user.firstName,
+        renderedEmail: orderEmail({
+          kind,
+          clientName: client.user.firstName || client.companyName,
+          orderId: order.publicId,
+          serviceName: order.packageSnapshotName || "Service",
+          orderDate: order.createdAt,
+          amount: Number(order.total),
+          status: toStage.replace(/_/g, " "),
+        }),
       });
     }
     res.json({ ok: true });
@@ -1107,6 +1222,19 @@ adminRouter.post("/payments", requirePermission("order.manage"), requireCsrf, as
       createdById: user.id,
     },
   });
+  const billedClient = await prisma.clientProfile.findUnique({ where: { id: client.id }, include: { user: { select: publicUserSelect } } });
+  if (billedClient) {
+    await sendRenderedMail(billedClient.user.email, paymentEmail({
+      kind: "invoice",
+      clientName: billedClient.user.firstName || billedClient.companyName,
+      paymentId: payment.publicId,
+      orderId: order?.publicId,
+      total: Number(payment.amount),
+      received: Number(payment.amountReceived),
+      outstanding: Number(payment.amount) - Number(payment.amountReceived),
+      status: payment.status,
+    }));
+  }
   res.status(201).json(payment);
 });
 
@@ -1132,6 +1260,20 @@ adminRouter.post("/payments/:id/record", requirePermission("order.manage"), requ
   });
   if (payment.subscriptionId && status === "paid") {
     await prisma.subscription.update({ where: { id: payment.subscriptionId }, data: { paymentStatus: "paid" } });
+  }
+  const paidClient = await prisma.clientProfile.findUnique({ where: { id: payment.clientId }, include: { user: { select: publicUserSelect } } });
+  if (paidClient) {
+    const outstanding = Math.max(amount - received, 0);
+    await sendRenderedMail(paidClient.user.email, paymentEmail({
+      kind: status === "partial" ? "partial" : status === "paid" ? "received" : outstanding > 0 ? "outstanding" : "received",
+      clientName: paidClient.user.firstName || paidClient.companyName,
+      paymentId: payment.publicId,
+      total: amount,
+      received,
+      outstanding,
+      paidAt: updated.recordedAt,
+      status,
+    }));
   }
   await logActivity({ organizationId: orgOf(req), actorId: currentUser(req).id, event: "payment_recorded", message: payment.publicId });
   res.json(updated);
@@ -1193,6 +1335,25 @@ adminRouter.post("/contracts", requirePermission("client.manage"), requireCsrf, 
   const contract = await prisma.contract.create({
     data: { publicId: await nextPublicId("CON"), organizationId: orgOf(req), clientId: client.id, title: body.title, value: body.value || 0, notes: body.notes || "", createdById: user.id },
   });
+  const contractClient = await prisma.clientProfile.findUnique({ where: { id: client.id }, include: { user: { select: publicUserSelect } } });
+  if (contractClient) {
+    await sendRenderedMail(contractClient.user.email, contractEmail({
+      kind: "available",
+      clientName: contractClient.user.firstName || contractClient.companyName,
+      contractId: contract.publicId,
+      title: contract.title,
+      date: contract.createdAt,
+      status: contract.status,
+    }));
+    await sendRenderedMail(contractClient.user.email, contractEmail({
+      kind: "acknowledgement_requested",
+      clientName: contractClient.user.firstName || contractClient.companyName,
+      contractId: contract.publicId,
+      title: contract.title,
+      date: contract.createdAt,
+      status: contract.status,
+    }));
+  }
   res.status(201).json(contract);
 });
 
@@ -1437,6 +1598,15 @@ adminRouter.post("/deliverables/:id/release", requirePermission("order.manage"),
     relatedPublicId: row.publicId,
     email: row.order.client.user.email,
     emailSubject: "Deliverable ready — Content Club",
+    recipientName: row.order.client.user.firstName,
+    renderedEmail: deliverableEmail({
+      kind: "ready",
+      recipientName: row.order.client.user.firstName || row.order.client.companyName,
+      orderId: row.order.publicId,
+      deliverableId: row.publicId,
+      title: row.title,
+      workspace: "client",
+    }),
   });
   res.json(updated);
 });

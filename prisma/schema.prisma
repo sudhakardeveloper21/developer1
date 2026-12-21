@@ -98,6 +98,7 @@ model AdministratorProfile {
 
 model Department {
   id             String   @id @default(uuid())
+  publicId       String   @unique @map("public_id")
   organizationId String   @map("organization_id")
   name           String
   description    String   @default("") @db.Text
@@ -115,6 +116,7 @@ model Department {
 
 model JobRole {
   id             String   @id @default(uuid())
+  publicId       String   @unique @map("public_id")
   organizationId String   @map("organization_id")
   departmentId   String   @map("department_id")
   name           String

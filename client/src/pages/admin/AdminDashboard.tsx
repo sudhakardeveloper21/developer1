@@ -32,14 +32,17 @@ export function AdminDashboard() {
       />
       <DashboardToolbar filters={filters} onChange={setFilters} />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Total employees" value={kpis.employees ?? 0} icon={<Users size={16} />} action={<Link className="text-xs font-medium text-[#163C6D]" to="/admin/employees">View employees</Link>} />
         <MetricCard label="Total clients" value={kpis.clients} icon={<Users size={16} />} action={<Link className="text-xs font-medium text-[#163C6D]" to="/admin/clients">View clients</Link>} />
+        <MetricCard label="Total departments" value={kpis.departments ?? 0} action={<Link className="text-xs font-medium text-[#163C6D]" to="/admin/departments">View departments</Link>} />
+        <MetricCard label="Total employee job roles" value={kpis.jobRoles ?? 0} action={<Link className="text-xs font-medium text-[#163C6D]" to="/admin/job-roles">View job roles</Link>} />
+        <MetricCard label="Total orders" value={kpis.orders ?? kpis.activeOrders} change={data.comparisons.orders} sparkline={charts.orders.values} />
+        <MetricCard label="Total tasks" value={kpis.tasks ?? kpis.openTasks} icon={<CheckSquare size={16} />} action={<Link className="text-xs font-medium text-[#163C6D]" to="/admin/tasks">View tasks</Link>} />
+        <MetricCard label="Pending approvals" value={kpis.pendingReviews} action={<Link className="text-xs font-medium text-[#163C6D]" to="/admin/approvals">Review queue</Link>} />
         <MetricCard label="Active subscriptions" value={kpis.activeSubscriptions} icon={<Briefcase size={16} />} />
-        <MetricCard label="Billed amount" value={formatINR(kpis.billed)} icon={<CreditCard size={16} />} hint="Sum of authorized payment records" />
-        <MetricCard label="Payments received" value={formatINR(kpis.received)} icon={<Wallet size={16} />} change={data.comparisons.received} />
+        <MetricCard label="Total revenue" value={formatINR(kpis.received)} icon={<Wallet size={16} />} change={data.comparisons.received} />
         <MetricCard label="Outstanding payments" value={formatINR(kpis.outstanding)} />
-        <MetricCard label="Active orders" value={kpis.activeOrders} change={data.comparisons.orders} sparkline={charts.orders.values} />
-        <MetricCard label="Open tasks" value={kpis.openTasks} icon={<CheckSquare size={16} />} action={<Link className="text-xs font-medium text-[#163C6D]" to="/admin/tasks">View tasks</Link>} />
-        <MetricCard label="Pending quality reviews" value={kpis.pendingReviews} action={<Link className="text-xs font-medium text-[#163C6D]" to="/admin/approvals">Review queue</Link>} />
+        <MetricCard label="Billed amount" value={formatINR(kpis.billed)} icon={<CreditCard size={16} />} hint="Sum of authorized payment records" />
         <MetricCard label="Unassigned tasks" value={kpis.unassignedTasks} />
         <MetricCard label="Pending subscription requests" value={kpis.pendingRequests} />
       </div>
@@ -61,11 +64,11 @@ export function AdminDashboard() {
         </Card>
         <Card>
           <h2 className="text-sm font-semibold">Upcoming deadlines</h2>
-          <ul className="mt-4 space-y-3 text-sm">{(data.lists.upcomingDeadlines || []).map((row: any) => <li key={row.publicId} className="flex justify-between gap-3"><Link className="text-[#163C6D]" to={`/admin/tasks/${row.publicId}`}>{row.title}</Link><StatusBadge value={row.status} /></li>)}</ul>
+          {(data.lists.upcomingDeadlines || []).length === 0 ? <div className="mt-4"><EmptyState title="No tasks yet" message="No tasks yet. Create or assign your first task." /></div> : <ul className="mt-4 space-y-3 text-sm">{(data.lists.upcomingDeadlines || []).map((row: any) => <li key={row.publicId} className="flex justify-between gap-3"><Link className="text-[#163C6D]" to={`/admin/tasks/${row.publicId}`}>{row.title}</Link><StatusBadge value={row.status} /></li>)}</ul>}
         </Card>
         <Card>
           <h2 className="text-sm font-semibold">Orders requiring attention</h2>
-          <ul className="mt-4 space-y-3 text-sm">{(data.lists.attentionOrders || []).map((row: any) => <li key={row.publicId} className="flex justify-between gap-3"><Link className="text-[#163C6D]" to={`/admin/orders/${row.publicId}`}>{row.title || row.publicId}</Link><StatusBadge value={row.workflowStage} /></li>)}</ul>
+          {(data.lists.attentionOrders || []).length === 0 ? <div className="mt-4"><EmptyState title="No orders yet" message="No orders yet. Orders will appear here when created." /></div> : <ul className="mt-4 space-y-3 text-sm">{(data.lists.attentionOrders || []).map((row: any) => <li key={row.publicId} className="flex justify-between gap-3"><Link className="text-[#163C6D]" to={`/admin/orders/${row.publicId}`}>{row.title || row.publicId}</Link><StatusBadge value={row.workflowStage} /></li>)}</ul>}
         </Card>
         <Card>
           <h2 className="text-sm font-semibold">Recent activity</h2>

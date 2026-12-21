@@ -12,6 +12,8 @@ export function ResourceListPage({
   idKey = "publicId",
   nested = false,
   rowsOverride,
+  emptyTitle,
+  emptyMessage,
 }: {
   title: string;
   endpoint: string;
@@ -20,6 +22,8 @@ export function ResourceListPage({
   idKey?: string;
   nested?: boolean;
   rowsOverride?: Array<Record<string, unknown>>;
+  emptyTitle?: string;
+  emptyMessage?: string;
 }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
@@ -57,7 +61,11 @@ export function ResourceListPage({
           </Select>
         ) : null}
       </div>
-      {filtered.length === 0 ? <EmptyState title={`No ${title.toLowerCase()} found`} message="No matching records in your organization." /> : (
+      {filtered.length === 0 ? (
+        flattened.length === 0 && !q && !status
+          ? <EmptyState title={emptyTitle || `No ${title.toLowerCase()} found`} message={emptyMessage || "No matching records in your organization."} />
+          : <EmptyState title={`No ${title.toLowerCase()} found`} message="No matching records in your organization." />
+      ) : (
         <>
           <DataTable rows={rows} columns={columns} detailBase={detailBase} idKey={idKey} />
           <div className="mt-4 flex items-center justify-between text-sm text-[#475569]">

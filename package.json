@@ -24,6 +24,8 @@
     "db:storefront-roles": "node scripts/set-storefront-roles.mjs",
     "qa:release": "node scripts/qa-release.mjs",
     "qa:cleanup": "node scripts/cleanup-qa.mjs",
+    "maintenance:reset-data": "node scripts/reset-operational-data.mjs",
+    "email:preview": "tsx scripts/preview-emails.ts",
     "package:hostinger": "node scripts/package-hostinger.mjs",
     "postinstall": "node scripts/with-prisma-env.mjs generate"
   },

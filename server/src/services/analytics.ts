@@ -113,7 +113,7 @@ function inRange(date: Date | null | undefined, from: Date, to: Date) {
 export async function organizationAnalytics(organizationId: string, query: AnalyticsQuery, scope?: { clientIds?: string[] }) {
   const range = resolveDateRange(query);
   const clientFilter = scope?.clientIds ? { clientId: { in: scope.clientIds } } : {};
-  const [clients, subscriptions, orders, tasks, payments, leads, applications, employees, activity, deliverables, revisions, timeLogs, creditLogs] = await Promise.all([
+  const [clients, subscriptions, orders, tasks, payments, leads, applications, employees, departmentCount, jobRoleCount, activity, deliverables, revisions, timeLogs, creditLogs] = await Promise.all([
     prisma.clientProfile.findMany({ where: { organizationId, ...(scope?.clientIds ? { id: { in: scope.clientIds } } : {}) } }),
     prisma.subscription.findMany({ where: { organizationId, ...clientFilter } }),
     prisma.order.findMany({ where: { organizationId, ...clientFilter, ...(query.orderStatus ? { workflowStage: query.orderStatus } : {}), ...(query.serviceId ? { serviceId: query.serviceId } : {}), ...(query.packageId ? { packageId: query.packageId } : {}), ...(query.clientId ? { client: { publicId: query.clientId } } : {}) }, include: { service: true, client: true, assignedProducer: { include: { user: { select: publicUserSelect } } } } }),
@@ -122,6 +122,8 @@ export async function organizationAnalytics(organizationId: string, query: Analy
     prisma.lead.findMany({ where: { organizationId } }),
     prisma.subscriptionApplication.findMany({ where: { organizationId }, include: { package: true } }),
     prisma.employeeProfile.findMany({ where: { organizationId }, include: { user: { select: publicUserSelect } } }),
+    prisma.department.count({ where: { organizationId } }),
+    prisma.jobRole.count({ where: { organizationId } }),
     prisma.activityLog.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 12 }),
     prisma.deliverable.findMany({ where: { order: { organizationId, ...clientFilter } } }),
     prisma.revisionRequest.findMany({ where: { order: { organizationId, ...clientFilter } } }),
@@ -161,6 +163,11 @@ export async function organizationAnalytics(organizationId: string, query: Analy
     range: { preset: range.preset, from: range.from.toISOString(), to: range.to.toISOString() },
     kpis: {
       clients: clients.length,
+      employees: employees.length,
+      departments: departmentCount,
+      jobRoles: jobRoleCount,
+      orders: orders.length,
+      tasks: tasks.length,
       activeSubscriptions: subscriptions.filter((row) => row.status === "active").length,
       billed,
       received,

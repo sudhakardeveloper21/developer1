@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import { prisma } from "../db.js";
 import { env } from "../config/env.js";
 import { nextPublicId } from "./ids.js";
-import { sendMail, fictionalEmail } from "./mail.js";
+import { applicationReceivedEmail, clientWelcomeEmail } from "../email/templates.js";
+import { sendRenderedMail, fictionalEmail } from "./mail.js";
 import { logActivity } from "./activity.js";
 import { notifyOrgAdmins } from "./notify.js";
 import { resolvePublicRequestOrganization } from "./storefront.js";
@@ -78,11 +79,12 @@ export async function submitRequest(input: {
       consentAt: new Date(),
     },
   });
-  const mail = await sendMail(
-    email,
-    "Subscription Request Received — Content Club",
-    `Hi ${application.fullName},\n\nThank you for choosing Content Club by Urban Nexus.\n\nWe have received your subscription request for ${pkg.name}.\nOur team will review your requirements and contact you shortly to confirm the next steps.\nYour request reference is ${application.publicId}.\nNo payment is required now.\n\nTeam Content Club\nUrban Nexus`,
-  );
+  const mail = await sendRenderedMail(email, applicationReceivedEmail({
+    clientName: application.fullName,
+    applicationId: application.publicId,
+    packageName: pkg.name,
+    submittedAt: application.createdAt,
+  }));
   await prisma.subscriptionApplication.update({
     where: { id: application.id },
     data: { confirmationEmailStatus: mail.status, confirmationEmailError: mail.error.slice(0, 191) },
@@ -91,6 +93,12 @@ export async function submitRequest(input: {
     actionUrl: `/admin/subscription-requests/${application.publicId}`,
     relatedPublicId: application.publicId,
     dedupeKey: `app-${application.publicId}`,
+    renderedEmail: applicationReceivedEmail({
+      clientName: application.fullName,
+      applicationId: application.publicId,
+      packageName: pkg.name,
+      submittedAt: application.createdAt,
+    }),
   });
   await logActivity({
     organizationId: organization.id,
@@ -233,11 +241,18 @@ export async function sendActivationEmail(applicationEmail: string, applicationI
     });
     return { status: "skipped_demo", error: "", link };
   }
-  const mail = await sendMail(
-    applicationEmail,
-    "Activate Your Content Club Account",
-    `Your subscription was approved. Create your password to activate the account:\n${link}\n\nThis link expires in 72 hours and can be used once.`,
-  );
+  const application = await prisma.subscriptionApplication.findUnique({
+    where: { publicId: applicationId },
+    include: { package: true, client: true },
+  });
+  const mail = await sendRenderedMail(applicationEmail, clientWelcomeEmail({
+    clientName: application?.fullName || applicationEmail,
+    clientId: application?.client?.publicId || applicationId,
+    companyName: application?.businessName || application?.client?.companyName,
+    packageName: application?.package.name,
+    activationUrl: link,
+    expiresIn: "72 hours",
+  }));
   if (mail.status === "sent") {
     await prisma.subscriptionApplication.update({
       where: { publicId: applicationId },

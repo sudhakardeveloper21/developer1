@@ -8,6 +8,7 @@ import { permittedOrderStages } from "../services/workflow.js";
 import { nextPublicId } from "../services/ids.js";
 import { hasPermission, seesAssignedWorkOnly, type Role } from "../auth/permissions.js";
 import { notifyUser } from "../services/notify.js";
+import { orderEmail } from "../email/templates.js";
 import { employeeAnalytics } from "../services/analytics.js";
 import { assignTask, approveAndSubmitToClient, employeeTransition, rejectQuality, submitQuality } from "../services/taskActions.js";
 import { listAssignableEmployees } from "../services/assignableEmployees.js";
@@ -317,6 +318,16 @@ employeeRouter.post("/orders/:id/transition", requireCsrf, async (req, res) => {
         relatedPublicId: order.publicId,
         email: client.user.email,
         emailSubject: "Order update — Content Club",
+        recipientName: client.user.firstName,
+        renderedEmail: orderEmail({
+          kind: toStage === "completed" ? "completed" : "updated",
+          clientName: client.user.firstName || client.companyName,
+          orderId: order.publicId,
+          serviceName: order.packageSnapshotName || "Service",
+          orderDate: order.createdAt,
+          amount: Number(order.total),
+          status: toStage.replace(/_/g, " "),
+        }),
       });
     }
     res.json({ ok: true });

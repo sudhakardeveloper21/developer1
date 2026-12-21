@@ -10,7 +10,8 @@ import { currentUser } from "../types.js";
 import { issueOtp, verifyOtp } from "../services/otp.js";
 import { hashToken } from "../services/subscriptions.js";
 import { logActivity } from "../services/activity.js";
-import { sendMail } from "../services/mail.js";
+import { passwordChangedEmail, subscriptionActivatedEmail } from "../email/templates.js";
+import { sendRenderedMail } from "../services/mail.js";
 import { completePasswordChange, inspectPasswordChangeToken, maskEmail, requestPasswordChange, revokeUserSessions } from "../services/passwordChange.js";
 import { assertProfileImageBytes, classifyProfileImage, upload } from "../services/files.js";
 import { dateOnlyToUtc, formatDateOnly, validateDateOfBirth } from "../services/greeting.js";
@@ -191,7 +192,7 @@ authRouter.post("/password/reset", loginLimit, requireCsrf, async (req, res) => 
     await revokeUserSessions(grant.userId);
     await logActivity({ actorId: grant.userId, event: "password_reset", message: "Password reset" });
     const user = await prisma.user.findUnique({ where: { id: grant.userId } });
-    if (user) await sendMail(user.email, "Content Club — Your Password Was Changed", "Your Content Club password was changed.");
+    if (user) await sendRenderedMail(user.email, passwordChangedEmail({ firstName: user.firstName, changedAt: new Date() }));
     res.json({ ok: true });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Reset failed." });
@@ -218,6 +219,18 @@ authRouter.post("/activate", loginLimit, requireCsrf, async (req, res) => {
     where: { client: { userId: invitation.userId }, status: "pending" },
     data: { status: "active" },
   });
+  const activated = await prisma.user.findUnique({
+    where: { id: invitation.userId },
+    include: { clientProfile: { include: { subscriptions: { orderBy: { createdAt: "desc" }, take: 1 } } } },
+  });
+  const subscription = activated?.clientProfile?.subscriptions[0];
+  if (activated?.clientProfile && subscription) {
+    await sendRenderedMail(activated.email, subscriptionActivatedEmail({
+      clientName: activated.firstName || activated.clientProfile.companyName,
+      packageName: subscription.packageSnapshotName,
+      status: subscription.status,
+    }));
+  }
   res.json({ ok: true });
 });
 

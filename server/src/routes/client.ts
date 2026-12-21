@@ -5,6 +5,8 @@ import { requireAuth, requireCsrf, requireRole } from "../middleware/auth.js";
 import { currentUser, param } from "../types.js";
 import { nextPublicId } from "../services/ids.js";
 import { notifyOrgAdmins, notifyUser } from "../services/notify.js";
+import { contractEmail, deliverableEmail, orderEmail, taskEmail } from "../email/templates.js";
+import { sendRenderedMail } from "../services/mail.js";
 import { logActivity } from "../services/activity.js";
 import { classifyUpload, resolveStoredPath, upload } from "../services/files.js";
 import { clientReport } from "../services/reports.js";
@@ -169,7 +171,41 @@ clientRouter.post("/orders", requireCsrf, upload.array("files", 8), async (req, 
         },
       });
     }
-    await notifyOrgAdmins(client.organizationId, "New order request", `${order.publicId} was submitted for review.`, { relatedPublicId: order.publicId, actionUrl: `/admin/orders/${order.publicId}` });
+    await notifyOrgAdmins(client.organizationId, "New order request", `${order.publicId} was submitted for review.`, {
+      relatedPublicId: order.publicId,
+      actionUrl: `/admin/orders/${order.publicId}`,
+      renderedEmail: orderEmail({
+        kind: "created",
+        clientName: client.companyName,
+        orderId: order.publicId,
+        serviceName: order.packageSnapshotName,
+        orderDate: order.createdAt,
+        amount: Number(order.total),
+        status: order.workflowStage,
+        workspace: "admin",
+      }),
+    });
+    await notifyUser({
+      organizationId: client.organizationId,
+      recipientId: user.id,
+      workspace: "client",
+      title: `Order created ${order.publicId}`,
+      message: `${order.title} was submitted.`,
+      relatedPublicId: order.publicId,
+      actionUrl: `/client/orders/${order.publicId}`,
+      email: user.email,
+      emailSubject: `Order ${order.publicId} created — Content Club`,
+      recipientName: user.firstName,
+      renderedEmail: orderEmail({
+        kind: "created",
+        clientName: user.firstName || client.companyName,
+        orderId: order.publicId,
+        serviceName: order.packageSnapshotName,
+        orderDate: order.createdAt,
+        amount: Number(order.total),
+        status: order.workflowStage,
+      }),
+    });
     res.status(201).json(order);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Request failed." });
@@ -266,8 +302,44 @@ clientRouter.post("/tasks", requireCsrf, upload.array("files", 10), async (req, 
       clientVisible: true,
     });
     await prisma.taskStatusHistory.create({ data: { taskId: task.id, toStatus: "submitted", actorId: user.id } });
-    await notifyOrgAdmins(client.organizationId, `New client task ${task.publicId}`, task.title, { relatedPublicId: task.publicId, actionUrl: `/admin/tasks/${task.publicId}` });
-    await notifyUser({ organizationId: client.organizationId, recipientId: user.id, workspace: "client", title: "Task submitted", message: `We received your task ${task.publicId}.`, relatedPublicId: task.publicId });
+    await notifyOrgAdmins(client.organizationId, `New client task ${task.publicId}`, task.title, {
+      relatedPublicId: task.publicId,
+      actionUrl: `/admin/tasks/${task.publicId}`,
+      renderedEmail: taskEmail({
+        kind: "received",
+        recipientName: "Admin",
+        taskId: task.publicId,
+        title: task.title,
+        orderId: order.publicId,
+        counterpartName: client.companyName,
+        priority: task.priority,
+        deadline: task.expectedDeliveryDate,
+        status: task.status,
+        nextAction: "Assign an employee.",
+        workspace: "admin",
+      }),
+    });
+    await notifyUser({
+      organizationId: client.organizationId,
+      recipientId: user.id,
+      workspace: "client",
+      title: "Task submitted",
+      message: `We received your task ${task.publicId}.`,
+      relatedPublicId: task.publicId,
+      email: user.email,
+      emailSubject: `Task ${task.publicId} received`,
+      recipientName: user.firstName,
+      renderedEmail: taskEmail({
+        kind: "received",
+        recipientName: user.firstName || client.companyName,
+        taskId: task.publicId,
+        title: task.title,
+        orderId: order.publicId,
+        status: task.status,
+        nextAction: "Track progress in your workspace.",
+        workspace: "client",
+      }),
+    });
     await logActivity({ organizationId: client.organizationId, actorId: user.id, event: "task_created", message: task.publicId });
     res.status(201).json(task);
   } catch (error) {
@@ -283,8 +355,22 @@ clientRouter.post("/tasks/:id/approve", requireCsrf, async (req, res) => {
     await prisma.task.update({ where: { id: task.id }, data: { status: "completed" } });
     await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: task.status, toStatus: "approved", actorId: user.id } });
     await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: "approved", toStatus: "completed", actorId: user.id } });
-    await notifyOrgAdmins(client.organizationId, `Client approved ${task.publicId}`, task.title, { relatedPublicId: task.publicId, actionUrl: `/admin/tasks/${task.publicId}` });
+    await notifyOrgAdmins(client.organizationId, `Client approved ${task.publicId}`, task.title, {
+      relatedPublicId: task.publicId,
+      actionUrl: `/admin/tasks/${task.publicId}`,
+      renderedEmail: taskEmail({
+        kind: "approved",
+        recipientName: "Admin",
+        taskId: task.publicId,
+        title: task.title,
+        counterpartName: client.companyName,
+        status: "completed",
+        nextAction: "No further action is required.",
+        workspace: "admin",
+      }),
+    });
     if (task.assignedEmployee) {
+      const employeeUser = await prisma.user.findUnique({ where: { id: task.assignedEmployee.userId } });
       await notifyUser({
         organizationId: client.organizationId,
         recipientId: task.assignedEmployee.userId,
@@ -293,6 +379,18 @@ clientRouter.post("/tasks/:id/approve", requireCsrf, async (req, res) => {
         message: `${task.title} was approved and completed.`,
         relatedPublicId: task.publicId,
         actionUrl: `/employee/tasks/${task.publicId}`,
+        email: employeeUser?.email,
+        emailSubject: `Client approved ${task.publicId}`,
+        recipientName: employeeUser?.firstName,
+        renderedEmail: taskEmail({
+          kind: "completed",
+          recipientName: employeeUser?.firstName || task.assignedEmployee.publicId,
+          taskId: task.publicId,
+          title: task.title,
+          status: "completed",
+          nextAction: "No further action is required.",
+          workspace: "employee",
+        }),
       });
     }
     await logActivity({ organizationId: client.organizationId, actorId: user.id, event: "task_completed", message: task.publicId });
@@ -311,8 +409,22 @@ clientRouter.post("/tasks/:id/revision", requireCsrf, async (req, res) => {
     await prisma.task.update({ where: { id: task.id }, data: { status: "rejected" } });
     await prisma.taskComment.create({ data: { taskId: task.id, authorId: user.id, body: `Client revision: ${note}`, internal: false } });
     await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: task.status, toStatus: "rejected", note, actorId: user.id } });
-    await notifyOrgAdmins(client.organizationId, `Client requested revision ${task.publicId}`, note, { relatedPublicId: task.publicId, actionUrl: `/admin/tasks/${task.publicId}` });
+    await notifyOrgAdmins(client.organizationId, `Client requested revision ${task.publicId}`, note, {
+      relatedPublicId: task.publicId,
+      actionUrl: `/admin/tasks/${task.publicId}`,
+      renderedEmail: taskEmail({
+        kind: "corrections",
+        recipientName: "Admin",
+        taskId: task.publicId,
+        title: task.title,
+        counterpartName: client.companyName,
+        status: "rejected",
+        nextAction: "Review the client revision request.",
+        workspace: "admin",
+      }),
+    });
     if (task.assignedEmployee) {
+      const employeeUser = await prisma.user.findUnique({ where: { id: task.assignedEmployee.userId } });
       await notifyUser({
         organizationId: client.organizationId,
         recipientId: task.assignedEmployee.userId,
@@ -321,6 +433,18 @@ clientRouter.post("/tasks/:id/revision", requireCsrf, async (req, res) => {
         message: note,
         relatedPublicId: task.publicId,
         actionUrl: `/employee/tasks/${task.publicId}`,
+        email: employeeUser?.email,
+        emailSubject: `Revision requested ${task.publicId}`,
+        recipientName: employeeUser?.firstName,
+        renderedEmail: taskEmail({
+          kind: "corrections",
+          recipientName: employeeUser?.firstName || task.assignedEmployee.publicId,
+          taskId: task.publicId,
+          title: task.title,
+          status: "rejected",
+          nextAction: "Review the client comments and resubmit the work.",
+          workspace: "employee",
+        }),
       });
     }
     res.json({ ok: true });
@@ -369,7 +493,18 @@ clientRouter.post("/deliverables/:id/revision", requireCsrf, async (req, res) =>
     });
     await prisma.deliverable.update({ where: { id: deliverable.id }, data: { releaseStatus: "revision_requested" } });
     await prisma.order.update({ where: { id: deliverable.orderId }, data: { revisionsUsed: { increment: 1 } } });
-    await notifyOrgAdmins(client.organizationId, "Revision requested", `${deliverable.publicId}: ${feedback}`, { relatedPublicId: deliverable.publicId, actionUrl: "/admin/deliverables" });
+    await notifyOrgAdmins(client.organizationId, "Revision requested", `${deliverable.publicId}: ${feedback}`, {
+      relatedPublicId: deliverable.publicId,
+      actionUrl: "/admin/deliverables",
+      renderedEmail: deliverableEmail({
+        kind: "ready",
+        recipientName: "Admin",
+        deliverableId: deliverable.publicId,
+        orderId: deliverable.order.publicId,
+        title: deliverable.title,
+        workspace: "admin",
+      }),
+    });
     res.status(201).json(revision);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Revision failed." });
@@ -461,7 +596,16 @@ clientRouter.post("/contracts/:id/acknowledge", requireCsrf, async (req, res) =>
     const { user, client } = clientOf(req);
     const contract = await prisma.contract.findFirst({ where: { publicId: param(req, "id"), clientId: client.id } });
     if (!contract) throw new Error("Not found.");
-    res.json(await prisma.contract.update({ where: { id: contract.id }, data: { acknowledgedAt: new Date(), acknowledgedById: user.id, documentStatus: "accepted" } }));
+    const updated = await prisma.contract.update({ where: { id: contract.id }, data: { acknowledgedAt: new Date(), acknowledgedById: user.id, documentStatus: "accepted" } });
+    await sendRenderedMail(user.email, contractEmail({
+      kind: "acknowledged",
+      clientName: user.firstName || client.companyName,
+      contractId: updated.publicId,
+      title: updated.title,
+      date: updated.acknowledgedAt,
+      status: updated.documentStatus || updated.status,
+    }));
+    res.json(updated);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Action failed." });
   }

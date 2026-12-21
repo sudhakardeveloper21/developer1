@@ -16,6 +16,7 @@ coverage/
 playwright-report/
 test-results/
 qa-screenshots/
+email-previews/
 qa-flow-brief.txt
 .cursor/
 *.pem

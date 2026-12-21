@@ -27,6 +27,7 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     });
     expect(department.status).toBe(201);
     expect(department.body.id).toBeTruthy();
+    expect(department.body.publicId).toMatch(/^DEP-\d{4}$/);
 
     const jobRole = await agent.post("/api/admin/job-roles").set("x-csrf-token", studio.csrf).send({
       departmentId: department.body.id,
@@ -34,6 +35,7 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
       description: "Integration role",
     });
     expect(jobRole.status).toBe(201);
+    expect(jobRole.body.publicId).toMatch(/^ROLE-\d{4}$/);
 
     const otherDepartment = await agent.post("/api/admin/departments").set("x-csrf-token", studio.csrf).send({
       name: `QA Other ${stamp}`,

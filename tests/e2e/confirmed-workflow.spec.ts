@@ -197,6 +197,8 @@ test("confirmed client to admin to employee workflow completes in the browser", 
     await prisma.subscription.deleteMany({ where: { id: subscription.id } });
     await prisma.clientProfile.delete({ where: { id: client.id } });
     await prisma.employeeProfile.delete({ where: { id: producer.id } });
+    await prisma.inAppNotification.deleteMany({ where: { recipientId: { in: [clientUser.id, producerUser.id] } } });
+    await prisma.taskComment.deleteMany({ where: { authorId: { in: [clientUser.id, producerUser.id] } } });
     await prisma.user.deleteMany({ where: { id: { in: [clientUser.id, producerUser.id] } } });
     await prisma.$disconnect();
     try { fs.rmSync(upload, { force: true }); } catch { /* Windows may keep the upload handle briefly. */ }

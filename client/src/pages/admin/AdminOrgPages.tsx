@@ -36,7 +36,7 @@ export function AdminDepartmentsPage() {
           </Select>
         </Field>
       </FormModal>
-      <ResourceListPage nested title="Department records" endpoint="/api/admin/departments" detailBase={`${workspaceBase()}/departments`} idKey="id" columns={[{ key: "name", label: "Department" }, { key: "jobRoleCount", label: "Job roles" }, { key: "employeeCount", label: "Employees" }, { key: "status", label: "Status", status: true }]} />
+      <ResourceListPage nested title="Department records" endpoint="/api/admin/departments" detailBase={`${workspaceBase()}/departments`} idKey="id" emptyTitle="No departments yet" emptyMessage="No departments yet. Create your first department." columns={[{ key: "publicId", label: "Department ID" }, { key: "name", label: "Department" }, { key: "jobRoleCount", label: "Job roles" }, { key: "employeeCount", label: "Employees" }, { key: "status", label: "Status", status: true }]} />
     </section>
   );
 }
@@ -115,7 +115,7 @@ export function AdminJobRolesPage() {
           </Select>
         </Field>
       </FormModal>
-      <ResourceListPage nested title="Job role records" endpoint="/api/admin/job-roles" detailBase={`${workspaceBase()}/job-roles`} idKey="id" columns={[{ key: "name", label: "Job role" }, { key: "departmentName", label: "Department" }, { key: "employeeCount", label: "Employees" }, { key: "status", label: "Status", status: true }]} />
+      <ResourceListPage nested title="Job role records" endpoint="/api/admin/job-roles" detailBase={`${workspaceBase()}/job-roles`} idKey="id" emptyTitle="No job roles yet" emptyMessage="No job roles yet. Create your first job role." columns={[{ key: "publicId", label: "Role ID" }, { key: "name", label: "Job role" }, { key: "departmentName", label: "Department" }, { key: "employeeCount", label: "Employees" }, { key: "status", label: "Status", status: true }]} />
     </section>
   );
 }

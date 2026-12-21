@@ -1,6 +1,8 @@
 import { prisma } from "../db.js";
 import { publicUserSelect } from "../auth/publicUser.js";
-import { sendMail } from "./mail.js";
+import { genericNotificationEmail } from "../email/templates.js";
+import type { RenderedEmail } from "../email/layout.js";
+import { sendRenderedMail } from "./mail.js";
 
 export async function notifyUser(input: {
   organizationId: string;
@@ -13,6 +15,8 @@ export async function notifyUser(input: {
   dedupeKey?: string;
   email?: string;
   emailSubject?: string;
+  renderedEmail?: RenderedEmail;
+  recipientName?: string;
 }) {
   if (input.dedupeKey) {
     const existing = await prisma.inAppNotification.findFirst({
@@ -22,8 +26,14 @@ export async function notifyUser(input: {
   }
   let emailStatus = "skipped";
   let emailError = "";
-  if (input.email && input.emailSubject) {
-    const mail = await sendMail(input.email, input.emailSubject, input.message);
+  if (input.email && (input.renderedEmail || input.emailSubject)) {
+    const rendered = input.renderedEmail || genericNotificationEmail({
+      recipientName: input.recipientName,
+      title: input.emailSubject || input.title,
+      message: input.message,
+      actionUrl: input.actionUrl,
+    });
+    const mail = await sendRenderedMail(input.email, rendered);
     emailStatus = mail.status;
     emailError = mail.error.slice(0, 191);
   }
@@ -48,6 +58,7 @@ export async function notifyOrgAdmins(organizationId: string, title: string, mes
   actionUrl?: string;
   relatedPublicId?: string;
   dedupeKey?: string;
+  renderedEmail?: RenderedEmail;
 } = {}) {
   const admins = await prisma.administratorProfile.findMany({
     where: { organizationId },
@@ -65,6 +76,8 @@ export async function notifyOrgAdmins(organizationId: string, title: string, mes
       dedupeKey: extra.dedupeKey ? `${extra.dedupeKey}-${admin.userId}` : "",
       email: admin.user.email,
       emailSubject: title,
+      renderedEmail: extra.renderedEmail,
+      recipientName: admin.user.firstName,
     });
   }
 }

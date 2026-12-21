@@ -2,6 +2,7 @@ import { prisma } from "../db.js";
 import { nextPublicId } from "./ids.js";
 import { logActivity } from "./activity.js";
 import { notifyOrgAdmins, notifyUser } from "./notify.js";
+import { taskEmail, deliverableEmail } from "../email/templates.js";
 import { requireAssignableEmployee } from "./assignableEmployees.js";
 import { canAdminTransition, canEmployeeTransition, normalizeTaskStatus } from "./taskWorkflow.js";
 
@@ -38,6 +39,7 @@ export async function assignTask(input: {
       internalNotes: input.instructions !== undefined ? input.instructions : task.internalNotes,
     },
   });
+  const assignedUser = await prisma.user.findUnique({ where: { id: employee.userId } });
   await notifyUser({
     organizationId: input.organizationId,
     recipientId: employee.userId,
@@ -46,6 +48,20 @@ export async function assignTask(input: {
     message: `${task.title} was assigned to you.`,
     relatedPublicId: task.publicId,
     actionUrl: `/employee/tasks/${task.publicId}`,
+    email: assignedUser?.email,
+    emailSubject: `Task assigned ${task.publicId}`,
+    recipientName: assignedUser?.firstName,
+    renderedEmail: taskEmail({
+      kind: "assigned",
+      recipientName: assignedUser?.firstName || employee.publicId,
+      taskId: task.publicId,
+      title: task.title,
+      priority: updated.priority,
+      deadline: updated.expectedDeliveryDate,
+      status: updated.status,
+      nextAction: "Open the task and start production.",
+      workspace: "employee",
+    }),
   });
   await logActivity({ organizationId: input.organizationId, actorId: input.actorId, event: "task_assigned", message: `${task.publicId} -> ${employee.publicId}` });
   return updated;
@@ -116,6 +132,15 @@ export async function submitQuality(input: {
   await notifyOrgAdmins(input.organizationId, `Quality check ${task.publicId}`, `${task.title} is ready for Admin review.`, {
     relatedPublicId: task.publicId,
     actionUrl: `/admin/tasks/${task.publicId}`,
+    renderedEmail: taskEmail({
+      kind: "quality",
+      recipientName: "Admin",
+      taskId: task.publicId,
+      title: task.title,
+      status: "quality_check",
+      nextAction: "Review the submitted work.",
+      workspace: "admin",
+    }),
   });
   await logActivity({ organizationId: input.organizationId, actorId: input.actorId, event: "task_quality_submitted", message: `${task.publicId} v${version}` });
   return { task: updated, deliverable };
@@ -143,6 +168,7 @@ export async function approveAndSubmitToClient(input: { taskId: string; organiza
   }
   await recordStatus(task.id, task.status, "submitted_to_client", input.actorId, input.note || "Approved and submitted to client");
   const updated = await prisma.task.update({ where: { id: task.id }, data: { status: "submitted_to_client" } });
+  const clientUser = await prisma.user.findUnique({ where: { id: task.client.userId } });
   await notifyUser({
     organizationId: input.organizationId,
     recipientId: task.client.userId,
@@ -151,6 +177,16 @@ export async function approveAndSubmitToClient(input: { taskId: string; organiza
     message: `${task.title} is ready for your approval.`,
     relatedPublicId: task.publicId,
     actionUrl: `/client/tasks/${task.publicId}`,
+    email: clientUser?.email,
+    emailSubject: `Work ready for review ${task.publicId}`,
+    recipientName: clientUser?.firstName,
+    renderedEmail: deliverableEmail({
+      kind: "approval_requested",
+      recipientName: clientUser?.firstName || task.client.companyName,
+      taskId: task.publicId,
+      title: task.title,
+      workspace: "client",
+    }),
   });
   await logActivity({ organizationId: input.organizationId, actorId: input.actorId, event: "task_submitted_to_client", message: task.publicId });
   return updated;
@@ -190,6 +226,7 @@ export async function rejectQuality(input: {
     data: { taskId: task.id, authorId: input.actorId, body: `Correction required: ${input.reason}\n${input.notes}`, internal: true },
   });
   if (task.assignedEmployee) {
+    const employeeUser = await prisma.user.findUnique({ where: { id: task.assignedEmployee.userId } });
     await notifyUser({
       organizationId: input.organizationId,
       recipientId: task.assignedEmployee.userId,
@@ -198,6 +235,18 @@ export async function rejectQuality(input: {
       message: input.notes,
       relatedPublicId: task.publicId,
       actionUrl: `/employee/tasks/${task.publicId}`,
+      email: employeeUser?.email,
+      emailSubject: `Corrections required ${task.publicId}`,
+      recipientName: employeeUser?.firstName,
+      renderedEmail: taskEmail({
+        kind: "corrections",
+        recipientName: employeeUser?.firstName || task.assignedEmployee.publicId,
+        taskId: task.publicId,
+        title: task.title,
+        status: "rejected",
+        nextAction: "Review the correction notes and resubmit the work.",
+        workspace: "employee",
+      }),
     });
   }
   await logActivity({ organizationId: input.organizationId, actorId: input.actorId, event: "task_rejected", message: task.publicId });

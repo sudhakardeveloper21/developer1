@@ -93,7 +93,7 @@ export function AdminClientsPage() {
         <Field label="Business name" required><Input name="companyName" required placeholder="Business name" /></Field>
         <Field label="Phone"><Input name="phone" placeholder="Phone" /></Field>
       </FormModal>
-      <ResourceListPage nested title="Clients" endpoint="/api/admin/clients" detailBase={`${workspaceBase()}/clients`} columns={[{ key: "publicId", label: "Client" }, { key: "companyName", label: "Business" }, { key: "email", label: "Email" }, { key: "accountStatus", label: "Status", status: true }]} />
+      <ResourceListPage nested title="Clients" endpoint="/api/admin/clients" detailBase={`${workspaceBase()}/clients`} emptyTitle="No clients yet" emptyMessage="No clients yet. Add or onboard your first client." columns={[{ key: "publicId", label: "Client" }, { key: "companyName", label: "Business" }, { key: "email", label: "Email" }, { key: "accountStatus", label: "Status", status: true }]} />
     </section>
   );
 }
@@ -263,7 +263,7 @@ function AdminEmployeeRecords() {
           {(jobRoles.data?.rows || []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
         </Select>
       </div>
-      {rows.length === 0 ? <EmptyState title="No employees found" message="No matching records in your organization." /> : (
+      {rows.length === 0 ? <EmptyState title="No employees yet" message="No employees yet. Add your first employee." /> : (
         <DataTable
           rows={rows.map((row) => ({
             ...row,
@@ -435,7 +435,7 @@ export function AdminOrdersPage() {
         <Field label="Title" required><Input name="title" required placeholder="Title" /></Field>
         <Field label="Requirements"><Textarea name="requirements" placeholder="Requirements" /></Field>
       </FormModal>
-      <ResourceListPage nested title="Order records" endpoint="/api/admin/orders" detailBase="/admin/orders" columns={[{ key: "publicId", label: "Order" }, { key: "clientName", label: "Client" }, { key: "packageSnapshotName", label: "Package" }, { key: "workflowStage", label: "Stage", status: true }]} />
+      <ResourceListPage nested title="Order records" endpoint="/api/admin/orders" detailBase="/admin/orders" emptyTitle="No orders yet" emptyMessage="No orders yet. Orders will appear here when created." columns={[{ key: "publicId", label: "Order" }, { key: "clientName", label: "Client" }, { key: "packageSnapshotName", label: "Package" }, { key: "workflowStage", label: "Stage", status: true }]} />
     </section>
   );
 }
@@ -474,7 +474,7 @@ export function AdminTasksPage() {
         <Field label="Description"><Textarea name="description" placeholder="Description" /></Field>
         <SearchSelect name="assignedEmployeeId" label="Assignee" options={employees.options} placeholder="Search employees" />
       </FormModal>
-      <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
+      {rows.length === 0 ? <EmptyState title="No tasks yet" message="No tasks yet. Create or assign your first task." /> : <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
         <table className="min-w-full text-left text-[13px]">
           <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
             <tr>{["Task", "Title", "Client", "Order", "Submitted", "Priority", "Status", "Assignee", "Deadline"].map((label) => <th key={label} className="px-4 py-3 font-medium">{label}</th>)}</tr>
@@ -495,7 +495,7 @@ export function AdminTasksPage() {
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </section>
   );
 }

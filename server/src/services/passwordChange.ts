@@ -3,7 +3,8 @@ import { prisma } from "../db.js";
 import { env } from "../config/env.js";
 import { hashPassword } from "../auth/passwords.js";
 import { hashToken } from "./subscriptions.js";
-import { sendMail } from "./mail.js";
+import { passwordChangedEmail, passwordResetLinkEmail } from "../email/templates.js";
+import { sendRenderedMail } from "./mail.js";
 import { logActivity } from "./activity.js";
 import type { User } from "@prisma/client";
 
@@ -43,11 +44,11 @@ export async function requestPasswordChange(user: User) {
     },
   });
   const link = `${env.appUrl}/password-change/${token}`;
-  const mail = await sendMail(
-    user.email,
-    "Content Club — Password change link",
-    `A password change was requested for your Content Club account.\n\nOpen this link within 20 minutes to choose a new password:\n${link}\n\nIf you did not request this, you can ignore this email. Your password will stay the same.`,
-  );
+  const mail = await sendRenderedMail(user.email, passwordResetLinkEmail({
+    firstName: user.firstName,
+    resetUrl: link,
+    expiresIn: "20 minutes",
+  }));
   await logActivity({ actorId: user.id, event: "password_change_requested", message: "Password change link requested" });
   return { mailStatus: mail.status, maskedEmail: maskEmail(user.email) };
 }
@@ -77,6 +78,6 @@ export async function completePasswordChange(token: string, password: string) {
   await prisma.passwordResetGrant.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: new Date() } });
   await revokeUserSessions(user.id);
   await logActivity({ actorId: user.id, event: "password_changed", message: "Password changed with email link" });
-  await sendMail(user.email, "Content Club — Your password was changed", "Your Content Club password was changed. If you did not make this change, contact the studio immediately.");
+  await sendRenderedMail(user.email, passwordChangedEmail({ firstName: user.firstName, changedAt: new Date() }));
   return { ok: true };
 }

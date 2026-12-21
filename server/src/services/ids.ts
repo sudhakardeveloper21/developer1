@@ -13,6 +13,10 @@ async function publicIdTaken(client: CounterClient, prefix: string, publicId: st
       return Boolean(await client.clientProfile.findUnique({ where: { publicId } }));
     case "EMP":
       return Boolean(await client.employeeProfile.findUnique({ where: { publicId } }));
+    case "DEP":
+      return Boolean(await client.department.findUnique({ where: { publicId } }));
+    case "ROLE":
+      return Boolean(await client.jobRole.findUnique({ where: { publicId } }));
     case "SUB":
       return Boolean(await client.subscription.findUnique({ where: { publicId } }));
     case "ORD":
@@ -42,3 +46,5 @@ export async function nextPublicId(prefix: string, client: CounterClient = prism
   }
   throw new Error("Unable to allocate a public ID.");
 }
+
+export const BUSINESS_SEQUENCE_PREFIXES = ["LED", "APP", "CLT", "EMP", "DEP", "ROLE", "SUB", "ORD", "TSK", "PAY", "CON", "DEL"] as const;
