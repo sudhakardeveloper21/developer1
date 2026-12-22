@@ -18,6 +18,12 @@ function Message({ text }: { text: string }) {
   return text ? <p className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-3 text-sm">{text}</p> : null;
 }
 
+function administratorRoleLabel(value: unknown) {
+  const role = String(value || "").replace(/_/g, " ").trim();
+  if (!role || role.toLowerCase() === "super admin") return "Admin";
+  return role;
+}
+
 export function AdminLeadsPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -399,26 +405,18 @@ export function AdminAdministratorsPage() {
   const [open, setOpen] = useState(false);
   async function create(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
-    await api("/api/admin/administrators", { method: "POST", body: JSON.stringify({ email: form.get("email"), fullName: form.get("fullName"), role: form.get("role") }) });
+    await api("/api/admin/administrators", { method: "POST", body: JSON.stringify({ email: form.get("email"), fullName: form.get("fullName"), role: "SUPER_ADMIN" }) });
     setOpen(false);
     await queryClient.invalidateQueries({ queryKey: ["/api/admin/administrators"] });
   }
   return (
     <section className="space-y-6">
-      <PageHeader title="Administrators" description="Workspace administrators and managers." actions={<Button onClick={() => setOpen(true)}>Add Administrator</Button>} />
+      <PageHeader title="Administrators" description="Admins can manage the full workspace, including other administrators." actions={<Button onClick={() => setOpen(true)}>Add administrator</Button>} />
       <FormModal open={open} title="Add administrator" onClose={() => setOpen(false)} onSubmit={create} submitLabel="Create administrator">
         <Field label="Full name" required><Input name="fullName" required placeholder="Full name" /></Field>
         <Field label="Email" required><Input name="email" type="email" required placeholder="Email" /></Field>
-        <Field label="Role">
-          <Select name="role">
-            <option value="STUDIO_MANAGER">Studio manager</option>
-            <option value="SALES_EXECUTIVE">Sales executive</option>
-            <option value="ACCOUNT_MANAGER">Account manager</option>
-            <option value="SUPER_ADMIN">Super admin</option>
-          </Select>
-        </Field>
       </FormModal>
-      <ResourceListPage nested title="Administrator records" endpoint="/api/admin/administrators" detailBase="/admin/administrators" idKey="id" columns={[{ key: "name", label: "Name" }, { key: "email", label: "Email" }, { key: "administratorRole", label: "Role" }]} />
+      <ResourceListPage nested title="Administrator records" endpoint="/api/admin/administrators" detailBase="/admin/administrators" idKey="id" emptyTitle="No administrators" emptyMessage="Add an administrator to share workspace management." columns={[{ key: "name", label: "Name" }, { key: "email", label: "Email" }, { key: "administratorRole", label: "Role" }, { key: "accountStatus", label: "Status", status: true }]} />
     </section>
   );
 }
@@ -443,9 +441,11 @@ export function AdminAdministratorDetailPage() {
   }
   return (
     <Card>
-      <PageHeader title={deleted ? "Deleted" : row.user?.email || "Administrator"} actions={deleted ? <StatusBadge value="deleted" /> : <Button onClick={() => setOpen(true)}>Edit administrator</Button>} />
+      <PageHeader title={deleted ? "Deleted" : `${row.user?.firstName || ""} ${row.user?.lastName || ""}`.trim() || row.user?.email || "Administrator"} actions={deleted ? <StatusBadge value="deleted" /> : <Button onClick={() => setOpen(true)}>Edit administrator</Button>} />
       <Message text={message} />
-      <p className="text-sm text-[#475569]">{row.department || "No department"}</p>
+      <p className="text-sm text-[#475569]">{deleted ? "Deleted" : row.user?.email || "No email"}</p>
+      <p className="mt-1 text-sm text-[#475569]">{administratorRoleLabel(row.administratorRole)} · {row.department || "No department"}</p>
+      {deleted ? null : <div className="mt-2"><StatusBadge value={row.user?.accountStatus || "active"} /></div>}
       {session.data?.role === "SUPER_ADMIN" && !deleted ? (
         <Button className="mt-4" type="button" variant="danger" onClick={async () => {
           try {

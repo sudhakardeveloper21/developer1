@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import {
   Bell, Briefcase, Calendar, CheckSquare, ClipboardList, CreditCard,
-  FileText, FolderKanban, LayoutDashboard, Menu, Package, Search, Settings, Users, UserCog, Wallet, X,
+  FileText, FolderKanban, LayoutDashboard, Menu, Package, Search, Settings, Shield, Users, UserCog, Wallet, X,
 } from "lucide-react";
 import { api, ensureCsrf, resetCsrf } from "../api";
 import { useSession } from "../hooks/useSession";
@@ -16,6 +16,7 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   Today: LayoutDashboard,
   Requests: ClipboardList,
   Team: UserCog,
+  Administrators: Shield,
   "My work": CheckSquare,
   "My time and credits": ClipboardList,
   Home: LayoutDashboard,

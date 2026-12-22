@@ -602,7 +602,7 @@ adminRouter.post("/administrators/:id", requirePermission("admin.manage"), requi
 adminRouter.post("/administrators", requirePermission("admin.manage"), requireCsrf, async (req, res) => {
   try {
     const actor = currentUser(req);
-    const body = z.object({ email: z.string().email(), fullName: z.string().min(2), role: z.enum(["SUPER_ADMIN", "STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER"]) }).parse(req.body);
+    const body = z.object({ email: z.string().email(), fullName: z.string().min(2), role: z.literal("SUPER_ADMIN").default("SUPER_ADMIN") }).parse(req.body);
     const existing = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
     if (existing) throw new Error("An account with this email already exists.");
     const [firstName, ...rest] = body.fullName.split(" ");

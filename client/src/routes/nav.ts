@@ -7,6 +7,7 @@ export const ADMIN_NAV: NavItem[] = [
   { to: "/admin/clients", label: "Clients", permission: "client.manage", section: "Studio" },
   { to: "/admin/packages", label: "Packages", permission: "service.manage", section: "Studio" },
   { to: "/admin/team", label: "Team", permission: "employee.manage", section: "Studio" },
+  { to: "/admin/administrators", label: "Administrators", permission: "admin.manage", section: "Studio" },
   { to: "/admin/payments", label: "Payments", permission: "order.manage", section: "Studio" },
   { to: "/admin/settings", label: "Settings", permission: "org.settings", section: "Studio" },
 ];

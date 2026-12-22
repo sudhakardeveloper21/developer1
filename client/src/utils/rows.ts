@@ -15,6 +15,10 @@ export function flattenRow(row: Record<string, unknown>): Record<string, unknown
     next.accountStatus = deleted ? "deleted" : user.accountStatus || "";
     next.role = user.role || "";
   }
+  if (typeof row.administratorRole === "string") {
+    const role = row.administratorRole.replace(/_/g, " ").trim();
+    next.administratorRole = !role || role.toLowerCase() === "super admin" ? "Admin" : role;
+  }
   if (row.accountStatus === "deleted" && typeof row.companyName === "string") {
     next.companyName = "Deleted";
   }
