@@ -8,6 +8,7 @@ import { useSession } from "../../hooks/useSession";
 import { useLookup } from "../../hooks/useLookup";
 import { Button, Card, CurrencyInput, DataTable, EmptyState, ErrorState, Field, FileUploader, Input, LoadingState, MetricCard, MultiFileUploader, PageHeader, SearchSelect, Select, StatusBadge, Textarea } from "../../components/ui";
 import { ActivityTimeline } from "../../components/ActivityTimeline";
+import { ClientLogo, EmployeeAvatar } from "../../components/identity";
 import { FormModal } from "../../components/FormModal";
 import { WorkflowTracker } from "../../components/WorkflowTracker";
 import { formatINR } from "../../lib/format";
@@ -93,7 +94,41 @@ export function AdminClientsPage() {
         <Field label="Business name" required><Input name="companyName" required placeholder="Business name" /></Field>
         <Field label="Phone"><Input name="phone" placeholder="Phone" /></Field>
       </FormModal>
-      <ResourceListPage nested title="Clients" endpoint="/api/admin/clients" detailBase={`${workspaceBase()}/clients`} emptyTitle="No clients yet" emptyMessage="No clients yet. Add or onboard your first client." columns={[{ key: "publicId", label: "Client" }, { key: "companyName", label: "Business" }, { key: "email", label: "Email" }, { key: "accountStatus", label: "Status", status: true }]} />
+      <AdminClientRecords />
+    </section>
+  );
+}
+
+function AdminClientRecords() {
+  const query = useQuery({ queryKey: ["/api/admin/clients"], queryFn: () => api<{ rows: any[] }>("/api/admin/clients") });
+  const [q, setQ] = useState("");
+  if (query.isLoading) return <LoadingState />;
+  if (query.error) return <ErrorState message={(query.error as Error).message} />;
+  const rows = (query.data?.rows || []).filter((row) => `${row.publicId} ${row.companyName} ${row.user?.email || ""}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <section>
+      <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search" />
+      {rows.length === 0 ? <div className="mt-4"><EmptyState title="No clients found" message="No matching records in your organization." /></div> : (
+        <ul className="mt-4 space-y-3">
+          {rows.map((row) => {
+            const deleted = row.accountStatus === "deleted" || row.user?.deletedAt;
+            const name = deleted ? "Deleted" : row.companyName;
+            return (
+              <li key={row.publicId}>
+                <Link to={`${workspaceBase()}/clients/${row.publicId}`} className="flex items-center gap-3 rounded-xl border border-[#E1DFE2] bg-white p-4">
+                  <ClientLogo name={name} src={row.companyLogo ? `/api/files/logo/${row.id}` : ""} />
+                  <EmployeeAvatar name={deleted ? "Deleted" : `${row.user?.firstName || ""} ${row.user?.lastName || ""}`.trim() || name} src={row.user?.profileImage ? `/api/files/profile/${row.user.id}` : ""} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{name}</p>
+                    <p className="text-sm text-[#5B6778]">{row.publicId} · {deleted ? "Deleted" : row.user?.email}</p>
+                  </div>
+                  <StatusBadge value={deleted ? "deleted" : row.user?.accountStatus || row.accountStatus} />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
@@ -109,6 +144,7 @@ export function AdminClientDetailPage() {
   if (query.isLoading) return <LoadingState />;
   if (query.error || !query.data) return <ErrorState message={(query.error as Error)?.message || "Not found."} />;
   const row = query.data.row;
+  const deleted = row.accountStatus === "deleted" || Boolean(row.user?.deletedAt);
   async function save(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
     await api(`/api/admin/clients/${id}`, { method: "POST", body: JSON.stringify({ companyName: form.get("companyName"), industry: form.get("industry"), city: form.get("city"), gstNumber: form.get("gstNumber"), notes: form.get("notes") }) });
@@ -126,7 +162,7 @@ export function AdminClientDetailPage() {
   }
   return (
     <section className="space-y-6">
-      <PageHeader title={row.companyName} description={`${row.publicId} · ${row.user?.email}`} />
+      <PageHeader title={deleted ? "Deleted" : row.companyName} description={`${row.publicId} · ${deleted ? "Deleted" : row.user?.email}`} />
       <div className="flex flex-wrap gap-2">
         {["profile", "subscriptions", "orders", "payments", "contracts"].map((item) => (
           <button key={item} type="button" className={`rounded-lg px-3 py-1.5 text-sm ${tab === item ? "bg-[#163C6D] text-white" : "border border-[#E2E8F0] bg-white"}`} onClick={() => setTab(item)}>{item}</button>
@@ -142,20 +178,24 @@ export function AdminClientDetailPage() {
             <div><dt className="text-xs uppercase text-[#64748B]">Notes</dt><dd>{row.notes || "—"}</dd></div>
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={() => setOpen(true)}>Edit client</Button>
-            <Button type="button" variant="secondary" onClick={() => setActive(true)}>Activate</Button>
-            <Button type="button" variant="secondary" onClick={() => setActive(false)}>Deactivate</Button>
-            <Button type="button" variant="secondary" onClick={resend}>Resend invitation</Button>
-            {session.data?.role === "SUPER_ADMIN" ? (
-              <Button type="button" variant="danger" onClick={async () => {
-                try {
-                  await api(`/api/admin/records/clients/${id}/delete`, { method: "POST", body: "{}" });
-                  window.location.href = `${workspaceBase()}/clients`;
-                } catch (error) {
-                  setMessage(error instanceof Error ? error.message : "Delete failed.");
-                }
-              }}>Delete account</Button>
-            ) : null}
+            {deleted ? <StatusBadge value="deleted" /> : (
+              <>
+                <Button onClick={() => setOpen(true)}>Edit client</Button>
+                <Button type="button" variant="secondary" onClick={() => setActive(true)}>Activate</Button>
+                <Button type="button" variant="secondary" onClick={() => setActive(false)}>Deactivate</Button>
+                <Button type="button" variant="secondary" onClick={resend}>Resend invitation</Button>
+                {session.data?.role === "SUPER_ADMIN" ? (
+                  <Button type="button" variant="danger" onClick={async () => {
+                    try {
+                      await api(`/api/admin/records/clients/${id}/delete`, { method: "POST", body: "{}" });
+                      window.location.href = `${workspaceBase()}/clients`;
+                    } catch (error) {
+                      setMessage(error instanceof Error ? error.message : "Delete failed.");
+                    }
+                  }}>Delete account</Button>
+                ) : null}
+              </>
+            )}
           </div>
           <FormModal open={open} title="Edit client" onClose={() => setOpen(false)} onSubmit={save} submitLabel="Save client">
             <Field label="Business name"><Input name="companyName" defaultValue={row.companyName} /></Field>
@@ -199,7 +239,12 @@ export function AdminEmployeesPage() {
   }
   return (
     <section className="space-y-6">
-      <PageHeader title="Employees" description="Studio team members with the same workspace access." actions={<Button onClick={() => setOpen(true)}>Add Employee</Button>} />
+      <PageHeader title="Team" description="Team members see only the orders assigned to them." actions={<Button onClick={() => setOpen(true)}>Add team member</Button>} />
+      <div className="flex flex-wrap gap-3 text-sm">
+        <Link className="text-[#163C6D]" to="/admin/departments">Departments</Link>
+        <Link className="text-[#163C6D]" to="/admin/job-roles">Job roles</Link>
+        <Link className="text-[#163C6D]" to="/admin/administrators">Administrators</Link>
+      </div>
       <FormModal open={open} title="Add employee" onClose={() => { setOpen(false); setDepartmentId(""); setJobRoleId(""); }} onSubmit={create} submitLabel="Create employee">
         <Field label="Full name" required><Input name="fullName" required placeholder="Full name" /></Field>
         <Field label="Email" required><Input name="email" type="email" required placeholder="Email" /></Field>
@@ -258,16 +303,25 @@ function AdminEmployeeRecords() {
         </Select>
       </div>
       {rows.length === 0 ? <EmptyState title="No employees yet" message="No employees yet. Add your first employee." /> : (
-        <DataTable
-          rows={rows.map((row) => ({
-            ...row,
-            name: `${row.user?.firstName || ""} ${row.user?.lastName || ""}`.trim() || row.user?.email || "",
-            departmentName: row.assignedDepartment?.name || row.department || "",
-            jobRoleName: row.assignedJobRole?.name || row.designation || "",
-          }))}
-          columns={[{ key: "publicId", label: "Employee" }, { key: "name", label: "Name" }, { key: "departmentName", label: "Department" }, { key: "jobRoleName", label: "Job role" }]}
-          detailBase={`${workspaceBase()}/employees`}
-        />
+        <ul className="space-y-3">
+          {rows.map((row) => {
+            const deleted = row.employmentStatus === "deleted" || row.user?.deletedAt;
+            const name = deleted ? "Deleted" : `${row.user?.firstName || ""} ${row.user?.lastName || ""}`.trim() || row.user?.email || "";
+            const pending = !deleted && row.user?.accountStatus === "PENDING";
+            return (
+              <li key={row.publicId}>
+                <Link to={`${workspaceBase()}/employees/${row.publicId}`} className="flex items-center gap-3 rounded-xl border border-[#E1DFE2] bg-white p-4">
+                  <EmployeeAvatar name={name} src={!deleted && row.user?.profileImage ? `/api/files/profile/${row.user.id}` : ""} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{name}</p>
+                    <p className="text-sm text-[#5B6778]">{row.publicId} · {row.assignedDepartment?.name || row.department || "No department"} · {row.assignedJobRole?.name || row.designation || "No designation"}</p>
+                  </div>
+                  <StatusBadge value={deleted ? "deleted" : pending ? "Pending Activation" : row.user?.accountStatus || "active"} />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );
@@ -291,6 +345,7 @@ export function AdminEmployeeDetailPage() {
   if (query.isLoading) return <LoadingState />;
   if (query.error || !query.data) return <ErrorState message={(query.error as Error)?.message || "Not found."} />;
   const row = query.data.row;
+  const deleted = row.employmentStatus === "deleted" || Boolean(row.user?.deletedAt);
   async function save(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
     await api(`/api/admin/employees/${id}`, { method: "POST", body: JSON.stringify({ departmentId: departmentId || row.departmentId || null, jobRoleId: jobRoleId || (departmentId && departmentId !== row.departmentId ? null : row.jobRoleId) || null, skills: form.get("skills"), availability: form.get("availability") }) });
@@ -300,10 +355,10 @@ export function AdminEmployeeDetailPage() {
   }
   return (
     <Card>
-      <PageHeader title={row.user ? `${row.user.firstName} ${row.user.lastName}` : row.publicId} description={row.user?.email || row.publicId} actions={<Button onClick={() => { setDepartmentId(row.departmentId || ""); setJobRoleId(row.jobRoleId || ""); setOpen(true); }}>Edit employee</Button>} />
+      <PageHeader title={deleted ? "Deleted" : row.user ? `${row.user.firstName} ${row.user.lastName}` : row.publicId} description={deleted ? "Deleted" : row.user?.email || row.publicId} actions={deleted ? <StatusBadge value="deleted" /> : <Button onClick={() => { setDepartmentId(row.departmentId || ""); setJobRoleId(row.jobRoleId || ""); setOpen(true); }}>Edit employee</Button>} />
       <Message text={message} />
       <p className="text-sm text-[#475569]">{row.assignedJobRole?.name || row.designation || "No job role"} · {row.assignedDepartment?.name || row.department || "No department"}</p>
-      <div className="mt-4"><AdminEmployeeDeleteButton id={id || ""} onMessage={setMessage} /></div>
+      {deleted ? null : <div className="mt-4"><AdminEmployeeDeleteButton id={id || ""} onMessage={setMessage} /></div>}
       <FormModal open={open} title="Edit employee" onClose={() => setOpen(false)} onSubmit={save} submitLabel="Save employee">
         <Field label="Department">
           <Select name="departmentId" value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setJobRoleId(""); }}>
@@ -378,6 +433,7 @@ export function AdminAdministratorDetailPage() {
   if (query.isLoading) return <LoadingState />;
   if (query.error || !query.data) return <ErrorState message={(query.error as Error)?.message || "Not found."} />;
   const row = query.data.row;
+  const deleted = Boolean(row.user?.deletedAt);
   async function save(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
     await api(`/api/admin/administrators/${id}`, { method: "POST", body: JSON.stringify({ department: form.get("department"), notes: form.get("notes") }) });
@@ -387,10 +443,10 @@ export function AdminAdministratorDetailPage() {
   }
   return (
     <Card>
-      <PageHeader title={row.user?.email || "Administrator"} actions={<Button onClick={() => setOpen(true)}>Edit administrator</Button>} />
+      <PageHeader title={deleted ? "Deleted" : row.user?.email || "Administrator"} actions={deleted ? <StatusBadge value="deleted" /> : <Button onClick={() => setOpen(true)}>Edit administrator</Button>} />
       <Message text={message} />
       <p className="text-sm text-[#475569]">{row.department || "No department"}</p>
-      {session.data?.role === "SUPER_ADMIN" ? (
+      {session.data?.role === "SUPER_ADMIN" && !deleted ? (
         <Button className="mt-4" type="button" variant="danger" onClick={async () => {
           try {
             await api(`/api/admin/records/administrators/${id}/delete`, { method: "POST", body: "{}" });
@@ -410,7 +466,7 @@ export function AdminAdministratorDetailPage() {
 
 export function AdminOrdersPage() {
   const queryClient = useQueryClient();
-  const clients = useLookup("/api/admin/clients", (row) => row.publicId ? { value: String(row.publicId), label: String(row.companyName || row.name || row.publicId), hint: String(row.email || "") } : null);
+  const clients = useLookup("/api/admin/clients", (row) => row.publicId && row.accountStatus !== "deleted" ? { value: String(row.publicId), label: String(row.companyName || row.name || row.publicId), hint: String(row.email || "") } : null);
   const packages = useLookup("/api/admin/packages", (row) => row.slug ? { value: String(row.slug), label: String(row.name || row.slug) } : null);
   const [open, setOpen] = useState(false);
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -421,14 +477,14 @@ export function AdminOrdersPage() {
   }
   return (
     <section className="space-y-6">
-      <PageHeader title="Orders" description="Create and track production orders." actions={<Button onClick={() => setOpen(true)}>Create Order</Button>} />
+      <PageHeader title="Orders" description="Client orders generated from approved packages, plus any extra orders you create." actions={<Button onClick={() => setOpen(true)}>Create Order</Button>} />
       <FormModal open={open} title="Create order" size="complex" onClose={() => setOpen(false)} onSubmit={create} submitLabel="Create order">
         <SearchSelect name="clientId" label="Client" required options={clients.options} placeholder="Search clients" />
         <SearchSelect name="packageSlug" label="Package" required options={packages.options} placeholder="Search packages" />
         <Field label="Title" required><Input name="title" required placeholder="Title" /></Field>
         <Field label="Requirements"><Textarea name="requirements" placeholder="Requirements" /></Field>
       </FormModal>
-      <ResourceListPage nested title="Order records" endpoint="/api/admin/orders" detailBase="/admin/orders" emptyTitle="No orders yet" emptyMessage="No orders yet. Orders will appear here when created." columns={[{ key: "publicId", label: "Order" }, { key: "clientName", label: "Client" }, { key: "packageSnapshotName", label: "Package" }, { key: "workflowStage", label: "Stage", status: true }]} />
+      <ResourceListPage nested title="Order records" endpoint="/api/admin/orders" detailBase="/admin/orders" emptyTitle="No orders yet" emptyMessage="No orders yet. Orders will appear here when created." extraFilters={[{ key: "packageSnapshotName", allLabel: "All packages" }, { key: "clientName", allLabel: "All clients" }, { key: "assignedNames", allLabel: "All assignments" }]} columns={[{ key: "publicId", label: "Order" }, { key: "title", label: "Order name" }, { key: "clientName", label: "Client" }, { key: "packageSnapshotName", label: "Package" }, { key: "assignedNames", label: "Team" }, { key: "workflowStage", label: "Stage", status: true }, { key: "expectedDeliveryDate", label: "Due" }]} />
     </section>
   );
 }
@@ -477,12 +533,12 @@ export function AdminTasksPage() {
               <tr key={row.publicId} className="border-b border-[#E2E8F0]">
                 <td className="px-4 py-3"><Link className="text-[#163C6D]" to={`/admin/tasks/${row.publicId}`}>{row.publicId}</Link></td>
                 <td className="px-4 py-3">{row.title}</td>
-                <td className="px-4 py-3">{row.client?.companyName}</td>
+                <td className="px-4 py-3">{row.client?.accountStatus === "deleted" || row.client?.user?.deletedAt ? "Deleted" : row.client?.companyName}</td>
                 <td className="px-4 py-3">{row.order?.publicId}</td>
                 <td className="px-4 py-3">{new Date(row.createdAt).toLocaleDateString("en-IN")}</td>
                 <td className="px-4 py-3">{row.priority}</td>
                 <td className="px-4 py-3"><StatusBadge value={row.status} /></td>
-                <td className="px-4 py-3">{row.assignedEmployee ? `${row.assignedEmployee.user?.firstName || ""} ${row.assignedEmployee.user?.lastName || ""}`.trim() : "Unassigned"}</td>
+                <td className="px-4 py-3">{row.assignedEmployee ? (row.assignedEmployee.employmentStatus === "deleted" || row.assignedEmployee.user?.deletedAt ? "Deleted" : `${row.assignedEmployee.user?.firstName || ""} ${row.assignedEmployee.user?.lastName || ""}`.trim()) : "Unassigned"}</td>
                 <td className="px-4 py-3">{row.expectedDeliveryDate ? new Date(row.expectedDeliveryDate).toLocaleDateString("en-IN") : "—"}</td>
               </tr>
             ))}
@@ -507,7 +563,7 @@ export function AdminTaskDetailPage() {
   if (query.isLoading) return <LoadingState />;
   if (query.error || !query.data) return <ErrorState message={(query.error as Error)?.message || "Not found."} />;
   const row = query.data.row;
-  const assignee = row.assignedEmployee ? `${row.assignedEmployee.user?.firstName || ""} ${row.assignedEmployee.user?.lastName || ""}`.trim() : "Unassigned";
+  const assignee = row.assignedEmployee ? (row.assignedEmployee.employmentStatus === "deleted" || row.assignedEmployee.user?.deletedAt ? "Deleted" : `${row.assignedEmployee.user?.firstName || ""} ${row.assignedEmployee.user?.lastName || ""}`.trim()) : "Unassigned";
   async function assign(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
     await api(`/api/admin/tasks/${id}/assign`, { method: "POST", body: JSON.stringify({ assignedEmployeeId: form.get("assignedEmployeeId"), priority: form.get("priority"), deadline: form.get("deadline"), instructions: form.get("instructions") }) });
@@ -533,7 +589,7 @@ export function AdminTaskDetailPage() {
   return (
     <section className="space-y-6">
       <Card>
-        <PageHeader title={row.title} description={`${row.publicId} · ${row.client?.companyName || ""} · ${row.order?.publicId || ""}`} actions={
+        <PageHeader title={row.title} description={`${row.publicId} · ${row.client?.accountStatus === "deleted" || row.client?.user?.deletedAt ? "Deleted" : row.client?.companyName || ""} · ${row.order?.publicId || ""}`} actions={
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setAssignOpen(true)}>{row.assignedEmployeeId ? "Reassign Employee" : "Assign Employee"}</Button>
             {["quality_check", "review"].includes(row.status) ? <Button onClick={async () => { await api(`/api/admin/tasks/${id}/quality/approve`, { method: "POST", body: "{}" }); toast("Submitted to client."); await queryClient.invalidateQueries({ queryKey: ["admin-task", id] }); }}>Approve and Submit to Client</Button> : null}
@@ -555,7 +611,7 @@ export function AdminTaskDetailPage() {
         {row.internalNotes ? <p className="mt-2 text-sm text-[#475569]">Assignment instructions: {row.internalNotes}</p> : null}
         <FormModal open={assignOpen} title="Assign employee" size="complex" onClose={() => setAssignOpen(false)} onSubmit={assign} submitLabel="Assign Task">
           <p className="text-sm text-[#475569]">{row.publicId} · {row.title}</p>
-          <p className="text-sm text-[#475569]">{row.order?.publicId} · {row.client?.companyName}</p>
+          <p className="text-sm text-[#475569]">{row.order?.publicId} · {row.client?.accountStatus === "deleted" || row.client?.user?.deletedAt ? "Deleted" : row.client?.companyName}</p>
           {employees.options.length === 0 ? <p className="text-sm text-[#DC2626]">No eligible active employees are available in this organization.</p> : null}
           <SearchSelect name="assignedEmployeeId" label="Employee" required options={employees.options} value={row.assignedEmployeeId || ""} placeholder="Search employees" />
           <Field label="Priority">
@@ -661,7 +717,7 @@ export function AdminServiceDetailPage() {
 
 export function AdminContractsPage() {
   const queryClient = useQueryClient();
-  const clients = useLookup("/api/admin/clients", (row) => row.publicId ? { value: String(row.publicId), label: String(row.companyName || row.name || row.publicId) } : null);
+  const clients = useLookup("/api/admin/clients", (row) => row.publicId && row.accountStatus !== "deleted" ? { value: String(row.publicId), label: String(row.companyName || row.name || row.publicId) } : null);
   const [open, setOpen] = useState(false);
   async function create(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
@@ -795,7 +851,7 @@ export function AdminPaymentDetailPage() {
   }
   return (
     <Card>
-      <PageHeader title={row.publicId} description={`${row.client?.companyName} · billed ${formatINR(row.amount)} · received ${formatINR(row.amountReceived)}`} actions={<Button onClick={() => setOpen(true)}>Record Payment</Button>} />
+      <PageHeader title={row.publicId} description={`${row.client?.accountStatus === "deleted" || row.client?.user?.deletedAt ? "Deleted" : row.client?.companyName} · billed ${formatINR(row.amount)} · received ${formatINR(row.amountReceived)}`} actions={<Button onClick={() => setOpen(true)}>Record Payment</Button>} />
       <StatusBadge value={row.status} />
       <Message text={message} />
       <FormModal open={open} title="Record payment" onClose={() => setOpen(false)} onSubmit={record} submitLabel="Record payment">

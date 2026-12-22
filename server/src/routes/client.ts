@@ -41,10 +41,11 @@ clientRouter.get("/analytics", async (req, res) => {
 clientRouter.get("/dashboard", async (req, res) => {
   try {
     const { user, client } = clientOf(req);
-    const [subscription, tasks, orders, payments, contracts, notifications, deliverables, accountManager] = await Promise.all([
+    const [subscription, subscriptions, tasks, orders, payments, contracts, notifications, deliverables, accountManager] = await Promise.all([
       prisma.subscription.findFirst({ where: { clientId: client.id }, include: { package: { include: { deliverables: true } } }, orderBy: { createdAt: "desc" } }),
+      prisma.subscription.findMany({ where: { clientId: client.id }, include: { package: { include: { deliverables: true } } }, orderBy: { createdAt: "desc" } }),
       prisma.task.findMany({ where: { clientId: client.id }, orderBy: { createdAt: "desc" } }),
-      prisma.order.findMany({ where: { clientId: client.id }, orderBy: { createdAt: "desc" } }),
+      prisma.order.findMany({ where: { clientId: client.id }, include: { package: true, subscription: true }, orderBy: { createdAt: "desc" } }),
       prisma.paymentRecord.findMany({ where: { clientId: client.id } }),
       prisma.contract.findMany({ where: { clientId: client.id } }),
       prisma.inAppNotification.findMany({ where: { recipientId: user.id }, orderBy: { createdAt: "desc" }, take: 8 }),
@@ -56,7 +57,10 @@ clientRouter.get("/dashboard", async (req, res) => {
     res.json({
       clientName: `${user.firstName} ${user.lastName}`.trim(),
       businessName: client.companyName,
+      companyLogo: client.companyLogo ? `/api/files/logo/${client.id}?v=${Date.now()}` : "",
+      profileImage: user.profileImage ? `/api/files/profile/${user.id}?v=${user.updatedAt.getTime()}` : "",
       subscription,
+      subscriptions,
       activeTasks: tasks.filter((task) => !["completed", "cancelled"].includes(task.status)),
       completedTasks: tasks.filter((task) => task.status === "completed").length,
       activeOrders: orders.filter((order) => !["approved", "delivered"].includes(order.lifecycleStage)),
@@ -89,7 +93,7 @@ clientRouter.get("/packages", async (req, res) => {
 clientRouter.get("/orders", async (req, res) => {
   try {
     const { client } = clientOf(req);
-    res.json({ rows: await prisma.order.findMany({ where: { clientId: client.id }, include: { package: true }, orderBy: { createdAt: "desc" } }) });
+    res.json({ rows: await prisma.order.findMany({ where: { clientId: client.id }, include: { package: true, subscription: true }, orderBy: { createdAt: "desc" } }) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }
@@ -100,7 +104,7 @@ clientRouter.get("/orders/:id", async (req, res) => {
     const { client } = clientOf(req);
     const row = await prisma.order.findFirst({
       where: { publicId: param(req, "id"), clientId: client.id },
-      include: { tasks: true, deliverables: { where: { clientVisible: true } }, attachments: { where: { clientVisible: true, deletedAt: null } }, statusHistory: true },
+      include: { tasks: true, deliverables: { where: { clientVisible: true } }, attachments: { where: { clientVisible: true, deletedAt: null } }, statusHistory: true, package: { include: { deliverables: true } }, subscription: true },
     });
     if (!row) {
       res.status(404).json({ error: "Not found." });
@@ -239,112 +243,8 @@ clientRouter.get("/tasks/:id", async (req, res) => {
   }
 });
 
-clientRouter.post("/tasks", requireCsrf, upload.array("files", 10), async (req, res) => {
-  try {
-    const { user, client } = clientOf(req);
-    const body = z.object({
-      orderId: z.string().min(1),
-      title: z.string().min(2),
-      description: z.string().min(2),
-      priority: z.string().optional(),
-      contentType: z.string().optional(),
-      referenceLinks: z.string().optional(),
-      expectedDeliveryDate: z.string().optional(),
-    }).parse(req.body);
-    const order = await prisma.order.findFirst({
-      where: { publicId: body.orderId, clientId: client.id, organizationId: client.organizationId },
-    });
-    if (!order) throw new Error("Select a valid order that belongs to your account.");
-    if (["cancelled"].includes(order.lifecycleStage) || order.orderStatus === "cancelled") {
-      throw new Error("This order cannot accept new tasks.");
-    }
-    const duplicate = await prisma.task.findFirst({
-      where: {
-        clientId: client.id,
-        orderId: order.id,
-        title: body.title,
-        createdAt: { gte: new Date(Date.now() - 15000) },
-      },
-    });
-    if (duplicate) {
-      res.status(201).json(duplicate);
-      return;
-    }
-    const task = await prisma.task.create({
-      data: {
-        publicId: await nextPublicId("TSK"),
-        organizationId: client.organizationId,
-        orderId: order.id,
-        clientId: client.id,
-        serviceId: order.serviceId,
-        title: body.title,
-        description: body.description,
-        targetAudience: "",
-        contentObjective: "",
-        referenceLinks: body.referenceLinks || "",
-        brandGuidelines: "",
-        specialInstructions: "",
-        internalNotes: "",
-        priority: body.priority || "medium",
-        contentType: body.contentType || "",
-        expectedDeliveryDate: body.expectedDeliveryDate ? new Date(body.expectedDeliveryDate) : null,
-        status: "submitted",
-        createdById: user.id,
-      },
-    });
-    await saveTaskUploads({
-      files: uploadedFiles(req),
-      organizationId: client.organizationId,
-      orderId: order.id,
-      taskId: task.id,
-      uploadedById: user.id,
-      purpose: "client_requirement",
-      clientVisible: true,
-    });
-    await prisma.taskStatusHistory.create({ data: { taskId: task.id, toStatus: "submitted", actorId: user.id } });
-    await notifyOrgAdmins(client.organizationId, `New client task ${task.publicId}`, task.title, {
-      relatedPublicId: task.publicId,
-      actionUrl: `/admin/tasks/${task.publicId}`,
-      renderedEmail: taskEmail({
-        kind: "received",
-        recipientName: "Admin",
-        taskId: task.publicId,
-        title: task.title,
-        orderId: order.publicId,
-        counterpartName: client.companyName,
-        priority: task.priority,
-        deadline: task.expectedDeliveryDate,
-        status: task.status,
-        nextAction: "Assign an employee.",
-        workspace: "admin",
-      }),
-    });
-    await notifyUser({
-      organizationId: client.organizationId,
-      recipientId: user.id,
-      workspace: "client",
-      title: "Task submitted",
-      message: `We received your task ${task.publicId}.`,
-      relatedPublicId: task.publicId,
-      email: user.email,
-      emailSubject: `Task ${task.publicId} received`,
-      recipientName: user.firstName,
-      renderedEmail: taskEmail({
-        kind: "received",
-        recipientName: user.firstName || client.companyName,
-        taskId: task.publicId,
-        title: task.title,
-        orderId: order.publicId,
-        status: task.status,
-        nextAction: "Track progress in your workspace.",
-        workspace: "client",
-      }),
-    });
-    await logActivity({ organizationId: client.organizationId, actorId: user.id, event: "task_created", message: task.publicId });
-    res.status(201).json(task);
-  } catch (error) {
-    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
-  }
+clientRouter.post("/tasks", requireCsrf, async (_req, res) => {
+  res.status(403).json({ error: "Clients do not create tasks." });
 });
 
 clientRouter.post("/tasks/:id/approve", requireCsrf, async (req, res) => {
@@ -533,7 +433,18 @@ clientRouter.get("/deliverables/:id/download", async (req, res) => {
 clientRouter.get("/payments", async (req, res) => {
   try {
     const { client } = clientOf(req);
-    res.json({ rows: await prisma.paymentRecord.findMany({ where: { clientId: client.id }, orderBy: { createdAt: "desc" } }) });
+    const rows = await prisma.paymentRecord.findMany({
+      where: { clientId: client.id },
+      include: { order: true, subscription: true },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json({
+      rows: rows.map((row) => ({
+        ...row,
+        packageSnapshotName: row.subscription?.packageSnapshotName || row.order?.packageSnapshotName || "",
+        orderPublicId: row.order?.publicId || "",
+      })),
+    });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }
@@ -651,6 +562,31 @@ clientRouter.post("/notifications/:id/read", requireCsrf, async (req, res) => {
   res.json(await prisma.inAppNotification.update({ where: { id: row.id }, data: { readAt: row.readAt || new Date() } }));
 });
 
+clientRouter.post("/orders/:id/brief", requireCsrf, async (req, res) => {
+  try {
+    const { client } = clientOf(req);
+    const body = z.object({
+      requirements: z.string().optional(),
+      referenceLinks: z.string().optional(),
+    }).parse(req.body);
+    const order = await prisma.order.findFirst({ where: { publicId: param(req, "id"), clientId: client.id } });
+    if (!order) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    const updated = await prisma.order.update({
+      where: { id: order.id },
+      data: {
+        requirements: body.requirements ?? order.requirements,
+        referenceLinks: body.referenceLinks ?? order.referenceLinks,
+      },
+    });
+    res.json({ row: updated });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Unable to save brief." });
+  }
+});
+
 clientRouter.post("/orders/:id/requirements", requireCsrf, upload.single("file"), async (req, res) => {
   try {
     const { user, client } = clientOf(req);
@@ -728,10 +664,11 @@ clientRouter.get("/support", async (req, res) => {
     const { client } = clientOf(req);
     const organization = await prisma.organization.findUnique({ where: { id: client.organizationId } });
     res.json({
-      organization: organization?.name || "Urban Nexus",
-      contactEmail: organization?.contactEmail || "",
-      contactPhone: organization?.contactPhone || "",
-      message: "Contact the Urban Nexus studio team about your package, orders or deliverables.",
+      organization: "Content Club by Urban Nexus",
+      contactEmail: organization?.contactEmail || process.env.SUPPORT_EMAIL || "",
+      contactPhone: organization?.contactPhone || process.env.SUPPORT_PHONE || "",
+      whatsapp: organization?.contactPhone || process.env.SUPPORT_WHATSAPP || process.env.SUPPORT_PHONE || "",
+      message: "Message the Content Club team. We reply within one working day.",
     });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });

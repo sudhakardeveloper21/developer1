@@ -12,9 +12,9 @@ import { useToast } from "../../components/Toast";
 export function AdminPaymentsPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const clients = useLookup("/api/admin/clients", (row) => row.publicId ? { value: String(row.publicId), label: String(row.companyName || row.name || row.publicId) } : null);
+  const clients = useLookup("/api/admin/clients", (row) => row.publicId && row.accountStatus !== "deleted" ? { value: String(row.publicId), label: String(row.companyName || row.name || row.publicId) } : null);
   const payments = useQuery({ queryKey: ["/api/admin/payments"], queryFn: () => api<{ rows: any[] }>("/api/admin/payments") });
-  const paymentOptions = (payments.data?.rows || []).map((row) => ({ value: row.publicId, label: `${row.publicId} · ${row.client?.companyName || ""}`, hint: row.status }));
+  const paymentOptions = (payments.data?.rows || []).map((row) => ({ value: row.publicId, label: `${row.publicId} · ${row.client?.accountStatus === "deleted" || row.client?.user?.deletedAt ? "Deleted" : row.client?.companyName || ""}`, hint: row.status }));
   const [createOpen, setCreateOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const rows = payments.data?.rows || [];

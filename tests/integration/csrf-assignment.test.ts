@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readDemoPassword } from "../demoCredentials";
+import { createRoleSession } from "./session";
 
 const databaseReady = Boolean(process.env.DB_PASSWORD && process.env.SESSION_SECRET && process.env.DB_PASSWORD.length >= 12);
 const demoPassword = readDemoPassword();
@@ -51,9 +52,9 @@ describe.skipIf(!databaseReady || !demoPassword)("csrf and assignment", () => {
     const { hashPassword } = await import("../../server/src/auth/passwords");
     const stamp = Date.now();
     const producerPassword = `Qa${stamp}Prod9`;
-    const studioUser = await prisma.user.findUnique({ where: { email: "studio@demo.contentclub.example" }, include: { employeeProfile: true } });
-    expect(studioUser?.employeeProfile?.organizationId).toBeTruthy();
-    const organizationId = studioUser!.employeeProfile!.organizationId;
+    const adminUser = await prisma.user.findUnique({ where: { email: "180030633cse@gmail.com" }, include: { administratorProfile: true, employeeProfile: true } });
+    const organizationId = adminUser?.administratorProfile?.organizationId || adminUser?.employeeProfile?.organizationId;
+    expect(organizationId).toBeTruthy();
     const service = await prisma.service.findFirst();
     const pack = await prisma.package.findFirst({ where: { serviceId: service!.id } });
     expect(service && pack).toBeTruthy();
@@ -105,14 +106,20 @@ describe.skipIf(!databaseReady || !demoPassword)("csrf and assignment", () => {
       const studio = request.agent(app);
       const studioLogin = await login(studio, "studio@demo.contentclub.example");
       expect(studioLogin.response.status).toBe(200);
-      const employees = await studio.get("/api/employee/assignable-employees");
+      expect((await studio.get("/api/employee/assignable-employees")).status).toBe(403);
+      expect((await studio.get("/api/admin/clients")).status).toBe(403);
+      expect((await studio.get("/api/employee/payments")).status).toBe(403);
+      expect((await studio.get("/api/employee/clients")).status).toBe(403);
+      expect((await studio.get("/api/employee/packages")).status).toBe(403);
+      expect((await studio.get("/api/employee/employees")).status).toBe(403);
+      const admin = await createRoleSession("180030633cse@gmail.com");
+      const employees = await request(app).get("/api/admin/assignable-employees").set("Cookie", admin.cookie);
       expect(employees.status).toBe(200);
       expect(employees.body.rows.some((row: { id: string; email: string }) => row.id === producer.id && row.email === producerUser.email)).toBe(true);
-      const clients = await studio.get("/api/admin/clients");
+      const clients = await request(app).get("/api/admin/clients").set("Cookie", admin.cookie);
       expect(JSON.stringify(clients.body)).not.toContain("passwordHash");
       expect(JSON.stringify(clients.body)).not.toContain("dateOfBirth");
-      const csrf = await studio.get("/api/auth/csrf");
-      const assigned = await studio.post(`/api/employee/tasks/${task.publicId}/assign`).set("x-csrf-token", csrf.body.csrfToken).send({
+      const assigned = await request(app).post(`/api/admin/tasks/${task.publicId}/assign`).set("Cookie", admin.cookie).set("x-csrf-token", admin.csrfToken).send({
         assignedEmployeeId: producer.id,
         instructions: "Please produce the first draft.",
       });
@@ -152,6 +159,6 @@ describe.skipIf(!databaseReady || !demoPassword)("csrf and assignment", () => {
       title: "Cross client task",
       description: "Should be rejected",
     });
-    expect(created.status).toBe(400);
+    expect(created.status).toBe(403);
   });
 });

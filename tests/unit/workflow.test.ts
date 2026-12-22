@@ -41,12 +41,13 @@ describe("roles", () => {
     expect(portalForRole("CLIENT")).toBe("/client");
   });
 
-  it("gives every employee the same workspace permissions", () => {
+  it("keeps every team member on assigned work only", () => {
     for (const role of ["STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER", "PRODUCER", "QUALITY_ANALYST"] as const) {
-      expect(hasPermission(role, "client.manage")).toBe(true);
-      expect(hasPermission(role, "order.manage")).toBe(true);
-      expect(hasPermission(role, "task.manage")).toBe(true);
-      expect(hasPermission(role, "employee.manage")).toBe(true);
+      expect(hasPermission(role, "order.view_assigned")).toBe(true);
+      expect(hasPermission(role, "client.manage")).toBe(false);
+      expect(hasPermission(role, "order.manage")).toBe(false);
+      expect(hasPermission(role, "task.manage")).toBe(false);
+      expect(hasPermission(role, "employee.manage")).toBe(false);
       expect(hasPermission(role, "admin.manage")).toBe(false);
     }
   });

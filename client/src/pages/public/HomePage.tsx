@@ -1,9 +1,8 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../api";
 import { useSession } from "../../hooks/useSession";
 import { Button, Field, Input, Modal, Select, Textarea } from "../../components/ui";
-import { formatINR } from "../../lib/format";
 
 type CatalogPackage = {
   slug: string;
@@ -23,19 +22,17 @@ type CatalogPackage = {
 };
 
 const HOW_IT_WORKS = [
-  { step: "01", title: "Choose a package", body: "Select a published package. Prices and GST come from the live catalogue." },
-  { step: "02", title: "Send a request", body: "Share your business details. Our team reviews the request and contacts you." },
+  { step: "01", title: "Choose a package", body: "Pick the brand shoot, creative pack or AI agent setup that fits the work." },
+  { step: "02", title: "Send an enquiry", body: "Share your business details. Our team reviews the enquiry and contacts you." },
   { step: "03", title: "Activate and brief", body: "After approval, activate your account and submit one brief." },
-  { step: "04", title: "Track and approve", body: "Follow production, review deliverables and download released files." },
+  { step: "04", title: "Track and approve", body: "Follow production, review files and download approved work." },
 ];
 
 const FAQS = [
-  { q: "Are shoot prices fixed?", a: "Yes. Spark (₹12,999), Signature (₹34,999) and Campaign (₹74,999) are fixed prices excluding GST, with deliverables and turnaround listed on this page." },
-  { q: "Can I pay online today?", a: "Not yet in Content Club V2. Select a package and send an enquiry; our team confirms scope and shares payment instructions offline until Razorpay goes live." },
-  { q: "What happens after I enquire?", a: "We create a lead, match you to the right package or bundle, then onboard you into the client workspace for brief, production tracking and approvals." },
+  { q: "Can I pay online today?", a: "Not yet. Send an enquiry and our team confirms scope and payment instructions offline." },
+  { q: "What happens after I enquire?", a: "We match you to the right package, then open your client workspace for brief, production tracking and file review." },
   { q: "How do revisions work?", a: "Spark includes one revision round; Signature and Campaign include two. Revision limits are shown on each package card." },
-  { q: "What is the optional video add-on?", a: "Add an extra 15-second product video for ₹4,999 (excluding GST) when ordering a brand shoot package." },
-  { q: "Do subscriptions and agents have public pricing?", a: "Creative Lite, Creative Growth and the AI agent setups are confirmed on enquiry unless they are priced in your admin catalog. Bundle prices that include them are listed above." },
+  { q: "What is the optional video add-on?", a: "An extra 15-second product video can be added when ordering a brand shoot package. Ask the team when you enquire." },
 ];
 
 const SAMPLES = [
@@ -47,6 +44,7 @@ const SAMPLES = [
 
 export function HomePage() {
   const [packages, setPackages] = useState<CatalogPackage[]>([]);
+  const [catalogReady, setCatalogReady] = useState(false);
   const [selected, setSelected] = useState<CatalogPackage | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,14 +61,13 @@ export function HomePage() {
   useEffect(() => {
     api<{ packages: CatalogPackage[] }>("/api/public/catalog")
       .then((data) => setPackages(data.packages))
-      .catch((error: Error) => setMessage(error.message));
+      .catch((error: Error) => setMessage(error.message))
+      .finally(() => setCatalogReady(true));
   }, []);
 
   const shoots = packages.filter((pkg) => pkg.serviceSlug === "ai-brand-shoots" && !pkg.isBundle);
   const subscriptions = packages.filter((pkg) => pkg.serviceSlug === "creative-subscriptions" && !pkg.isBundle);
   const agents = packages.filter((pkg) => pkg.serviceSlug === "ai-agent-setups" && !pkg.isBundle);
-  const bundles = packages.filter((pkg) => pkg.isBundle);
-  const spark = useMemo(() => shoots.find((pkg) => pkg.slug === "spark") || shoots[0], [shoots]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -102,27 +99,23 @@ export function HomePage() {
   }
 
   function cards(rows: CatalogPackage[]) {
+    if (!catalogReady) {
+      return <p className="mt-6 text-sm text-[#5B6778]">Loading packages…</p>;
+    }
     if (rows.length === 0) {
       return <p className="mt-6 text-sm text-[#475569]">No published packages are available in this category yet.</p>;
     }
     return (
       <div className="mt-8 grid gap-5 lg:grid-cols-3">
         {rows.map((pkg) => (
-          <article key={pkg.slug} className="flex h-full flex-col rounded-xl border border-[#E2E8F0] bg-white p-6">
-            {pkg.badge ? <span className="w-fit rounded-md bg-[#F6EDED] px-2 py-1 text-xs font-semibold text-[#163C6D]">{pkg.badge}</span> : null}
-            <h3 className="mt-3 text-xl font-semibold text-[#0F172A]">{pkg.name}</h3>
-            {pkg.enquiryOnly || pkg.price <= 0 ? (
-              <p className="mt-3 text-sm text-[#475569]">{pkg.serviceSlug === "ai-agent-setups" ? "Setup price is not in the approved catalog." : "Standalone price is not in the approved catalog."}</p>
-            ) : (
-              <>
-                <p className="mt-2 text-3xl font-semibold tabular text-[#163C6D]">{formatINR(pkg.price)}</p>
-                <p className="text-sm text-[#475569]">excl. GST {formatINR(pkg.gst)}</p>
-              </>
-            )}
+          <article key={pkg.slug} className="flex h-full flex-col rounded-xl border border-[#E1DFE2] bg-white p-6">
+            {pkg.badge ? <span className="w-fit rounded-md bg-[#DCE5F5] px-2 py-1 text-xs font-semibold text-[#163C6D]">{pkg.badge}</span> : null}
+            <h3 className="mt-3 text-xl font-semibold text-[#101D30]">{pkg.name}</h3>
+            <p className="mt-3 text-sm text-[#475569]">Enquire and we will confirm the package with you.</p>
             <p className="mt-3 text-sm text-[#475569]">{pkg.description}</p>
             <ul className="mt-4 flex-1 space-y-1 text-sm text-[#475569]">{pkg.deliverables.map((item) => <li key={item}>• {item}</li>)}</ul>
-            <p className="mt-4 text-xs text-[#64748B]">{pkg.turnaroundDays ? `${pkg.turnaroundDays} working days` : "Turnaround confirmed on enquiry"} · {pkg.revisionsIncluded ?? 0} revision rounds</p>
-            <Button className="mt-5 w-full" onClick={() => setSelected(pkg)}>{pkg.ctaText || `Choose ${pkg.name}`}</Button>
+            <p className="mt-4 text-xs text-[#64748B]">{pkg.turnaroundDays ? `${pkg.turnaroundDays} working days` : "Turnaround confirmed on enquiry"} · {pkg.revisionsIncluded ?? 0} revision {(pkg.revisionsIncluded ?? 0) === 1 ? "round" : "rounds"}</p>
+            <Button className="mt-5 w-full" onClick={() => setSelected(pkg)}>Enquire</Button>
           </article>
         ))}
       </div>
@@ -130,26 +123,24 @@ export function HomePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
-      <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white">
+    <div className="min-h-screen bg-[#F6EDED] text-[#101D30]">
+      <header className="sticky top-0 z-40 bg-[#163C6D] text-white">
         <div className="mx-auto flex h-16 w-[min(1200px,92%)] items-center justify-between">
           <a href="/" className="leading-tight">
             <span className="block text-base font-semibold">Content Club</span>
-            <span className="block text-[11px] uppercase tracking-[0.14em] text-[#6E95D1]">by Urban Nexus</span>
+            <span className="block text-[11px] uppercase tracking-[0.14em] text-[#DCE5F5]">by Urban Nexus</span>
           </a>
-          <nav className="hidden items-center gap-6 text-sm font-medium text-[#475569] lg:flex">
+          <nav className="hidden items-center gap-6 text-sm font-medium text-[#DCE5F5] lg:flex">
             <a href="#packages">Packages</a>
-            <a href="#bundles">Bundles</a>
             <a href="#process">How it works</a>
             <Link to="/login/otp">My orders</Link>
-            <a href="#packages" className="rounded-lg bg-[#163C6D] px-4 py-2 font-semibold text-white">Start an order</a>
+            <a href="#packages" className="rounded-lg bg-white px-4 py-2 font-semibold text-[#163C6D]">Start an order</a>
           </nav>
           <button type="button" className="lg:hidden" onClick={() => setMenu(!menu)} aria-label="Menu">Menu</button>
         </div>
         {menu ? (
           <nav className="space-y-2 px-5 pb-4 text-sm lg:hidden">
             <a className="block" href="#packages" onClick={() => setMenu(false)}>Packages</a>
-            <a className="block" href="#bundles" onClick={() => setMenu(false)}>Bundles</a>
             <a className="block" href="#process" onClick={() => setMenu(false)}>How it works</a>
             <Link className="block" to="/login/otp">My orders</Link>
           </nav>
@@ -160,15 +151,10 @@ export function HomePage() {
         <section className="mx-auto grid w-[min(1200px,92%)] items-center gap-10 py-12 lg:grid-cols-2 lg:py-20">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6E95D1]">AI runs fast. Humans run deep.</p>
-            <h1 className="mt-4 text-4xl font-semibold leading-[1.08] tracking-tight text-[#0F172A] md:text-6xl">Brand shoots, creatives and AI agents at a fixed price.</h1>
+            <h1 className="mt-4 text-4xl font-semibold leading-[1.08] tracking-tight text-[#0F172A] md:text-6xl">Brand shoots, creatives and AI agents, made in Vizag.</h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#475569] md:text-lg">Pick a package, fill one brief, track every step online. Made in Visakhapatnam by the Urban Nexus team.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              {spark ? (
-                <button type="button" className="rounded-lg bg-[#163C6D] px-5 py-3 text-sm font-semibold text-white" onClick={() => setSelected(spark)}>
-                  Start with {spark.name} · ₹{spark.price.toLocaleString("en-IN")}
-                </button>
-              ) : null}
-              <a href="#packages" className="rounded-lg border border-[#E2E8F0] bg-white px-5 py-3 text-sm font-semibold text-[#163C6D]">See all packages</a>
+              <a href="#packages" className="rounded-lg bg-[#163C6D] px-5 py-3 text-sm font-semibold text-white">See packages</a>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -184,7 +170,7 @@ export function HomePage() {
         <section className="border-y border-[#E2E8F0] bg-white py-14">
           <div className="mx-auto w-[min(1200px,92%)]">
             <h2 className="text-3xl font-semibold">Creative samples</h2>
-            <p className="mt-2 max-w-2xl text-sm text-[#475569]">Approved Content Club sample imagery from the live catalogue presentation.</p>
+            <p className="mt-2 max-w-2xl text-sm text-[#475569]">Sample product and lifestyle images from recent Content Club work.</p>
             <div className="mt-8 grid gap-4 md:grid-cols-4">
               {SAMPLES.map((sample) => (
                 <img key={sample.src} src={sample.src} alt={sample.alt} className="h-48 w-full rounded-xl object-cover" />
@@ -213,60 +199,18 @@ export function HomePage() {
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <h2 className="text-3xl font-semibold">Packages</h2>
             <div className="flex flex-wrap gap-2">
-              {([["shoots", "AI Brand Shoots"], ["subs", "Creative subscriptions"], ["agents", "AI agent setups"]] as const).map(([key, label]) => (
+              {([
+                shoots.length ? ["shoots", "AI Brand Shoots"] : null,
+                subscriptions.length ? ["subs", "Creative subscriptions"] : null,
+                agents.length ? ["agents", "AI agent setups"] : null,
+              ].filter(Boolean) as Array<["shoots" | "subs" | "agents", string]>).map(([key, label]) => (
                 <button key={key} type="button" className={`rounded-lg px-4 py-2 text-sm font-semibold ${line === key ? "bg-[#163C6D] text-white" : "border border-[#E2E8F0] bg-white text-[#163C6D]"}`} onClick={() => setLine(key)}>{label}</button>
               ))}
             </div>
           </div>
           {line === "shoots" ? <p className="mt-4 max-w-3xl text-[#475569]">Product images and short videos made with Claude and Higgsfield, finished by our designers. No studio, no models.</p> : null}
           {cards(line === "shoots" ? shoots : line === "subs" ? subscriptions : agents)}
-          <p className="mt-6 text-sm text-[#475569]">All prices exclude 18% GST.</p>
         </section>
-
-        <section id="bundles" className="mx-auto w-[min(1200px,92%)] py-14">
-          <h2 className="text-3xl font-semibold">Bundles</h2>
-          <div className="mt-8 grid gap-5 lg:grid-cols-3">
-            {bundles.map((pkg) => (
-              <article key={pkg.slug} className="rounded-xl border border-[#E2E8F0] bg-white p-6">
-                <h3 className="text-xl font-semibold">{pkg.name}</h3>
-                <p className="mt-3 text-sm text-[#475569]">{pkg.description}</p>
-                <p className="mt-6 text-3xl font-semibold tabular text-[#163C6D]">{formatINR(pkg.price)}</p>
-                {pkg.compareAtPrice ? <p className="text-sm text-[#64748B] line-through">{formatINR(pkg.compareAtPrice)}</p> : null}
-                <Button className="mt-6 w-full" onClick={() => setSelected(pkg)}>Choose bundle</Button>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        {shoots.length > 0 ? (
-          <section className="border-y border-[#E2E8F0] bg-white py-14">
-            <div className="mx-auto w-[min(1200px,92%)] overflow-x-auto">
-              <h2 className="text-3xl font-semibold">Package comparison</h2>
-              <table className="mt-6 min-w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[#E2E8F0] text-[#64748B]">
-                    <th className="py-3 pr-4 font-medium">Package</th>
-                    <th className="py-3 pr-4 font-medium">Price</th>
-                    <th className="py-3 pr-4 font-medium">Turnaround</th>
-                    <th className="py-3 pr-4 font-medium">Revisions</th>
-                    <th className="py-3 font-medium">Deliverables</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shoots.map((pkg) => (
-                    <tr key={pkg.slug} className="border-b border-[#E2E8F0]">
-                      <td className="py-3 pr-4 font-medium">{pkg.name}</td>
-                      <td className="py-3 pr-4 tabular">{pkg.price > 0 ? formatINR(pkg.price) : "Enquiry"}</td>
-                      <td className="py-3 pr-4">{pkg.turnaroundDays ? `${pkg.turnaroundDays} days` : "—"}</td>
-                      <td className="py-3 pr-4">{pkg.revisionsIncluded ?? "—"}</td>
-                      <td className="py-3">{pkg.deliverables.slice(0, 2).join(" · ")}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        ) : null}
 
         <section id="process" className="mx-auto w-[min(1200px,92%)] py-14">
           <h2 className="text-3xl font-semibold">How Content Club works</h2>
@@ -285,7 +229,7 @@ export function HomePage() {
         <section className="border-y border-[#E2E8F0] bg-white py-14">
           <div className="mx-auto grid w-[min(1200px,92%)] gap-4 md:grid-cols-3">
             {[
-              ["Fixed catalogue pricing", "Published packages keep the approved price, GST and deliverables."],
+              ["Clear package scope", "Each package lists the deliverables and turnaround before you enquire."],
               ["One workspace", "Brief, production, review and delivery stay in the client portal."],
               ["Human finish", "AI production is reviewed by the Urban Nexus team before release."],
             ].map(([title, body]) => (
@@ -325,38 +269,39 @@ export function HomePage() {
         <div className="mx-auto flex w-[min(1200px,92%)] flex-col gap-3 text-sm text-[#475569] md:flex-row md:justify-between">
           <p>Content Club by Urban Nexus · Visakhapatnam</p>
           <div className="flex gap-4">
-            <Link to="/services">Services</Link>
+            <Link to="/terms">Terms</Link>
+            <Link to="/privacy">Privacy</Link>
+            <Link to="/refund-policy">Refund policy</Link>
+            <Link to="/contact">Contact</Link>
             <Link to="/login">Sign in</Link>
           </div>
         </div>
       </footer>
-      <Modal open={Boolean(selected)} title="Subscription request" onClose={() => setSelected(null)}>
+      <Modal open={Boolean(selected)} title="Enquiry" onClose={() => setSelected(null)}>
         {selected ? (
           <form onSubmit={submit}>
             <input name="companyUrl" className="hidden" tabIndex={-1} autoComplete="off" />
             <div className="rounded-lg bg-[#F8FAFC] p-3 text-sm">
               <p className="font-medium">{selected.name}</p>
-              <p className="mt-1 text-[#475569]">{selected.price > 0 ? `${formatINR(selected.price)} + GST ${formatINR(selected.gst)}` : "Price confirmed after review"}</p>
             </div>
             <div className="mt-4">
               <Field label="Package" required>
                 <Select value={selected.slug} onChange={(event) => setSelected(packages.find((pkg) => pkg.slug === event.target.value) || selected)}>
-                  {packages.map((pkg) => <option key={pkg.slug} value={pkg.slug}>{pkg.name} — {pkg.price > 0 ? `₹${pkg.price.toLocaleString("en-IN")}` : "Enquiry"}</option>)}
+                  {packages.filter((pkg) => !pkg.isBundle).map((pkg) => <option key={pkg.slug} value={pkg.slug}>{pkg.name}</option>)}
                 </Select>
               </Field>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <Field label="Name" required><Input name="name" required placeholder="Name" /></Field>
               <Field label="Email" required><Input name="email" type="email" required placeholder="Email" /></Field>
-              <Field label="Phone"><Input name="phone" placeholder="Phone" /></Field>
+              <Field label="WhatsApp number" required><Input name="phone" required placeholder="WhatsApp number" /></Field>
               <Field label="Business name" required><Input name="company" required placeholder="Business name" /></Field>
               <Field label="Industry"><Input name="industry" placeholder="Business industry" /></Field>
               <Field label="Website"><Input name="website" placeholder="Business website (optional)" /></Field>
             </div>
             <div className="mt-3"><Field label="Requirements"><Textarea name="message" placeholder="Additional requirements" /></Field></div>
             <label className="mt-3 flex items-start gap-2 text-sm text-[#475569]"><input name="consent" type="checkbox" required /> I agree to be contacted about this subscription request. No payment is taken now.</label>
-            <p className="mt-2 text-xs text-[#475569]">The price, GST and deliverables come from the current catalogue. A price typed in the browser is ignored.</p>
-            <Button className="mt-4" disabled={busy}>{busy ? "Submitting..." : "Submit Subscription Request"}</Button>
+            <Button className="mt-4" disabled={busy}>{busy ? "Submitting..." : "Send enquiry"}</Button>
           </form>
         ) : null}
       </Modal>

@@ -8,11 +8,11 @@ export const EMAIL_BRAND = {
   darkNavy: "#102846",
   accentBlue: "#6E95D1",
   softBrand: "#F6EDED",
-  background: "#F4F6FA",
+  background: "#F3F4F8",
   card: "#FFFFFF",
-  text: "#0F172A",
-  muted: "#64748B",
-  border: "#E2E8F0",
+  text: "#101D30",
+  muted: "#5B6778",
+  border: "#E1DFE2",
   maxWidth: 600,
 } as const;
 

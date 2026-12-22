@@ -22,6 +22,27 @@ filesRouter.get("/:id", requireAuth, async (req, res) => {
   res.download(filePath, attachment.originalFilename);
 });
 
+filesRouter.get("/logo/:clientId", requireAuth, async (req, res) => {
+  const user = currentUser(req);
+  const client = await prisma.clientProfile.findUnique({ where: { id: param(req, "clientId") } });
+  if (!client?.companyLogo) {
+    res.status(404).json({ error: "File not found." });
+    return;
+  }
+  const sameClient = user.clientProfile?.id === client.id;
+  const sameOrg = user.administratorProfile?.organizationId === client.organizationId;
+  if (!sameClient && user.role !== "SUPER_ADMIN" && !sameOrg) {
+    res.status(404).json({ error: "File not found." });
+    return;
+  }
+  const filePath = resolveStoredPath(client.companyLogo);
+  if (!filePath || !fs.existsSync(filePath)) {
+    res.status(404).json({ error: "File not found." });
+    return;
+  }
+  res.sendFile(filePath);
+});
+
 filesRouter.get("/profile/:userId", requireAuth, async (req, res) => {
   const user = currentUser(req);
   const target = await prisma.user.findUnique({ where: { id: param(req, "userId") }, include: { clientProfile: true } });

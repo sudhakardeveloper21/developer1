@@ -18,6 +18,8 @@ export async function notifyUser(input: {
   renderedEmail?: RenderedEmail;
   recipientName?: string;
 }) {
+  const recipient = await prisma.user.findUnique({ where: { id: input.recipientId }, select: { deletedAt: true } });
+  if (!recipient || recipient.deletedAt) return null;
   if (input.dedupeKey) {
     const existing = await prisma.inAppNotification.findFirst({
       where: { recipientId: input.recipientId, dedupeKey: input.dedupeKey },

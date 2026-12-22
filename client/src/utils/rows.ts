@@ -4,14 +4,19 @@ export function flattenRow(row: Record<string, unknown>): Record<string, unknown
     next.packageName = (row.package as { name?: string }).name || "";
   }
   if (row.client && typeof row.client === "object") {
-    next.clientName = (row.client as { companyName?: string }).companyName || "";
+    const client = row.client as { companyName?: string; accountStatus?: string; user?: { deletedAt?: string | null } };
+    next.clientName = client.accountStatus === "deleted" || client.user?.deletedAt ? "Deleted" : client.companyName || "";
   }
   if (row.user && typeof row.user === "object") {
-    const user = row.user as { email?: string; firstName?: string; lastName?: string; accountStatus?: string; role?: string };
-    next.email = user.email || "";
-    next.name = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email || "";
-    next.accountStatus = user.accountStatus || "";
+    const user = row.user as { email?: string; firstName?: string; lastName?: string; accountStatus?: string; role?: string; deletedAt?: string | null };
+    const deleted = Boolean(user.deletedAt) || row.accountStatus === "deleted" || row.employmentStatus === "deleted";
+    next.email = deleted ? "" : user.email || "";
+    next.name = deleted ? "Deleted" : `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email || "";
+    next.accountStatus = deleted ? "deleted" : user.accountStatus || "";
     next.role = user.role || "";
+  }
+  if (row.accountStatus === "deleted" && typeof row.companyName === "string") {
+    next.companyName = "Deleted";
   }
   if (row.service && typeof row.service === "object") {
     next.serviceName = (row.service as { name?: string }).name || "";
@@ -34,8 +39,10 @@ export function flattenRow(row: Record<string, unknown>): Record<string, unknown
     next.departmentName = (row.department as { name?: string }).name || "";
   }
   if (row.assignedEmployee && typeof row.assignedEmployee === "object") {
-    const employee = row.assignedEmployee as { user?: { firstName?: string; lastName?: string; email?: string } };
-    next.assigneeName = `${employee.user?.firstName || ""} ${employee.user?.lastName || ""}`.trim() || employee.user?.email || "";
+    const employee = row.assignedEmployee as { employmentStatus?: string; user?: { firstName?: string; lastName?: string; email?: string; deletedAt?: string | null } };
+    next.assigneeName = employee.employmentStatus === "deleted" || employee.user?.deletedAt
+      ? "Deleted"
+      : `${employee.user?.firstName || ""} ${employee.user?.lastName || ""}`.trim() || employee.user?.email || "";
   }
   return next;
 }

@@ -16,7 +16,7 @@ export function SubscriptionDetailPage() {
   const row = query.data.row;
   return (
     <Card>
-      <PageHeader title={row.packageSnapshotName || row.package?.name || row.publicId} description={`${row.client?.companyName || row.client?.publicId} · ${row.publicId}`} />
+      <PageHeader title={row.packageSnapshotName || row.package?.name || row.publicId} description={`${row.client?.accountStatus === "deleted" || row.client?.user?.deletedAt ? "Deleted" : row.client?.companyName || row.client?.publicId} · ${row.publicId}`} />
       <StatusBadge value={row.status} />
       <dl className="mt-6 grid gap-3 text-sm md:grid-cols-2">
         <div><dt className="text-xs uppercase text-[#64748B]">Agreed price</dt><dd className="tabular">{formatINR(row.agreedPrice)}</dd></div>

@@ -6,7 +6,7 @@ export async function listAssignableEmployees(organizationId: string) {
     where: {
       organizationId,
       employmentStatus: "active",
-      user: { isActive: true, accountStatus: "ACTIVE" },
+      user: { isActive: true, accountStatus: "ACTIVE", deletedAt: null },
     },
     include: { user: { select: publicUserSelect } },
     orderBy: { publicId: "asc" },
@@ -34,7 +34,7 @@ export async function requireAssignableEmployee(organizationId: string, employee
       id: employeeId,
       organizationId,
       employmentStatus: "active",
-      user: { isActive: true, accountStatus: "ACTIVE" },
+      user: { isActive: true, accountStatus: "ACTIVE", deletedAt: null },
     },
     include: { user: { select: publicUserSelect } },
   });

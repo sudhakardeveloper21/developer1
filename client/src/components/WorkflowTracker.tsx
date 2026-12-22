@@ -11,6 +11,14 @@ const ORDER_STAGES = [
   ["completed", "Completed"],
 ] as const;
 
+const CLIENT_STAGES = [
+  ["brief", "Brief received"],
+  ["production", "In production"],
+  ["quality", "Quality check"],
+  ["review", "Ready for your review"],
+  ["delivered", "Delivered"],
+] as const;
+
 const TASK_STAGES = [
   ["submitted", "Submitted"],
   ["assigned", "Assigned"],
@@ -46,34 +54,58 @@ const ORDER_MAP: Record<string, string> = {
   cancelled: "submitted",
 };
 
+const CLIENT_MAP: Record<string, string> = {
+  draft: "brief",
+  submitted: "brief",
+  requested: "brief",
+  requirements_review: "brief",
+  assigned: "production",
+  in_progress: "production",
+  in_production: "production",
+  production: "production",
+  quality_check: "quality",
+  quality_review: "quality",
+  review: "quality",
+  rejected: "production",
+  submitted_to_client: "review",
+  client_review: "review",
+  approved: "delivered",
+  final_delivery: "delivered",
+  delivered: "delivered",
+  completed: "delivered",
+};
+
+export function clientStageLabel(current?: string) {
+  const key = CLIENT_MAP[current || "submitted"] || "brief";
+  return CLIENT_STAGES.find(([stage]) => stage === key)?.[1] || "Brief received";
+}
+
 const TASK_MAP: Record<string, string> = {
   draft: "submitted",
   review: "quality_check",
 };
 
-export function WorkflowTracker({ current, dates, kind = "order" }: { current?: string; dates?: Record<string, string>; kind?: "order" | "task" }) {
+export function WorkflowTracker({ current, dates, kind = "order", compact = false }: { current?: string; dates?: Record<string, string>; kind?: "order" | "task" | "client"; compact?: boolean }) {
   const raw = current || "submitted";
   const stages = kind === "task"
     ? (raw === "rejected" ? REJECTED_TASK_STAGES : TASK_STAGES)
-    : ORDER_STAGES;
-  const normalized = kind === "task" ? (TASK_MAP[raw] || raw) : (ORDER_MAP[raw] || raw);
+    : kind === "client"
+      ? CLIENT_STAGES
+      : ORDER_STAGES;
+  const normalized = kind === "task" ? (TASK_MAP[raw] || raw) : kind === "client" ? (CLIENT_MAP[raw] || "brief") : (ORDER_MAP[raw] || raw);
   const index = Math.max(stages.findIndex(([key]) => key === normalized), 0);
-  const complete = index;
   return (
     <div>
-      <p className="mb-3 text-xs text-[#64748B]">{complete} of {stages.length - 1} stages completed · current stage {stages[index][1]}</p>
-      <ol className="hidden items-start gap-0 md:flex">
+      {compact ? null : <p className="mb-3 text-xs text-[#5B6778]">{index} of {stages.length - 1} stages completed · current stage {stages[index][1]}</p>}
+      <ol className="hidden items-start gap-2 md:flex">
         {stages.map(([key, label], stageIndex) => {
-          const state = stageIndex < index ? "Complete" : stageIndex === index ? "Current" : "Pending";
+          const done = stageIndex < index;
+          const currentStage = stageIndex === index;
           return (
-            <li key={key} className="relative flex flex-1 flex-col items-center text-center">
-              {stageIndex < stages.length - 1 ? <span className={`absolute left-1/2 top-3 h-0.5 w-full ${stageIndex < index ? "bg-[#163C6D]" : "bg-[#E2E8F0]"}`} /> : null}
-              <span className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border text-[10px] ${stageIndex < index ? "border-[#163C6D] bg-[#163C6D] text-white" : stageIndex === index ? "border-[#6E95D1] bg-[#F6EDED] text-[#163C6D]" : "border-[#E2E8F0] bg-white text-[#64748B]"}`}>
-                {stageIndex < index ? <Check size={12} /> : stageIndex + 1}
-              </span>
-              <p className="mt-2 text-[11px] font-medium text-[#0F172A]">{label}</p>
-              <p className="text-[10px] uppercase tracking-wide text-[#64748B]">{state}</p>
-              {dates?.[key] ? <p className="text-[10px] text-[#64748B]">{dates[key]}</p> : null}
+            <li key={key} className="min-w-0 flex-1">
+              <span className={`block h-1.5 rounded-full ${done || currentStage ? "bg-[#163C6D]" : "bg-[#E1DFE2]"} ${currentStage ? "bg-[#6E95D1]" : ""}`} />
+              <p className={`mt-2 text-[11px] font-medium ${currentStage ? "text-[#163C6D]" : "text-[#101D30]"}`}>{label}</p>
+              {dates?.[key] ? <p className="text-[10px] text-[#5B6778]">{dates[key]}</p> : null}
             </li>
           );
         })}
@@ -81,10 +113,12 @@ export function WorkflowTracker({ current, dates, kind = "order" }: { current?: 
       <ol className="space-y-3 md:hidden">
         {stages.map(([key, label], stageIndex) => (
           <li key={key} className="flex gap-3">
-            <span className={`mt-0.5 flex h-6 w-6 items-center justify-center rounded-full text-[10px] ${stageIndex < index ? "bg-[#163C6D] text-white" : stageIndex === index ? "bg-[#F6EDED] text-[#163C6D]" : "bg-[#E2E8F0] text-[#64748B]"}`}>{stageIndex + 1}</span>
+            <span className={`mt-0.5 flex h-6 w-6 items-center justify-center rounded-full text-[10px] ${stageIndex < index ? "bg-[#163C6D] text-white" : stageIndex === index ? "bg-[#DCE5F5] text-[#163C6D]" : "bg-[#E1DFE2] text-[#5B6778]"}`}>
+              {stageIndex < index ? <Check size={12} /> : stageIndex + 1}
+            </span>
             <div>
               <p className="text-sm font-medium">{label}</p>
-              <p className="text-xs text-[#64748B]">{stageIndex < index ? "Complete" : stageIndex === index ? "Current" : "Pending"}</p>
+              <p className="text-xs text-[#5B6778]">{stageIndex < index ? "Complete" : stageIndex === index ? "Current" : "Pending"}</p>
             </div>
           </li>
         ))}

@@ -114,14 +114,14 @@ export async function organizationAnalytics(organizationId: string, query: Analy
   const range = resolveDateRange(query);
   const clientFilter = scope?.clientIds ? { clientId: { in: scope.clientIds } } : {};
   const [clients, subscriptions, orders, tasks, payments, leads, applications, employees, departmentCount, jobRoleCount, activity, deliverables, revisions, timeLogs, creditLogs] = await Promise.all([
-    prisma.clientProfile.findMany({ where: { organizationId, ...(scope?.clientIds ? { id: { in: scope.clientIds } } : {}) } }),
+    prisma.clientProfile.findMany({ where: { organizationId, accountStatus: { not: "deleted" }, ...(scope?.clientIds ? { id: { in: scope.clientIds } } : {}) } }),
     prisma.subscription.findMany({ where: { organizationId, ...clientFilter } }),
     prisma.order.findMany({ where: { organizationId, ...clientFilter, ...(query.orderStatus ? { workflowStage: query.orderStatus } : {}), ...(query.serviceId ? { serviceId: query.serviceId } : {}), ...(query.packageId ? { packageId: query.packageId } : {}), ...(query.clientId ? { client: { publicId: query.clientId } } : {}) }, include: { service: true, client: true, assignedProducer: { include: { user: { select: publicUserSelect } } } } }),
     prisma.task.findMany({ where: { organizationId, ...clientFilter, ...(query.taskStatus ? { status: query.taskStatus } : {}), ...(query.employeeId ? { assignedEmployeeId: query.employeeId } : {}) }, include: { assignedEmployee: { include: { user: { select: publicUserSelect } } }, client: true } }),
     prisma.paymentRecord.findMany({ where: { organizationId, ...clientFilter, ...(query.paymentStatus ? { status: query.paymentStatus } : {}) } }),
     prisma.lead.findMany({ where: { organizationId } }),
     prisma.subscriptionApplication.findMany({ where: { organizationId }, include: { package: true } }),
-    prisma.employeeProfile.findMany({ where: { organizationId }, include: { user: { select: publicUserSelect } } }),
+    prisma.employeeProfile.findMany({ where: { organizationId, employmentStatus: { not: "deleted" } }, include: { user: { select: publicUserSelect } } }),
     prisma.department.count({ where: { organizationId } }),
     prisma.jobRole.count({ where: { organizationId } }),
     prisma.activityLog.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 12 }),
@@ -219,7 +219,7 @@ export async function organizationAnalytics(organizationId: string, query: Analy
     lists: {
       pendingApplications: applications.filter((row) => row.status === "new").slice(0, 8).map((row) => ({ publicId: row.publicId, fullName: row.fullName, packageName: row.package?.name, status: row.status })),
       upcomingDeadlines: tasks.filter((row) => row.expectedDeliveryDate && !["completed", "cancelled"].includes(row.status)).sort((a, b) => Number(a.expectedDeliveryDate) - Number(b.expectedDeliveryDate)).slice(0, 8).map((row) => ({ publicId: row.publicId, title: row.title, due: row.expectedDeliveryDate, status: row.status })),
-      attentionOrders: orders.filter((row) => row.workflowStage !== "completed").slice(0, 8).map((row) => ({ publicId: row.publicId, title: row.title, clientName: row.client.companyName, workflowStage: row.workflowStage })),
+      attentionOrders: orders.filter((row) => row.workflowStage !== "completed").slice(0, 8).map((row) => ({ publicId: row.publicId, title: row.title, clientName: row.client.accountStatus === "deleted" ? "Deleted" : row.client.companyName, packageSnapshotName: row.packageSnapshotName, workflowStage: row.workflowStage })),
       reviewTasks: tasks.filter((row) => ["review", "quality_check"].includes(row.status)).slice(0, 8).map((row) => ({ publicId: row.publicId, title: row.title, status: row.status })),
       recentPayments: payments.slice().sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 8).map((row) => ({ publicId: row.publicId, amount: Number(row.amount), amountReceived: Number(row.amountReceived), status: row.status })),
       recentLeads: leads.slice().sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 8).map((row) => ({ publicId: row.publicId, name: row.name, status: row.status, company: row.company })),
@@ -251,7 +251,7 @@ export async function employeeAnalytics(input: {
         organizationId: input.organizationId,
         OR: [{ assignedProducerId: input.employeeId }, { tasks: { some: { assignedEmployeeId: input.employeeId } } }],
       },
-      include: { client: true },
+      include: { client: { select: { companyName: true, accountStatus: true } } },
     });
     const timeLogs = await prisma.timeLog.findMany({ where: { employeeId: input.employeeId } });
     const creditLogs = await prisma.creditLog.findMany({ where: { employeeId: input.employeeId } });
@@ -259,7 +259,7 @@ export async function employeeAnalytics(input: {
     const activity = await prisma.activityLog.findMany({
       where: { organizationId: input.organizationId },
       orderBy: { createdAt: "desc" },
-      take: 40,
+      take: 80,
     });
     data.kpis.openTasks = tasks.filter((row) => !["completed", "cancelled"].includes(row.status)).length;
     data.kpis.pendingReviews = tasks.filter((row) => ["review", "quality_check"].includes(row.status)).length;
@@ -279,11 +279,11 @@ export async function employeeAnalytics(input: {
     }] : [];
     data.lists.reviewTasks = tasks.filter((row) => ["review", "quality_check"].includes(row.status)).slice(0, 8).map((row) => ({ publicId: row.publicId, title: row.title, status: row.status }));
     data.lists.upcomingDeadlines = tasks.filter((row) => row.expectedDeliveryDate && !["completed", "cancelled"].includes(row.status)).slice(0, 8).map((row) => ({ publicId: row.publicId, title: row.title, due: row.expectedDeliveryDate, status: row.status }));
-    data.lists.attentionOrders = orders.filter((row) => row.workflowStage !== "completed").slice(0, 8).map((row) => ({ publicId: row.publicId, title: row.title, clientName: row.client.companyName, workflowStage: row.workflowStage }));
+    data.lists.attentionOrders = orders.filter((row) => row.workflowStage !== "completed").slice(0, 8).map((row) => ({ publicId: row.publicId, title: row.title, clientName: row.client.accountStatus === "deleted" ? "Deleted" : row.client.companyName, packageSnapshotName: row.packageSnapshotName, workflowStage: row.workflowStage }));
     data.lists.recentActivity = activity
-      .filter((row) => row.actorId === employee?.userId || relatedIds.some((id) => row.message.includes(id)))
+      .filter((row) => relatedIds.some((id) => row.message.includes(id)))
       .slice(0, 12)
-      .map((row) => ({ id: row.id, event: row.event, message: row.message, createdAt: row.createdAt }));
+      .map((row) => ({ id: row.id, event: row.event, message: row.message.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "a team member"), createdAt: row.createdAt }));
     data.kpis.clients = 0;
     data.kpis.billed = 0;
     data.kpis.received = 0;

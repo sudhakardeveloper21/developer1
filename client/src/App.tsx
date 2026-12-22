@@ -7,6 +7,7 @@ import { ADMIN_NAV, EMPLOYEE_NAV } from "./routes/nav";
 import { HomePage } from "./pages/public/HomePage";
 import { RequestReceivedPage } from "./pages/public/RequestReceivedPage";
 import { PackagePublicPage, ServicesPage } from "./pages/public/CatalogPages";
+import { ContactPage, PrivacyPage, RefundPolicyPage, TermsPage } from "./pages/public/LegalPages";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { OtpLoginPage } from "./pages/auth/OtpLoginPage";
 import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage";
@@ -28,60 +29,22 @@ import {
   AdminAdministratorsPage,
   AdminClientDetailPage,
   AdminClientsPage,
-  AdminContractDetailPage,
-  AdminContractsPage,
-  AdminDeliverablesPage,
   AdminEmployeeDetailPage,
   AdminEmployeesPage,
-  AdminLeadDetailPage,
-  AdminLeadsPage,
   AdminOrdersPage,
   AdminPaymentDetailPage,
-  AdminServiceDetailPage,
-  AdminServicesPage,
   AdminTaskDetailPage,
-  AdminTasksPage,
 } from "./pages/admin/AdminManagePages";
-import { ReportsPage } from "./pages/shared/ReportsPage";
 import { ProfilePage } from "./pages/shared/ProfilePage";
 import { NotificationsPage } from "./pages/shared/NotificationsPage";
-import { SettingsPage } from "./pages/shared/SettingsPage";
 import { ClientOrdersPage } from "./pages/client/ClientOrdersPage";
-import { ClientPackagePage } from "./pages/client/ClientPackagePage";
-import { ClientTasksPage } from "./pages/client/ClientTasksPage";
-import { ClientTaskDetailPage } from "./pages/client/ClientTaskDetailPage";
 import { ClientOrderDetailPage } from "./pages/client/ClientOrderDetailPage";
 import { ClientPaymentsPage } from "./pages/client/ClientPaymentsPage";
-import { ClientContractsPage } from "./pages/client/ClientContractsPage";
-import { ClientDeliverablesPage } from "./pages/client/ClientDeliverablesPage";
-import { ClientExplorePage, ClientSettingsPage, ClientSupportPage } from "./pages/client/ClientPortalPages";
-import { ClientApprovalsPage } from "./pages/client/ClientApprovalsPage";
+import { ClientSupportPage } from "./pages/client/ClientPortalPages";
 import { SubscriptionDetailPage } from "./pages/admin/SubscriptionDetailPage";
 import { EmployeeTaskDetailPage } from "./pages/employee/EmployeeTaskDetailPage";
-import { EmployeeTasksPage } from "./pages/employee/EmployeeTasksPage";
 import { EmployeeOrderDetailPage } from "./pages/employee/EmployeeOrderDetailPage";
 import { AdminDepartmentDetailPage, AdminDepartmentsPage, AdminJobRoleDetailPage, AdminJobRolesPage } from "./pages/admin/AdminOrgPages";
-
-const ADMIN_REPORTS: Array<[string, string]> = [
-  ["clients", "Client report"],
-  ["subscriptions", "Subscription report"],
-  ["orders", "Order report"],
-  ["tasks", "Task report"],
-  ["revenue", "Revenue report"],
-  ["payments", "Payment report"],
-  ["outstanding", "Outstanding payments report"],
-  ["workload", "Employee workload report"],
-];
-
-const CLIENT_REPORTS: Array<[string, string]> = [
-  ["monthly", "Monthly work summary"],
-  ["tasks", "Task progress report"],
-  ["orders", "Order progress report"],
-  ["deliverables", "Completed deliverables report"],
-  ["usage", "Subscription usage report"],
-  ["payments", "Payment statement"],
-  ["outstanding", "Outstanding balance report"],
-];
 
 export function App() {
   return (
@@ -91,6 +54,10 @@ export function App() {
       <Route path="/services" element={<ServicesPage />} />
       <Route path="/packages/:slug" element={<PackagePublicPage />} />
       <Route path="/request-received/:id" element={<RequestReceivedPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/refund-policy" element={<RefundPolicyPage />} />
+      <Route path="/contact" element={<ContactPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/login/otp" element={<OtpLoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -100,15 +67,16 @@ export function App() {
 
       <Route path="/admin" element={<DashboardLayout workspace="Admin Workspace" items={ADMIN_NAV} portal="/admin" />}>
         <Route index element={<AdminDashboard />} />
-        <Route path="subscription-requests" element={<ResourceListPage title="Subscription Requests" endpoint="/api/admin/subscription-requests" detailBase="/admin/subscription-requests" columns={[{ key: "publicId", label: "Application" }, { key: "fullName", label: "Name" }, { key: "businessName", label: "Business" }, { key: "packageName", label: "Package" }, { key: "status", label: "Status", status: true }]} />} />
+        <Route path="requests" element={<ResourceListPage title="Requests" endpoint="/api/admin/subscription-requests" detailBase="/admin/subscription-requests" emptyTitle="No requests" emptyMessage="New enquiries will appear here." columns={[{ key: "publicId", label: "Request" }, { key: "fullName", label: "Name" }, { key: "businessName", label: "Business" }, { key: "packageName", label: "Package" }, { key: "status", label: "Status", status: true }]} />} />
+        <Route path="subscription-requests" element={<Navigate to="/admin/requests" replace />} />
         <Route path="subscription-requests/:id" element={<SubscriptionRequestDetailPage />} />
         <Route path="subscriptions" element={<ResourceListPage title="Subscriptions" endpoint="/api/admin/subscriptions" detailBase="/admin/subscriptions" columns={[{ key: "publicId", label: "Subscription" }, { key: "clientName", label: "Client" }, { key: "packageSnapshotName", label: "Package" }, { key: "agreedPrice", label: "Agreed price", money: true }, { key: "status", label: "Status", status: true }]} />} />
         <Route path="subscriptions/:id" element={<SubscriptionDetailPage />} />
-        <Route path="leads" element={<AdminLeadsPage />} />
-        <Route path="leads/:id" element={<AdminLeadDetailPage />} />
+        <Route path="leads" element={<Navigate to="/admin/requests" replace />} />
         <Route path="clients" element={<AdminClientsPage />} />
         <Route path="clients/:id" element={<AdminClientDetailPage />} />
-        <Route path="employees" element={<AdminEmployeesPage />} />
+        <Route path="team" element={<AdminEmployeesPage />} />
+        <Route path="employees" element={<Navigate to="/admin/team" replace />} />
         <Route path="employees/:id" element={<AdminEmployeeDetailPage />} />
         <Route path="departments" element={<AdminDepartmentsPage />} />
         <Route path="departments/:id" element={<AdminDepartmentDetailPage />} />
@@ -118,81 +86,40 @@ export function App() {
         <Route path="administrators/:id" element={<AdminAdministratorDetailPage />} />
         <Route path="orders" element={<AdminOrdersPage />} />
         <Route path="orders/:id" element={<AdminOrderDetailPage />} />
-        <Route path="tasks" element={<AdminTasksPage />} />
         <Route path="tasks/:id" element={<AdminTaskDetailPage />} />
-        <Route path="production" element={<ResourceListPage title="Production" endpoint="/api/admin/production" detailBase="/admin/tasks" columns={[{ key: "publicId", label: "Task" }, { key: "title", label: "Title" }, { key: "status", label: "Status", status: true }]} />} />
-        <Route path="approvals" element={<ResourceListPage title="Approvals" endpoint="/api/admin/approvals" detailBase="/admin/tasks" columns={[{ key: "publicId", label: "Task" }, { key: "title", label: "Title" }, { key: "status", label: "Status", status: true }]} />} />
-        <Route path="deliverables" element={<AdminDeliverablesPage />} />
-        <Route path="services" element={<AdminServicesPage />} />
-        <Route path="services/:id" element={<AdminServiceDetailPage />} />
         <Route path="packages" element={<AdminPackagesPage />} />
         <Route path="packages/:id" element={<PackageDetailPage />} />
         <Route path="payments" element={<AdminPaymentsPage />} />
         <Route path="payments/:id" element={<AdminPaymentDetailPage />} />
-        <Route path="contracts" element={<AdminContractsPage />} />
-        <Route path="contracts/:id" element={<AdminContractDetailPage />} />
-        <Route path="reports" element={<ReportsPage endpoint="/api/admin/reports" kinds={ADMIN_REPORTS} />} />
         <Route path="notifications" element={<NotificationsPage endpoint="/api/admin/notifications" readAllEndpoint="/api/admin/notifications/read-all" />} />
         <Route path="activity" element={<ResourceListPage title="Activity Logs" endpoint="/api/admin/activity" idKey="id" columns={[{ key: "event", label: "Action" }, { key: "message", label: "Target" }, { key: "createdAt", label: "Timestamp" }]} />} />
         <Route path="settings" element={<AdminSettingsPage />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>
 
-      <Route path="/employee" element={<DashboardLayout workspace="Employee Workspace" items={EMPLOYEE_NAV} portal="/employee" />}>
+      <Route path="/employee" element={<DashboardLayout workspace="Team" items={EMPLOYEE_NAV} portal="/employee" />}>
         <Route index element={<EmployeeDashboard />} />
-        <Route path="subscription-requests" element={<ResourceListPage title="Subscription Requests" endpoint="/api/admin/subscription-requests" detailBase="/employee/subscription-requests" columns={[{ key: "publicId", label: "Application" }, { key: "fullName", label: "Name" }, { key: "businessName", label: "Business" }, { key: "packageName", label: "Package" }, { key: "status", label: "Status", status: true }]} />} />
-        <Route path="subscription-requests/:id" element={<SubscriptionRequestDetailPage />} />
-        <Route path="leads" element={<AdminLeadsPage />} />
-        <Route path="leads/:id" element={<AdminLeadDetailPage />} />
-        <Route path="clients" element={<AdminClientsPage />} />
-        <Route path="clients/:id" element={<AdminClientDetailPage />} />
-        <Route path="employees" element={<AdminEmployeesPage />} />
-        <Route path="employees/:id" element={<AdminEmployeeDetailPage />} />
-        <Route path="departments" element={<AdminDepartmentsPage />} />
-        <Route path="departments/:id" element={<AdminDepartmentDetailPage />} />
-        <Route path="job-roles" element={<AdminJobRolesPage />} />
-        <Route path="job-roles/:id" element={<AdminJobRoleDetailPage />} />
-        <Route path="services" element={<AdminServicesPage />} />
-        <Route path="services/:id" element={<AdminServiceDetailPage />} />
-        <Route path="packages" element={<AdminPackagesPage />} />
-        <Route path="packages/:id" element={<PackageDetailPage />} />
-        <Route path="payments" element={<AdminPaymentsPage />} />
-        <Route path="payments/:id" element={<AdminPaymentDetailPage />} />
-        <Route path="contracts" element={<AdminContractsPage />} />
-        <Route path="contracts/:id" element={<AdminContractDetailPage />} />
-        <Route path="reports" element={<ReportsPage endpoint="/api/admin/reports" kinds={ADMIN_REPORTS} />} />
-        <Route path="tasks" element={<EmployeeTasksPage />} />
-        <Route path="tasks/:id" element={<EmployeeTaskDetailPage />} />
-        <Route path="orders" element={<ResourceListPage title="Assigned Orders" endpoint="/api/employee/orders" detailBase="/employee/orders" columns={[{ key: "publicId", label: "Order" }, { key: "title", label: "Title" }, { key: "clientName", label: "Client" }, { key: "workflowStage", label: "Stage", status: true }]} />} />
         <Route path="orders/:id" element={<EmployeeOrderDetailPage />} />
-        <Route path="production" element={<ResourceListPage title="Production Board" endpoint="/api/employee/production" detailBase="/employee/tasks" columns={[{ key: "publicId", label: "Task" }, { key: "title", label: "Title" }, { key: "status", label: "Status", status: true }]} />} />
-        <Route path="calendar" element={<ResourceListPage title="Calendar" endpoint="/api/employee/calendar" detailBase="/employee/tasks" columns={[{ key: "publicId", label: "Task" }, { key: "title", label: "Title" }, { key: "expectedDeliveryDate", label: "Due" }]} />} />
-        <Route path="deliverables" element={<ResourceListPage title="Deliverables" endpoint="/api/employee/deliverables" columns={[{ key: "publicId", label: "Deliverable" }, { key: "title", label: "Title" }, { key: "releaseStatus", label: "Status", status: true }]} />} />
-        <Route path="revisions" element={<ResourceListPage title="Revisions" endpoint="/api/employee/revisions" idKey="id" columns={[{ key: "feedback", label: "Feedback" }, { key: "createdAt", label: "Requested" }]} />} />
-        <Route path="time-logs" element={<ResourceListPage title="Time logs" endpoint="/api/employee/time-logs" idKey="id" columns={[{ key: "orderId", label: "Order" }, { key: "minutes", label: "Minutes" }, { key: "note", label: "Note" }, { key: "createdAt", label: "Logged" }]} />} />
-        <Route path="credit-logs" element={<ResourceListPage title="Credit logs" endpoint="/api/employee/credit-logs" idKey="id" columns={[{ key: "orderId", label: "Order" }, { key: "credits", label: "Credits" }, { key: "note", label: "Note" }, { key: "createdAt", label: "Logged" }]} />} />
-        <Route path="notifications" element={<NotificationsPage endpoint="/api/employee/notifications" readAllEndpoint="/api/employee/notifications/read-all" />} />
+        <Route path="tasks/:id" element={<EmployeeTaskDetailPage />} />
+        <Route path="calendar" element={<ResourceListPage title="Calendar" endpoint="/api/employee/calendar" detailBase="/employee/tasks" emptyTitle="No due dates" emptyMessage="Assigned work with a due date will appear here." columns={[{ key: "publicId", label: "Task" }, { key: "title", label: "Title" }, { key: "expectedDeliveryDate", label: "Due" }]} />} />
+        <Route path="time" element={<ResourceListPage title="My time and credits" endpoint="/api/employee/time-logs" idKey="id" emptyTitle="No time logged" emptyMessage="Hours you log on assigned orders will appear here." columns={[{ key: "orderId", label: "Order" }, { key: "minutes", label: "Minutes" }, { key: "note", label: "Note" }, { key: "createdAt", label: "Logged" }]} />} />
         <Route path="profile" element={<ProfilePage />} />
-        <Route path="settings" element={<SettingsPage title="Settings" description="Workspace preferences for your employee account." />} />
+        <Route path="notifications" element={<NotificationsPage endpoint="/api/employee/notifications" readAllEndpoint="/api/employee/notifications/read-all" />} />
+        <Route path="*" element={<Navigate to="/employee" replace />} />
       </Route>
 
       <Route path="/client" element={<ClientPortalLayout />}>
         <Route index element={<ClientDashboard />} />
-        <Route path="explore" element={<ClientExplorePage />} />
-        <Route path="package" element={<ClientPackagePage />} />
         <Route path="orders" element={<ClientOrdersPage />} />
         <Route path="orders/:id" element={<ClientOrderDetailPage />} />
-        <Route path="tasks" element={<ClientTasksPage />} />
-        <Route path="tasks/:id" element={<ClientTaskDetailPage />} />
-        <Route path="deliverables" element={<ClientDeliverablesPage />} />
-        <Route path="approvals" element={<ClientApprovalsPage />} />
-        <Route path="payments" element={<ClientPaymentsPage />} />
-        <Route path="contracts" element={<ClientContractsPage />} />
-        <Route path="reports" element={<ReportsPage endpoint="/api/client/reports" kinds={CLIENT_REPORTS} />} />
-        <Route path="notifications" element={<NotificationsPage endpoint="/api/client/notifications" readAllEndpoint="/api/client/notifications/read-all" />} />
+        <Route path="invoices" element={<ClientPaymentsPage />} />
+        <Route path="payments" element={<Navigate to="/client/invoices" replace />} />
+        <Route path="help" element={<ClientSupportPage />} />
+        <Route path="support" element={<Navigate to="/client/help" replace />} />
         <Route path="profile" element={<ProfilePage />} />
-        <Route path="settings" element={<ClientSettingsPage />} />
-        <Route path="support" element={<ClientSupportPage />} />
+        <Route path="notifications" element={<NotificationsPage endpoint="/api/client/notifications" readAllEndpoint="/api/client/notifications/read-all" />} />
+        <Route path="settings" element={<Navigate to="/client/profile" replace />} />
+        <Route path="*" element={<Navigate to="/client" replace />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

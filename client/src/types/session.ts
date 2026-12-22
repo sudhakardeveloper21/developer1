@@ -10,6 +10,7 @@ export type SessionUser = {
   lastName?: string;
   dateOfBirth?: string;
   profileImage?: string;
+  companyLogo?: string;
   organization?: string;
   accountStatus?: string;
   maskedEmail?: string;

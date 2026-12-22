@@ -19,7 +19,7 @@ export function RequestReceivedPage() {
         <h1 className="text-3xl font-semibold text-[#0F172A]">Request received</h1>
         <p className="mt-4 text-sm text-[#475569]">The Content Club team will review your request and contact you. No payment was taken.</p>
         <p className="mt-4 text-sm">Request ID: {query.data.id}</p>
-        <p className="text-sm tabular">{query.data.packageName} · {formatINR(query.data.price)} + GST {formatINR(query.data.gst)}</p>
+        <p className="text-sm">{query.data.packageName}</p>
         <Link className="mt-6 inline-flex rounded-lg bg-[#163C6D] px-4 py-2 text-sm font-semibold text-white" to="/">Back to homepage</Link>
       </section>
     </main>

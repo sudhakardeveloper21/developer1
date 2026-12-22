@@ -81,10 +81,11 @@ export function ClientSupportPage() {
   if (query.error) return <ErrorState message={(query.error as Error).message} />;
   return (
     <Card>
-      <PageHeader title="Support" description={query.data?.message} />
-      <p className="text-sm">Studio: {query.data?.organization}</p>
-      <p className="text-sm">Email: {query.data?.contactEmail || "Ask your account manager"}</p>
-      <p className="text-sm">Phone: {query.data?.contactPhone || "Ask your account manager"}</p>
+      <PageHeader title="Help" description={query.data?.message} />
+      <p className="text-sm">Studio: Content Club by Urban Nexus</p>
+      <p className="text-sm">Email: {query.data?.contactEmail || "Support email will appear here once it is set."}</p>
+      <p className="text-sm">WhatsApp: {query.data?.whatsapp || query.data?.contactPhone || "WhatsApp number will appear here once it is set."}</p>
+      {query.data?.whatsapp || query.data?.contactPhone ? <a className="mt-4 inline-flex rounded-lg bg-[#163C6D] px-4 py-2 text-sm font-semibold text-white" href={`https://wa.me/${String(query.data.whatsapp || query.data.contactPhone).replace(/\D/g, "")}`}>Message on WhatsApp</a> : null}
     </Card>
   );
 }

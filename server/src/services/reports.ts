@@ -76,13 +76,13 @@ export async function adminReport(user: CurrentUser, kind: string, from = "", to
   let rows: Array<Record<string, string>> = [];
   if (kind === "clients") {
     const clients = await prisma.clientProfile.findMany({ where: { organizationId }, include: { user: { select: publicUserSelect } } });
-    rows = clients.map((row) => ({ id: row.publicId, name: row.companyName, status: row.user.accountStatus, date: "" }));
+    rows = clients.map((row) => ({ id: row.publicId, name: row.accountStatus === "deleted" || row.user.deletedAt ? "Deleted" : row.companyName, status: row.accountStatus === "deleted" || row.user.deletedAt ? "deleted" : row.user.accountStatus, date: "" }));
   } else if (kind === "subscriptions") {
     const subscriptions = await prisma.subscription.findMany({ where: { organizationId, ...(status ? { status } : {}) }, include: { client: true } });
-    rows = subscriptions.map((row) => ({ id: row.publicId, name: row.client.companyName, status: row.status, date: row.periodEnd ? row.periodEnd.toISOString().slice(0, 10) : "" }));
+    rows = subscriptions.map((row) => ({ id: row.publicId, name: row.client.accountStatus === "deleted" ? "Deleted" : row.client.companyName, status: row.status, date: row.periodEnd ? row.periodEnd.toISOString().slice(0, 10) : "" }));
   } else if (kind === "orders") {
     const orders = await prisma.order.findMany({ where: { organizationId, ...created, ...(status ? { orderStatus: status } : {}) }, include: { client: true }, take: 300 });
-    rows = orders.map((row) => ({ id: row.publicId, name: row.client.companyName, status: row.lifecycleStage || row.workflowStage, date: row.createdAt.toISOString().slice(0, 10) }));
+    rows = orders.map((row) => ({ id: row.publicId, name: row.client.accountStatus === "deleted" ? "Deleted" : row.client.companyName, status: row.lifecycleStage || row.workflowStage, date: row.createdAt.toISOString().slice(0, 10) }));
   } else if (kind === "tasks") {
     const tasks = await prisma.task.findMany({ where: { organizationId, ...created, ...(status ? { status } : {}) }, take: 300 });
     rows = tasks.map((row) => ({ id: row.publicId, name: row.title, status: row.status, date: row.createdAt.toISOString().slice(0, 10) }));
@@ -90,7 +90,7 @@ export async function adminReport(user: CurrentUser, kind: string, from = "", to
     const employees = await prisma.employeeProfile.findMany({ where: { organizationId }, include: { user: { select: publicUserSelect }, assignedTasks: true } });
     rows = employees.map((row) => ({
       id: row.publicId,
-      name: `${row.user.firstName} ${row.user.lastName}`.trim() || row.user.email,
+      name: row.employmentStatus === "deleted" || row.user.deletedAt ? "Deleted" : `${row.user.firstName} ${row.user.lastName}`.trim() || row.user.email,
       status: String(row.assignedTasks.filter((task) => task.status !== "completed").length),
       date: "",
     }));
@@ -98,7 +98,7 @@ export async function adminReport(user: CurrentUser, kind: string, from = "", to
     const payments = await prisma.paymentRecord.findMany({ where: { organizationId, ...created, ...(status ? { status } : {}) }, include: { client: true }, take: 300 });
     rows = payments.map((row) => ({
       id: row.publicId,
-      name: row.client.companyName,
+      name: row.client.accountStatus === "deleted" ? "Deleted" : row.client.companyName,
       status: row.status,
       date: row.createdAt.toISOString().slice(0, 10),
       amount: money(row.amount),

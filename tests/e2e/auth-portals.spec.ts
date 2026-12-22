@@ -11,16 +11,14 @@ async function login(page: import("@playwright/test").Page, email: string) {
   await page.waitForURL(/\/(admin|employee|client)/);
 }
 
-test("studio manager can open employee dashboard and CRM lists", async ({ page }) => {
+test("studio manager stays in the team workspace and cannot open CRM pages", async ({ page }) => {
   await login(page, "studio@demo.contentclub.example");
   await expect(page).toHaveURL(/\/employee/);
-  await expect(page.getByRole("heading", { name: "My Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My work" })).toBeVisible();
   await page.goto("/employee/clients");
-  await expect(page.getByRole("heading", { name: "Clients" }).first()).toBeVisible();
-  await page.goto("/employee/orders");
-  await expect(page.getByRole("heading", { name: "Assigned Orders" })).toBeVisible();
+  await expect(page).toHaveURL(/\/employee$/);
   await page.goto("/employee/payments");
-  await expect(page.getByRole("heading", { name: "Payments" })).toBeVisible();
+  await expect(page).toHaveURL(/\/employee$/);
 });
 
 test("sales executive, account manager and quality analyst can sign in", async ({ page }) => {
@@ -32,26 +30,22 @@ test("sales executive, account manager and quality analyst can sign in", async (
   await expect(page).toHaveURL(/\/employee/);
 });
 
-test("producer stays in the employee workspace", async ({ page }) => {
+test("producer stays in the team workspace", async ({ page }) => {
   await login(page, "producer@demo.contentclub.example");
   await expect(page).toHaveURL(/\/employee/);
-  await expect(page.getByRole("heading", { name: "My Dashboard" })).toBeVisible();
-  await page.goto("/employee/tasks");
-  await expect(page.getByRole("heading", { name: "My Tasks" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My work" })).toBeVisible();
 });
 
-test("client can open portal orders, payments, contracts and reports", async ({ page }) => {
+test("client can open home, orders, invoices and help", async ({ page }) => {
   await login(page, "coastal@demo.contentclub.example");
   await expect(page).toHaveURL(/\/client/);
-  await expect(page.getByText("Current package")).toBeVisible();
+  await expect(page.getByText("Here's what needs you today.")).toBeVisible();
   await page.goto("/client/orders");
-  await expect(page.getByRole("heading", { name: "My Orders" })).toBeVisible();
-  await page.goto("/client/payments");
-  await expect(page.getByRole("heading", { name: /payments/i })).toBeVisible();
-  await page.goto("/client/contracts");
-  await expect(page.getByRole("heading", { name: "Contracts" })).toBeVisible();
-  await page.goto("/client/reports");
-  await expect(page.getByRole("heading", { name: /report/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My orders" })).toBeVisible();
+  await page.goto("/client/invoices");
+  await expect(page.getByRole("heading", { name: "Invoices" })).toBeVisible();
+  await page.goto("/client/help");
+  await expect(page.getByRole("heading", { name: "Help" })).toBeVisible();
 });
 
 test("client cannot open another workspace", async ({ page }) => {

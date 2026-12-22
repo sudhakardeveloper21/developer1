@@ -11,7 +11,7 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" | "danger" }) {
   const styles = {
     primary: "bg-[#163C6D] text-white hover:bg-[#12325c]",
-    secondary: "border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]",
+    secondary: "border border-[#E1DFE2] bg-white text-[#101D30] hover:bg-[#F3F4F8]",
     ghost: "text-[#163C6D] hover:bg-[#F6EDED]",
     danger: "bg-[#DC2626] text-white hover:bg-[#b91c1c]",
   }[variant];
@@ -25,7 +25,7 @@ export function Button({
 
 export function Field({ label, hint, error, required, children }: { label: string; hint?: string; error?: string; required?: boolean; children: ReactNode }) {
   return (
-    <label className="block text-[13px] font-medium text-[#0F172A]">
+    <label className="block text-[13px] font-medium text-[#101D30]">
       {label}
       {required ? <span className="text-[#DC2626]"> *</span> : null}
       <div className="mt-1.5">{children}</div>
@@ -35,7 +35,7 @@ export function Field({ label, hint, error, required, children }: { label: strin
   );
 }
 
-const control = "h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] placeholder:text-[#64748B]";
+const control = "h-10 w-full rounded-lg border border-[#E1DFE2] bg-white px-3 text-sm text-[#101D30] placeholder:text-[#5B6778]";
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={`${control} ${props.className || ""}`} {...props} />;
@@ -71,15 +71,15 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-[0_1px_2px_rgba(16,40,70,0.04)] ${className}`}>{children}</section>;
+  return <section className={`rounded-xl border border-[#E1DFE2] bg-white p-5 shadow-[0_1px_2px_rgba(16,29,48,0.04)] ${className}`}>{children}</section>;
 }
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
       <div>
-        <h1 className="text-[28px] font-semibold tracking-tight text-[#0F172A]">{title}</h1>
-        {description ? <p className="mt-1 text-sm text-[#475569]">{description}</p> : null}
+        <h1 className="text-[28px] font-semibold tracking-tight text-[#101D30]">{title}</h1>
+        {description ? <p className="mt-1 text-sm text-[#5B6778]">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </div>
@@ -104,12 +104,12 @@ export function MetricCard({
   action?: ReactNode;
 }) {
   return (
-    <article className="card-hover rounded-xl border border-[#E2E8F0] bg-white p-4">
+    <article className="rounded-xl border border-[#E1DFE2] bg-white p-4">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-medium uppercase tracking-wide text-[#64748B]">{label}</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-[#5B6778]">{label}</p>
         {icon ? <span className="text-[#163C6D]">{icon}</span> : null}
       </div>
-      <p className="mt-2 text-2xl font-semibold tabular text-[#0F172A]">{value}</p>
+      <p className="mt-2 text-2xl font-semibold tabular text-[#101D30]">{value}</p>
       {change ? <p className={`mt-1 text-xs ${change.direction === "up" ? "text-[#15803D]" : change.direction === "down" ? "text-[#DC2626]" : "text-[#64748B]"}`}>{change.label}</p> : null}
       {sparkline?.length ? <Sparkline values={sparkline} /> : null}
       {hint ? <p className="mt-1 text-xs text-[#64748B]">{hint}</p> : null}
@@ -122,12 +122,12 @@ export function StatusBadge({ value }: { value?: string }) {
   const raw = String(value || "unknown");
   const tone = /paid|active|completed|approved|released|converted/.test(raw)
     ? "bg-emerald-50 text-[#15803D]"
-    : /overdue|rejected|cancelled|failed|lost/.test(raw)
+    : /overdue|rejected|cancelled|failed|lost|deleted/.test(raw)
       ? "bg-red-50 text-[#DC2626]"
       : /pending|review|hold|partial|new/.test(raw)
         ? "bg-amber-50 text-[#B45309]"
-        : "bg-slate-100 text-[#475569]";
-  return <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium capitalize ${tone}`}>{labelize(raw)}</span>;
+        : "bg-[#DCE5F5] text-[#163C6D]";
+  return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${tone}`}>{labelize(raw)}</span>;
 }
 
 export function EmptyState({ title, message, action }: { title: string; message: string; action?: ReactNode }) {
@@ -402,8 +402,9 @@ export function DataTable({
         <tbody>
           {rows.map((row, index) => {
             const id = String(row[idKey] || row.id || index);
+            const rowKey = String(row.id || `${id}-${index}`);
             return (
-              <tr key={id} className="border-b border-[#E2E8F0] last:border-0 hover:bg-[#F7F9FC]">
+              <tr key={rowKey} className="border-b border-[#E2E8F0] last:border-0 hover:bg-[#F7F9FC]">
                 {columns.map((column) => (
                   <td key={column.key} className={`px-4 py-3 ${column.money ? "tabular" : ""}`}>
                     {column.status ? <StatusBadge value={String(row[column.key] ?? "")} /> : column.money ? formatINR(row[column.key]) : String(row[column.key] ?? "—")}

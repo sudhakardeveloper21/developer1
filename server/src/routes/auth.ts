@@ -49,6 +49,7 @@ authRouter.get("/me", async (req, res) => {
       lastName: user.lastName,
       dateOfBirth: formatDateOnly(user.dateOfBirth),
       profileImage: user.profileImage ? `/api/files/profile/${user.id}?v=${user.updatedAt.getTime()}` : "",
+      companyLogo: user.clientProfile?.companyLogo ? `/api/files/logo/${user.clientProfile.id}` : "",
       organization: organization?.name || "",
       accountStatus: user.accountStatus,
       maskedEmail: maskEmail(user.email),
@@ -80,7 +81,7 @@ authRouter.post("/login", loginLimit, requireCsrf, async (req, res) => {
     res.status(401).json({ error: "Invalid email or password." });
     return;
   }
-  if (user.accountStatus !== "ACTIVE" || !user.isActive) {
+  if (user.accountStatus !== "ACTIVE" || !user.isActive || user.deletedAt) {
     res.status(403).json({ error: "This account is not active." });
     return;
   }
@@ -130,7 +131,7 @@ authRouter.post("/otp/verify", loginLimit, requireCsrf, async (req, res) => {
     if (!req.session.otpChallengeId) throw new Error("Invalid or expired verification code.");
     const userId = await verifyOtp(req.session.otpChallengeId, body.code, "login", req.sessionID);
     const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.accountStatus !== "ACTIVE") throw new Error("This account is not active.");
+    if (!user || user.accountStatus !== "ACTIVE" || user.deletedAt) throw new Error("This account is not active.");
     await establishAuthenticatedSession(req, user.id);
     await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     res.json({ portal: portalForRole(user.role), csrfToken: req.session.csrfToken });
@@ -281,6 +282,29 @@ authRouter.post("/profile/image", requireAuth, requireCsrf, upload.single("file"
     if (user.profileImage && fs.existsSync(user.profileImage)) fs.unlinkSync(user.profileImage);
     const updated = await prisma.user.update({ where: { id: user.id }, data: { profileImage: req.file.path } });
     res.json({ ok: true, profileImage: `/api/files/profile/${user.id}?v=${updated.updatedAt.getTime()}` });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Upload failed." });
+  }
+});
+
+authRouter.post("/profile/logo", requireAuth, requireCsrf, upload.single("file"), async (req, res) => {
+  try {
+    const user = currentUser(req);
+    if (user.role !== "CLIENT" || !user.clientProfile) {
+      res.status(403).json({ error: "Only a client can update a company logo." });
+      return;
+    }
+    if (!req.file) throw new Error("No file selected.");
+    classifyProfileImage(req.file.originalname, req.file.size);
+    try {
+      assertProfileImageBytes(req.file.path);
+    } catch (error) {
+      fs.unlinkSync(req.file.path);
+      throw error;
+    }
+    if (user.clientProfile.companyLogo && fs.existsSync(user.clientProfile.companyLogo)) fs.unlinkSync(user.clientProfile.companyLogo);
+    const updated = await prisma.clientProfile.update({ where: { id: user.clientProfile.id }, data: { companyLogo: req.file.path } });
+    res.json({ ok: true, companyLogo: `/api/files/logo/${updated.id}?v=${Date.now()}` });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Upload failed." });
   }

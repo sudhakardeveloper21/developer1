@@ -21,7 +21,7 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
     where: { id: req.session.userId },
     include: { clientProfile: true, employeeProfile: true, administratorProfile: true },
   });
-  if (!user || !user.isActive || user.accountStatus !== "ACTIVE") {
+  if (!user || !user.isActive || user.accountStatus !== "ACTIVE" || user.deletedAt) {
     req.session.userId = undefined;
     next();
     return;

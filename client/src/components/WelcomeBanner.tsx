@@ -27,7 +27,8 @@ export function WelcomeBanner({
     year: "numeric",
     timeZone: "UTC",
   });
-  const displayName = session.data?.firstName || name.split(" ")[0] || name;
+  const rawName = session.data?.firstName || name.split(" ")[0] || name;
+  const displayName = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1) : rawName;
   const birthday = isBirthdayToday(session.data?.dateOfBirth, now);
   return (
     <PatternPanel tone="navy" className={`mb-5 ${birthday ? "birthday-banner" : ""}`}>

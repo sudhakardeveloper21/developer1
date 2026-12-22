@@ -2,9 +2,9 @@
 
 | Role | Portal | Access |
 | --- | --- | --- |
-| Super Admin | `/admin` | Full workspace, including administrators, settings and activity logs |
-| Employee | `/employee` | Same access for every employee: CRM, orders, tasks, services, packages, departments and job roles |
-| Client | `/client` | Own orders, tasks, deliverables, payments, contracts |
+| Admin | `/admin` | Full workspace: requests, orders, clients, packages, team, payments and settings |
+| Team | `/employee` | Assigned orders, own files, own time and credit logs. No money, clients list, packages or payments |
+| Client | `/client` | Own orders, briefs, files, invoices and profile |
 
 Job roles remain job titles for assignment. They do not change login access.
 

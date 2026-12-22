@@ -15,7 +15,7 @@ export function EmployeeTaskDetailPage() {
   const session = useSession();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const canManage = Boolean(session.data?.role && session.data.role !== "CLIENT" && session.data.role !== "SUPER_ADMIN");
+  const canManage = false;
   const employees = useLookup(canManage ? "/api/employee/assignable-employees" : "", (row) => row.id ? { value: String(row.id), label: String(row.name || row.publicId), hint: `${row.role || ""} · ${row.email || ""}` } : null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);

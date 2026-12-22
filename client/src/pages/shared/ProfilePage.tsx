@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "../../hooks/useSession";
 import { api, apiUpload } from "../../api";
 import { Avatar } from "../../components/Avatar";
+import { ClientLogo } from "../../components/identity";
 import { Button, Card, Field, Input, LoadingState, Modal, Select } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { daysInMonth, formatDisplayDate } from "../../lib/greeting";
@@ -191,6 +192,27 @@ export function ProfilePage() {
             </div>
           </div>
         </Card>
+        {session.data.role === "CLIENT" ? (
+          <Card>
+            <h2 className="text-sm font-semibold">Company logo</h2>
+            <div className="mt-4 flex items-center gap-4">
+              <ClientLogo name={session.data.company || session.data.name} src={session.data.companyLogo} size={72} />
+              <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-[#163C6D] px-3.5 text-sm font-medium text-white">
+                Upload logo
+                <input className="sr-only" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  const form = new FormData();
+                  form.set("file", file);
+                  await apiUpload("/api/auth/profile/logo", form);
+                  toast("Company logo updated.");
+                  await queryClient.invalidateQueries({ queryKey: ["session"] });
+                  await session.refetch();
+                }} />
+              </label>
+            </div>
+          </Card>
+        ) : null}
         <Card>
           <h2 className="text-sm font-semibold">Personal information</h2>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -232,7 +254,7 @@ export function ProfilePage() {
           <Button type="button" className="mt-4" onClick={() => { setSent(false); setPasswordOpen(true); }}>Change Password</Button>
         </Card>
         {error ? <p className="text-sm text-[#DC2626]">{error}</p> : null}
-        <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t border-[#E2E8F0] bg-[#F7F9FC]/95 py-3">
+        <div className="flex justify-end gap-2 border-t border-[#E1DFE2] py-3">
           <Button type="button" variant="secondary" onClick={restore}>Cancel</Button>
           <Button type="submit" disabled={!dirty || saving}>{saving ? "Saving..." : "Save Changes"}</Button>
         </div>

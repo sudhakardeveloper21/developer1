@@ -21,27 +21,13 @@ async function openAsSuperAdmin(page: import("@playwright/test").Page) {
 test("super admin can open every admin screen", async ({ page }) => {
   await openAsSuperAdmin(page);
   const screens: Array<[string, string | RegExp]> = [
-    ["/admin", "Executive Dashboard"],
-    ["/admin/subscription-requests", "Subscription Requests"],
-    ["/admin/leads", "Leads"],
+    ["/admin", "Today's queue"],
+    ["/admin/requests", "Requests"],
     ["/admin/clients", "Clients"],
-    ["/admin/employees", "Employees"],
-    ["/admin/departments", "Departments"],
-    ["/admin/job-roles", "Job Roles"],
-    ["/admin/administrators", "Administrators"],
+    ["/admin/team", "Team"],
     ["/admin/orders", "Orders"],
-    ["/admin/tasks", "Tasks"],
-    ["/admin/production", "Production"],
-    ["/admin/approvals", "Approvals"],
-    ["/admin/deliverables", "Deliverables"],
-    ["/admin/services", "Services"],
     ["/admin/packages", "Packages"],
-    ["/admin/subscriptions", "Subscriptions"],
     ["/admin/payments", /payment/i],
-    ["/admin/contracts", "Contracts"],
-    ["/admin/reports", "Reports"],
-    ["/admin/notifications", "Notifications"],
-    ["/admin/activity", "Activity Logs"],
     ["/admin/settings", "Settings"],
     ["/admin/profile", /profile/i],
   ];
@@ -54,15 +40,15 @@ test("super admin can open every admin screen", async ({ page }) => {
 test("all seven roles can sign in to the correct workspace", async ({ page }) => {
   await openAsSuperAdmin(page);
   await page.goto("/admin");
-  await expect(page.getByRole("heading", { name: "Executive Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today's queue" })).toBeVisible();
 
   const roles: Array<[string, RegExp, string]> = [
-    ["studio@demo.contentclub.example", /\/employee/, "My Dashboard"],
-    ["sales@demo.contentclub.example", /\/employee/, "My Dashboard"],
-    ["account@demo.contentclub.example", /\/employee/, "My Dashboard"],
-    ["producer@demo.contentclub.example", /\/employee/, "My Dashboard"],
-    ["qa@demo.contentclub.example", /\/employee/, "My Dashboard"],
-    ["coastal@demo.contentclub.example", /\/client/, "Current package"],
+    ["studio@demo.contentclub.example", /\/employee/, "My work"],
+    ["sales@demo.contentclub.example", /\/employee/, "My work"],
+    ["account@demo.contentclub.example", /\/employee/, "My work"],
+    ["producer@demo.contentclub.example", /\/employee/, "My work"],
+    ["qa@demo.contentclub.example", /\/employee/, "My work"],
+    ["coastal@demo.contentclub.example", /\/client/, "Here's what needs you today."],
   ];
   for (const [email, url, marker] of roles) {
     await login(page, email);
@@ -71,34 +57,19 @@ test("all seven roles can sign in to the correct workspace", async ({ page }) =>
   }
 });
 
-test("client notifications, settings and approvals are functional", async ({ page }) => {
+test("client help and invoices are functional", async ({ page }) => {
   await login(page, "coastal@demo.contentclub.example");
-  await page.goto("/client/notifications");
-  await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Mark all read" })).toBeVisible();
-  await page.goto("/client/settings");
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Edit business details" })).toBeVisible();
-  await page.goto("/client/approvals");
-  await expect(page.getByRole("heading", { name: "Approvals", exact: true })).toBeVisible();
+  await page.goto("/client/help");
+  await expect(page.getByRole("heading", { name: "Help" })).toBeVisible();
+  await page.goto("/client/invoices");
+  await expect(page.getByRole("heading", { name: "Invoices" })).toBeVisible();
 });
 
-test("demo studio manager can open isolated CRM screens", async ({ page }) => {
+test("team members cannot open CRM screens", async ({ page }) => {
   await login(page, "studio@demo.contentclub.example");
-  for (const [route, heading] of [
-    ["/employee/subscription-requests", "Subscription Requests"],
-    ["/employee/leads", "Leads"],
-    ["/employee/clients", "Clients"],
-    ["/employee/employees", "Employees"],
-    ["/employee/packages", "Packages"],
-    ["/employee/payments", /payment/i],
-    ["/employee/contracts", "Contracts"],
-    ["/employee/reports", "Reports"],
-    ["/employee/notifications", "Notifications"],
-    ["/employee/settings", "Settings"],
-  ] as Array<[string, string | RegExp]>) {
+  for (const route of ["/employee/clients", "/employee/packages", "/employee/payments", "/employee/employees"]) {
     await page.goto(route);
-    await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+    await expect(page).toHaveURL(/\/employee$/);
   }
 });
 
@@ -109,9 +80,8 @@ test("admin lists support search", async ({ page }) => {
   await expect(page.getByText("No clients found")).toBeVisible();
 });
 
-test("producer dashboard charts use assigned work", async ({ page }) => {
+test("producer dashboard shows assigned work", async ({ page }) => {
   await login(page, "producer@demo.contentclub.example");
-  await expect(page.getByText("Assigned tasks", { exact: true })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Production stage distribution data summary" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Task status distribution data summary" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My work" })).toBeVisible();
+  await expect(page.getByText("Assigned orders")).toBeVisible();
 });

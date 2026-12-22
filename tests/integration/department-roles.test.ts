@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readDemoPassword } from "../demoCredentials";
+import { createRoleSession } from "./session";
 
 const databaseReady = Boolean(process.env.DB_PASSWORD && process.env.SESSION_SECRET && process.env.DB_PASSWORD.length >= 12);
 const demoPassword = readDemoPassword();
@@ -16,12 +17,11 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     const { createApp } = await import("../../server/src/app");
     const { prisma } = await import("../../server/src/db");
     const app = await createApp();
+    const admin = await createRoleSession("180030633cse@gmail.com");
     const agent = request.agent(app);
-    const studio = await login(agent, "studio@demo.contentclub.example");
-    expect(studio.response.status).toBe(200);
 
     const stamp = Date.now();
-    const department = await agent.post("/api/admin/departments").set("x-csrf-token", studio.csrf).send({
+    const department = await agent.post("/api/admin/departments").set("Cookie", admin.cookie).set("x-csrf-token", admin.csrfToken).send({
       name: `QA Department ${stamp}`,
       description: "Integration department",
     });
@@ -29,7 +29,7 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     expect(department.body.id).toBeTruthy();
     expect(department.body.publicId).toMatch(/^DEP-\d{4}$/);
 
-    const jobRole = await agent.post("/api/admin/job-roles").set("x-csrf-token", studio.csrf).send({
+    const jobRole = await agent.post("/api/admin/job-roles").set("Cookie", admin.cookie).set("x-csrf-token", admin.csrfToken).send({
       departmentId: department.body.id,
       name: `QA Role ${stamp}`,
       description: "Integration role",
@@ -37,11 +37,11 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     expect(jobRole.status).toBe(201);
     expect(jobRole.body.publicId).toMatch(/^ROLE-\d{4}$/);
 
-    const otherDepartment = await agent.post("/api/admin/departments").set("x-csrf-token", studio.csrf).send({
+    const otherDepartment = await agent.post("/api/admin/departments").set("Cookie", admin.cookie).set("x-csrf-token", admin.csrfToken).send({
       name: `QA Other ${stamp}`,
     });
     expect(otherDepartment.status).toBe(201);
-    const mismatch = await agent.post("/api/admin/employees").set("x-csrf-token", studio.csrf).send({
+    const mismatch = await agent.post("/api/admin/employees").set("Cookie", admin.cookie).set("x-csrf-token", admin.csrfToken).send({
       email: `qa-mismatch-${stamp}@example.com`,
       fullName: "QA Mismatch",
       departmentId: otherDepartment.body.id,
@@ -49,7 +49,7 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     });
     expect(mismatch.status).toBe(400);
 
-    const created = await agent.post("/api/admin/employees").set("x-csrf-token", studio.csrf).send({
+    const created = await agent.post("/api/admin/employees").set("Cookie", admin.cookie).set("x-csrf-token", admin.csrfToken).send({
       email: `qa-employee-${stamp}@example.com`,
       fullName: "QA Employee",
       departmentId: department.body.id,
@@ -59,7 +59,7 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     expect(created.body.departmentId).toBe(department.body.id);
     expect(created.body.jobRoleId).toBe(jobRole.body.id);
 
-    const listed = await agent.get("/api/admin/employees");
+    const listed = await agent.get("/api/admin/employees").set("Cookie", admin.cookie);
     expect(listed.status).toBe(200);
     const match = listed.body.rows.find((row: { publicId: string }) => row.publicId === created.body.publicId);
     expect(match?.assignedDepartment?.name).toBe(`QA Department ${stamp}`);
@@ -76,7 +76,7 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     await prisma.department.deleteMany({ where: { id: { in: [department.body.id, otherDepartment.body.id] } } });
   });
 
-  it("keeps existing employee login and task assignment working", async () => {
+  it("keeps existing employee login and assigned task access working", async () => {
     const { default: request } = await import("supertest");
     const { createApp } = await import("../../server/src/app");
     const app = await createApp();
@@ -86,11 +86,11 @@ describe.skipIf(!databaseReady || !demoPassword)("department and job role manage
     expect(producer.response.body.portal).toBe("/employee");
     const tasks = await agent.get("/api/employee/tasks");
     expect(tasks.status).toBe(200);
+    const forbidden = await agent.get("/api/admin/assignable-employees");
+    expect(forbidden.status).toBe(403);
 
-    const studioAgent = request.agent(app);
-    const studio = await login(studioAgent, "studio@demo.contentclub.example");
-    expect(studio.response.status).toBe(200);
-    const assignable = await studioAgent.get("/api/admin/assignable-employees");
+    const admin = await createRoleSession("180030633cse@gmail.com");
+    const assignable = await request(app).get("/api/admin/assignable-employees").set("Cookie", admin.cookie);
     expect(assignable.status).toBe(200);
     expect(Array.isArray(assignable.body.rows)).toBe(true);
     expect(assignable.body.rows.length).toBeGreaterThan(0);

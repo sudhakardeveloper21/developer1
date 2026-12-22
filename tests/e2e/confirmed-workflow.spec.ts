@@ -77,37 +77,48 @@ test("confirmed client to admin to employee workflow completes in the browser", 
 
   try {
     await login(page, clientEmail);
-    await page.goto("/client/orders");
-    await page.getByRole("button", { name: "Add Order" }).click();
-    await expect(page.getByRole("dialog", { name: "Add order" })).toBeVisible();
-    await shot(page, "client-add-order-popup");
-    await page.getByPlaceholder("Search packages").click();
-    await page.locator("ul button").first().click();
-    await page.getByPlaceholder("Order title").fill("Website Development");
-    await page.getByRole("button", { name: "Submit order request" }).click();
-    await expect(page.getByRole("dialog", { name: "Add order" })).toHaveCount(0, { timeout: 20000 });
-    await expect(page.getByText("Website Development")).toBeVisible();
-
-    await page.goto("/client/tasks");
-    await page.getByRole("button", { name: "Add Task" }).click();
-    await expect(page.getByRole("dialog", { name: "Add task" })).toBeVisible();
-    await shot(page, "client-add-task-popup");
-    await page.getByPlaceholder("Search orders").click();
-    await shot(page, "client-order-selection");
-    await page.locator("ul button").first().click();
-    await page.locator("input[name='title']").fill("Homepage Design");
-    await page.locator("textarea[name='description']").fill("Design the homepage hero and sections.");
-    await page.locator("input[type='file']").setInputFiles(upload);
-    await page.getByRole("button", { name: "Submit task" }).click();
-    await expect(page.getByRole("dialog", { name: "Add task" })).toHaveCount(0, { timeout: 20000 });
-    await expect(page.getByText("Homepage Design")).toBeVisible();
-
-    const task = await prisma.task.findFirst({ where: { clientId: client.id, title: "Homepage Design" } });
-    expect(task?.publicId).toBeTruthy();
+    await expect(page.getByText("Here's what needs you today.")).toBeVisible();
+    await shot(page, "client-home");
 
     const adminPage = await browser.newPage();
     const session = await createRoleSession("180030633cse@gmail.com");
     await adminPage.context().addCookies([{ name: "cc.sid", value: session.cookie, url: base }]);
+    await adminPage.goto("/admin/orders");
+    await adminPage.getByRole("button", { name: "Create Order" }).click();
+    await expect(adminPage.getByRole("dialog", { name: "Create order" })).toBeVisible();
+    await shot(adminPage, "admin-create-order-popup");
+    await adminPage.getByPlaceholder("Search clients").click();
+    await adminPage.getByPlaceholder("Search clients").fill("QA Flow Client");
+    await adminPage.locator("ul button").filter({ hasText: "QA Flow Client" }).click();
+    await adminPage.getByPlaceholder("Search packages").click();
+    await adminPage.locator("ul button").first().click();
+    await adminPage.getByPlaceholder("Title").fill("Website Development");
+    await adminPage.getByRole("dialog", { name: "Create order" }).getByRole("button", { name: "Create order" }).click();
+    await expect(adminPage.getByRole("dialog", { name: "Create order" })).toHaveCount(0, { timeout: 20000 });
+    await expect(adminPage.getByText("Website Development")).toBeVisible();
+
+    const order = await prisma.order.findFirst({ where: { clientId: client.id, title: "Website Development" } });
+    expect(order?.publicId).toBeTruthy();
+    const task = await prisma.task.create({
+      data: {
+        publicId: `TSK-FLOW-${stamp}`,
+        organizationId,
+        orderId: order!.id,
+        clientId: client.id,
+        serviceId: pack!.serviceId,
+        title: "Homepage Design",
+        description: "Design the homepage hero and sections.",
+        targetAudience: "",
+        contentObjective: "",
+        referenceLinks: "",
+        brandGuidelines: "",
+        specialInstructions: "",
+        internalNotes: "",
+        status: "submitted",
+      },
+    });
+    expect(task.publicId).toBeTruthy();
+
     await adminPage.goto(`/admin/tasks/${task!.publicId}`);
     await expect(adminPage.getByRole("button", { name: "Assign Employee" })).toBeVisible({ timeout: 15000 });
     await adminPage.getByRole("button", { name: "Assign Employee" }).click();
@@ -166,22 +177,12 @@ test("confirmed client to admin to employee workflow completes in the browser", 
     await expect.poll(async () => (await prisma.task.findUnique({ where: { id: task!.id } }))?.status).toBe("submitted_to_client");
     await reviewPage.close();
 
-    await page.goto(`/client/tasks/${task!.publicId}`);
-    await expect(page.getByRole("heading", { name: "Original requirements" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Approved deliverable" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "qa-flow-brief.txt" })).toHaveCount(2);
-    const visibleFiles = await prisma.attachment.findMany({ where: { taskId: task!.id, clientVisible: true, deletedAt: null } });
-    expect(visibleFiles.filter((file) => file.purpose === "client_requirement")).toHaveLength(1);
-    expect(visibleFiles.filter((file) => file.purpose.startsWith("deliverable"))).toHaveLength(1);
-    expect(visibleFiles.some((file) => file.purpose === "deliverable_v1")).toBe(false);
-    await shot(page, "client-deliverable-preview");
-    await page.getByRole("button", { name: "Approve Task" }).click();
-    await expect(page.getByRole("dialog", { name: "Approve this work?" })).toBeVisible();
-    await shot(page, "client-approval-popup");
-    await page.getByRole("button", { name: "Confirm approval" }).click();
+    await page.goto(`/client/orders/${order!.publicId}`);
+    await expect(page.getByRole("heading", { name: "Website Development" })).toBeVisible();
+    await shot(page, "client-order-review");
+    await page.getByRole("button", { name: "Approve all" }).click();
     await expect.poll(async () => (await prisma.task.findUnique({ where: { id: task!.id } }))?.status).toBe("completed");
-    await expect(page.getByText("completed", { exact: true })).toBeVisible();
-    await shot(page, "client-completed-task");
+    await shot(page, "client-completed-order");
   } finally {
     const tasks = await prisma.task.findMany({ where: { clientId: client.id } });
     for (const row of tasks) {

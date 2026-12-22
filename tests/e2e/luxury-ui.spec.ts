@@ -11,15 +11,12 @@ async function login(page: import("@playwright/test").Page, email: string) {
   await page.waitForURL(/\/(admin|employee|client)/);
 }
 
-test("client create actions stay closed until the popup is opened", async ({ page }) => {
+test("client orders stay grouped and do not offer client-created tasks", async ({ page }) => {
   await login(page, "coastal@demo.contentclub.example");
-  await page.goto("/client/tasks");
-  await expect(page.getByRole("heading", { name: "My Tasks" })).toBeVisible();
-  await expect(page.getByLabel("Task title")).toHaveCount(0);
-  await page.getByRole("button", { name: "Add Task" }).click();
-  await expect(page.getByRole("dialog", { name: "Add task" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Add task" })).toHaveCount(0);
+  await page.goto("/client/orders");
+  await expect(page.getByRole("heading", { name: "My orders" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add Task" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add Order" })).toHaveCount(0);
 });
 
 test("password change confirmation shows the masked registered email", async ({ page }) => {
@@ -31,11 +28,9 @@ test("password change confirmation shows the masked registered email", async ({ 
   await expect(page.getByRole("button", { name: "Send Password Change Link" })).toBeVisible();
 });
 
-test("popup forms remain usable on a mobile viewport", async ({ page }) => {
+test("client orders remain usable on a mobile viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, "coastal@demo.contentclub.example");
   await page.goto("/client/orders");
-  await page.getByRole("button", { name: "Add Order" }).click();
-  await expect(page.getByRole("dialog", { name: "Add order" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Submit order request" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My orders" })).toBeVisible();
 });

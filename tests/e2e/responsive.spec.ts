@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 test("homepage is usable on desktop and mobile", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Brand shoots, creatives and AI agents at a fixed price." })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Start with / })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Brand shoots, creatives and AI agents, made in Vizag." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See packages" })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -24,7 +24,7 @@ test("client portal navigation wraps on a mobile viewport", async ({ page }) => 
   await page.waitForURL(/\/client/);
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await expect(page.getByRole("link", { name: "My orders" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Payments" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Invoices", exact: true })).toBeVisible();
 });
 
 test("login form fits a mobile viewport", async ({ page }) => {

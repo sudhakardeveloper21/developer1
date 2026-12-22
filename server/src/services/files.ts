@@ -91,7 +91,15 @@ export async function canDownloadAttachment(user: CurrentUser, attachmentId: str
   if (!orgId || attachment.organizationId !== orgId) return null;
   if (attachment.ownerUserId) {
     if (user.id === attachment.ownerUserId) return attachment;
-    if (user.role === "SUPER_ADMIN" || user.employeeProfile) return attachment;
+    if (user.role === "SUPER_ADMIN") return attachment;
+    if (user.employeeProfile) {
+      const assigned = attachment.order && (
+        attachment.order.assignedProducerId === user.employeeProfile.id
+        || attachment.order.assignedAccountManagerId === user.employeeProfile.id
+      );
+      const taskAssigned = attachment.task?.assignedEmployeeId === user.employeeProfile.id;
+      return assigned || taskAssigned ? attachment : null;
+    }
     return null;
   }
   if (user.role === "CLIENT") {
@@ -100,6 +108,14 @@ export async function canDownloadAttachment(user: CurrentUser, attachmentId: str
     if (attachment.task && attachment.task.clientId !== user.clientProfile?.id) return null;
     if (attachment.contract && attachment.contract.clientId !== user.clientProfile?.id) return null;
     return attachment;
+  }
+  if (user.employeeProfile) {
+    const assigned = attachment.order && (
+      attachment.order.assignedProducerId === user.employeeProfile.id
+      || attachment.order.assignedAccountManagerId === user.employeeProfile.id
+    );
+    const taskAssigned = attachment.task?.assignedEmployeeId === user.employeeProfile.id;
+    return assigned || taskAssigned ? attachment : null;
   }
   return attachment;
 }

@@ -1,59 +1,51 @@
-import { FormEvent, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, apiUpload } from "../../api";
-import { ResourceListPage } from "../shared/ResourceListPage";
-import { Button, Field, Input, MultiFileUploader, PageHeader, SearchSelect, Textarea } from "../../components/ui";
-import { FormModal } from "../../components/FormModal";
-import { useToast } from "../../components/Toast";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../api";
+import { Card, EmptyState, ErrorState, LoadingState, PageHeader, ProgressBar } from "../../components/ui";
+import { OrderCard } from "../../components/OrderCard";
+import { clientStageLabel } from "../../components/WorkflowTracker";
+
+function progressFor(orders: any[]) {
+  if (!orders.length) return 0;
+  const done = orders.filter((order) => ["completed", "approved", "delivered", "final_delivery"].includes(order.workflowStage) || ["approved", "delivered"].includes(order.lifecycleStage)).length;
+  return Math.round((done / orders.length) * 100);
+}
 
 export function ClientOrdersPage() {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const [params, setParams] = useSearchParams();
-  const packages = useQuery({ queryKey: ["client-packages"], queryFn: () => api<{ rows: any[] }>("/api/client/packages") });
-  const [open, setOpen] = useState(params.get("new") === "1");
-  const [files, setFiles] = useState<File[]>([]);
-  const [progress, setProgress] = useState<number | undefined>();
-  const packageOptions = (packages.data?.rows || []).map((row) => ({ value: row.publicId, label: row.packageSnapshotName || row.package?.name || row.publicId, hint: row.publicId }));
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    const form = new FormData(event.currentTarget);
-    files.forEach((file) => form.append("files", file));
-    setProgress(0);
-    await apiUpload("/api/client/orders", form, setProgress);
-    toast("Order request submitted for admin review. No payment was taken.");
-    setFiles([]);
-    setProgress(undefined);
-    setOpen(false);
-    if (params.get("new") === "1") {
-      params.delete("new");
-      setParams(params, { replace: true });
-    }
-    await queryClient.invalidateQueries({ queryKey: ["/api/client/orders"] });
-  }
-
-  function closeModal() {
-    setOpen(false);
-    if (params.get("new") === "1") {
-      params.delete("new");
-      setParams(params, { replace: true });
-    }
-  }
+  const query = useQuery({ queryKey: ["/api/client/orders"], queryFn: () => api<{ rows: any[] }>("/api/client/orders") });
+  const packages = useQuery({ queryKey: ["/api/client/packages"], queryFn: () => api<{ rows: any[] }>("/api/client/packages") });
+  if (query.isLoading || packages.isLoading) return <LoadingState />;
+  if (query.error) return <ErrorState message={(query.error as Error).message} />;
+  const rows = query.data?.rows || [];
+  const subscriptions = packages.data?.rows || [];
+  const groups = subscriptions.length
+    ? subscriptions.map((subscription) => ({
+        id: subscription.id,
+        name: subscription.packageSnapshotName || subscription.package?.name || "Package",
+        status: subscription.status,
+        orders: rows.filter((order) => order.subscriptionId === subscription.id || (!order.subscriptionId && order.packageId === subscription.packageId)),
+      }))
+    : [{ id: "all", name: "Your orders", status: "", orders: rows }];
 
   return (
     <section className="space-y-6">
-      <PageHeader title="My Orders" description="Create work against your assigned package." actions={<Button onClick={() => setOpen(true)}>Add Order</Button>} />
-      <FormModal open={open} title="Add order" size="complex" onClose={closeModal} onSubmit={submit} submitLabel="Submit order request">
-        <SearchSelect name="subscriptionId" label="Assigned package" required options={packageOptions} placeholder="Search packages" />
-        <Field label="Order title" required><Input name="title" required placeholder="Order title" /></Field>
-        <Field label="Description"><Textarea name="description" placeholder="Describe the order" /></Field>
-        <Field label="Business requirements"><Textarea name="requirements" placeholder="Business requirements" /></Field>
-        <Field label="Reference information"><Textarea name="referenceLinks" placeholder="Reference links or notes" /></Field>
-        <Field label="Expected deadline"><Input name="expectedDeliveryDate" type="date" /></Field>
-        <MultiFileUploader files={files} onChange={setFiles} progress={progress} />
-      </FormModal>
-      <ResourceListPage nested title="Order records" endpoint="/api/client/orders" detailBase="/client/orders" columns={[{ key: "publicId", label: "Order" }, { key: "title", label: "Title" }, { key: "workflowStage", label: "Stage", status: true }]} />
+      <PageHeader title="My orders" description="Orders are grouped under the packages they belong to." />
+      {rows.length === 0 ? <EmptyState title="No orders yet" message="Approved packages will generate your orders here." /> : groups.map((group) => (
+        <Card key={group.id}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">{group.name}</h2>
+              <p className="mt-1 text-sm text-[#5B6778]">{group.orders.length} included orders · {group.orders.filter((order) => clientStageLabel(order.workflowStage) === "Delivered").length} completed</p>
+            </div>
+            {group.status ? <span className="text-sm text-[#163C6D]">{group.status}</span> : null}
+          </div>
+          <div className="mt-3"><ProgressBar value={progressFor(group.orders)} /></div>
+          <div className="mt-4 space-y-3">
+            {group.orders.length === 0 ? <p className="text-sm text-[#5B6778]">No orders in this package yet.</p> : group.orders.map((order) => (
+              <OrderCard key={order.publicId} order={order} href={`/client/orders/${order.publicId}`} clientFacing />
+            ))}
+          </div>
+        </Card>
+      ))}
     </section>
   );
 }

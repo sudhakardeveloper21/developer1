@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api } from "../../api";
 import { WorkflowTracker } from "../../components/WorkflowTracker";
 import { Button, Card, ErrorState, Field, FileUploader, Input, LoadingState, PageHeader, StatusBadge } from "../../components/ui";
@@ -39,39 +39,49 @@ export function EmployeeOrderDetailPage() {
     const form = new FormData(event.currentTarget);
     form.set("orderId", row.publicId);
     await api("/api/employee/deliverables", { method: "POST", body: form });
-    toast("Deliverable uploaded.");
+    toast("File uploaded. It stays hidden from the client until quality check passes.");
     setUploadOpen(false);
+    await queryClient.invalidateQueries({ queryKey: ["employee-order", id] });
   }
 
   return (
     <section className="space-y-6">
       <Card>
-        <PageHeader title={row.title || row.publicId} description={`${row.client?.companyName} · ${row.packageSnapshotName}`} />
+        <PageHeader title={row.title || row.publicId} description={`${row.client?.accountStatus === "deleted" ? "Deleted" : row.client?.companyName} · ${row.packageSnapshotName}`} />
         <StatusBadge value={row.workflowStage} />
         <div className="mt-4"><WorkflowTracker current={row.workflowStage} /></div>
         <div className="mt-4 flex flex-wrap gap-2">
-          {(query.data.nextStages || []).map((stage: string) => (
-            <Button key={stage} variant="secondary" onClick={async () => {
-              await api(`/api/employee/orders/${id}/transition`, { method: "POST", body: JSON.stringify({ toStage: stage }) });
-              await queryClient.invalidateQueries({ queryKey: ["employee-order", id] });
-            }}>{stage.replace(/_/g, " ")}</Button>
-          ))}
-          <Button onClick={() => setTimeOpen(true)}>Log Time</Button>
-          <Button variant="secondary" onClick={() => setCreditOpen(true)}>Log Credits</Button>
-          <Button variant="secondary" onClick={() => setUploadOpen(true)}>Upload Deliverable</Button>
+          <Button onClick={() => setTimeOpen(true)}>Log hours</Button>
+          <Button variant="secondary" onClick={() => setCreditOpen(true)}>Log Higgsfield credits</Button>
+          <Button variant="secondary" onClick={() => setUploadOpen(true)}>Upload files</Button>
         </div>
+      </Card>
+      <Card>
+        <h2 className="text-sm font-semibold">What to make</h2>
+        <p className="mt-3 text-sm text-[#475569]">{row.requirements || "The client brief will appear here."}</p>
+        {row.referenceLinks ? <p className="mt-2 text-sm text-[#475569]">{row.referenceLinks}</p> : null}
+      </Card>
+      <Card>
+        <h2 className="text-sm font-semibold">Client brief and files</h2>
+        <ul className="mt-3 space-y-2 text-sm">{(row.attachments || []).map((item: any) => <li key={item.id}><a className="text-[#163C6D]" href={`/api/files/${item.id}`}>{item.originalFilename}</a></li>)}</ul>
+      </Card>
+      <Card>
+        <h2 className="text-sm font-semibold">My files</h2>
+        <ul className="mt-3 space-y-2 text-sm">{(row.deliverables || []).map((item: any) => <li key={item.publicId}>{item.title} · {item.releaseStatus}{item.clientVisible ? "" : " · hidden from client"}</li>)}</ul>
+        <ul className="mt-3 space-y-2 text-sm">{(row.tasks || []).map((task: any) => <li key={task.publicId}><Link className="text-[#163C6D]" to={`/employee/tasks/${task.publicId}`}>{task.publicId} · {task.title}</Link> · send for quality check from the task</li>)}</ul>
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <h2 className="text-sm font-semibold">Time log</h2>
+          <h2 className="text-sm font-semibold">My hours</h2>
           <ul className="mt-3 space-y-1 text-sm">{(row.timeLogs || []).map((item: any) => <li key={item.id}>{item.minutes} min · {item.note}</li>)}</ul>
         </Card>
         <Card>
-          <h2 className="text-sm font-semibold">Credit log</h2>
+          <h2 className="text-sm font-semibold">My credits</h2>
           <ul className="mt-3 space-y-1 text-sm">{(row.creditLogs || []).map((item: any) => <li key={item.id}>{item.credits} credits · {item.note}</li>)}</ul>
         </Card>
       </div>
-      <FormModal open={timeOpen} title="Log time" onClose={() => setTimeOpen(false)} onSubmit={logTime} submitLabel="Save time">
+      <p className="text-sm text-[#475569]">Need something from the client? Ask Uday.</p>
+      <FormModal open={timeOpen} title="Log hours" onClose={() => setTimeOpen(false)} onSubmit={logTime} submitLabel="Save hours">
         <Field label="Minutes" required><Input name="minutes" type="number" min={1} required /></Field>
         <Field label="Note"><Input name="note" placeholder="Note" /></Field>
       </FormModal>
@@ -79,7 +89,7 @@ export function EmployeeOrderDetailPage() {
         <Field label="Credits" required><Input name="credits" type="number" min={1} required /></Field>
         <Field label="Note"><Input name="note" placeholder="Note" /></Field>
       </FormModal>
-      <FormModal open={uploadOpen} title="Upload deliverable" onClose={() => setUploadOpen(false)} onSubmit={uploadDeliverable} submitLabel="Upload">
+      <FormModal open={uploadOpen} title="Upload files" onClose={() => setUploadOpen(false)} onSubmit={uploadDeliverable} submitLabel="Upload">
         <Field label="Title" required><Input name="title" required placeholder="Title" /></Field>
         <FileUploader />
       </FormModal>

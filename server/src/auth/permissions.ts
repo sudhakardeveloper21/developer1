@@ -7,15 +7,15 @@ export type Role =
   | "QUALITY_ANALYST"
   | "CLIENT";
 
-const EMPLOYEE_PERMISSIONS = ["employee.manage", "client.manage", "order.manage", "task.manage", "service.manage", "order.view_assigned", "task.view_assigned"];
+const TEAM_PERMISSIONS = ["order.view_assigned", "task.view_assigned"];
 
 const ROLE_PERMISSIONS: Record<Role, string[]> = {
   SUPER_ADMIN: ["admin.manage", "employee.manage", "client.manage", "order.manage", "task.manage", "service.manage", "org.settings"],
-  STUDIO_MANAGER: EMPLOYEE_PERMISSIONS,
-  SALES_EXECUTIVE: EMPLOYEE_PERMISSIONS,
-  ACCOUNT_MANAGER: EMPLOYEE_PERMISSIONS,
-  PRODUCER: EMPLOYEE_PERMISSIONS,
-  QUALITY_ANALYST: EMPLOYEE_PERMISSIONS,
+  STUDIO_MANAGER: TEAM_PERMISSIONS,
+  SALES_EXECUTIVE: TEAM_PERMISSIONS,
+  ACCOUNT_MANAGER: TEAM_PERMISSIONS,
+  PRODUCER: TEAM_PERMISSIONS,
+  QUALITY_ANALYST: TEAM_PERMISSIONS,
   CLIENT: ["client.view_own"],
 };
 
@@ -37,6 +37,6 @@ export function isEmployeeRole(role: Role): boolean {
   return ["STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER", "PRODUCER", "QUALITY_ANALYST"].includes(role);
 }
 
-export function seesAssignedWorkOnly(_role: Role): boolean {
-  return false;
+export function seesAssignedWorkOnly(role: Role): boolean {
+  return isEmployeeRole(role);
 }

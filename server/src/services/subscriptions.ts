@@ -7,6 +7,7 @@ import { sendRenderedMail, fictionalEmail } from "./mail.js";
 import { logActivity } from "./activity.js";
 import { notifyOrgAdmins } from "./notify.js";
 import { resolvePublicRequestOrganization } from "./storefront.js";
+import { generateOrdersForSubscription } from "./packageOrders.js";
 
 const OPEN = ["new", "under_review", "contacted", "approved", "activation_sent", "on_hold"];
 
@@ -113,7 +114,7 @@ export async function approveApplication(applicationId: string, actorId: string,
   return prisma.$transaction(async (tx) => {
     const application = await tx.subscriptionApplication.findUnique({
       where: { publicId: applicationId },
-      include: { package: { include: { deliverables: true } } },
+      include: { package: { include: { deliverables: true, orderTemplates: { orderBy: { sortOrder: "asc" } } } } },
     });
     if (!application) throw new Error("Application not found.");
     if (application.status === "activated" || application.status === "rejected") {
@@ -227,6 +228,11 @@ export async function approveApplication(applicationId: string, actorId: string,
         subscriptionId: subscription.id,
         activatedAt: token ? null : new Date(),
       },
+    });
+    await generateOrdersForSubscription(tx, {
+      subscription,
+      pkg: application.package,
+      actorId,
     });
     return { application: updated, token, alreadyApproved: false, actorId };
   });

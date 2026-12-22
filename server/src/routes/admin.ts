@@ -40,7 +40,7 @@ import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
 import { resolveEmployeeAssignment } from "../services/orgStructure.js";
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
-adminRouter.use(requireRole("SUPER_ADMIN", "STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER", "PRODUCER", "QUALITY_ANALYST"));
+adminRouter.use(requireRole("SUPER_ADMIN"));
 
 function orgOf(req: Parameters<typeof currentUser>[0]) {
   return requireOrganizationId(currentUser(req));
@@ -49,7 +49,7 @@ function orgOf(req: Parameters<typeof currentUser>[0]) {
 adminRouter.get("/summary", requirePermission("client.manage"), async (req, res) => {
   const organizationId = orgOf(req);
   const [clients, orders, tasks, payments, applications] = await Promise.all([
-    prisma.clientProfile.count({ where: { organizationId } }),
+    prisma.clientProfile.count({ where: { organizationId, accountStatus: { not: "deleted" } } }),
     prisma.order.count({ where: { organizationId } }),
     prisma.task.count({ where: { organizationId } }),
     prisma.paymentRecord.findMany({ where: { organizationId } }),
@@ -287,6 +287,10 @@ adminRouter.post("/clients/:id", requirePermission("client.manage"), requireCsrf
     res.status(404).json({ error: "Not found." });
     return;
   }
+  if (client.accountStatus === "deleted") {
+    res.status(400).json({ error: "This client is deleted." });
+    return;
+  }
   const body = z.object({ companyName: z.string().optional(), industry: z.string().optional(), notes: z.string().optional(), gstNumber: z.string().optional(), city: z.string().optional() }).parse(req.body);
   res.json(await prisma.clientProfile.update({ where: { id: client.id }, data: body }));
 });
@@ -472,9 +476,13 @@ adminRouter.get("/employees/:id", requirePermission("employee.manage"), async (r
 });
 
 adminRouter.post("/employees/:id", requirePermission("employee.manage"), requireCsrf, async (req, res) => {
-  const employee = await prisma.employeeProfile.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) } });
+  const employee = await prisma.employeeProfile.findFirst({ where: { publicId: param(req, "id"), organizationId: orgOf(req) }, include: { user: { select: { deletedAt: true } } } });
   if (!employee) {
     res.status(404).json({ error: "Not found." });
+    return;
+  }
+  if (employee.employmentStatus === "deleted" || employee.user.deletedAt) {
+    res.status(400).json({ error: "This employee is deleted." });
     return;
   }
   try {
@@ -578,9 +586,13 @@ adminRouter.get("/administrators/:id", requirePermission("admin.manage"), async 
 });
 
 adminRouter.post("/administrators/:id", requirePermission("admin.manage"), requireCsrf, async (req, res) => {
-  const admin = await prisma.administratorProfile.findFirst({ where: { id: param(req, "id"), organizationId: orgOf(req) } });
+  const admin = await prisma.administratorProfile.findFirst({ where: { id: param(req, "id"), organizationId: orgOf(req) }, include: { user: { select: { deletedAt: true } } } });
   if (!admin) {
     res.status(404).json({ error: "Not found." });
+    return;
+  }
+  if (admin.user.deletedAt) {
+    res.status(400).json({ error: "This administrator is deleted." });
     return;
   }
   const body = z.object({ department: z.string().optional(), notes: z.string().optional(), administratorRole: z.string().optional() }).parse(req.body);
@@ -628,6 +640,7 @@ adminRouter.post("/users/:id/resend-invite", requirePermission("client.manage"),
       res.status(404).json({ error: "Not found." });
       return;
     }
+    if (target.deletedAt) throw new Error("This account is deleted.");
     const token = crypto.randomBytes(32).toString("hex");
     const purpose = target.clientProfile ? "client" : target.employeeProfile ? "employee" : "admin";
     await prisma.accountInvitation.create({
@@ -676,6 +689,10 @@ adminRouter.post("/users/:id/status", requirePermission("client.manage"), requir
     res.status(403).json({ error: "Cannot deactivate Super Admin." });
     return;
   }
+  if (target.deletedAt) {
+    res.status(400).json({ error: "This account is deleted." });
+    return;
+  }
   const active = Boolean(req.body.active);
   await prisma.user.update({
     where: { id: target.id },
@@ -687,13 +704,32 @@ adminRouter.post("/users/:id/status", requirePermission("client.manage"), requir
 });
 
 adminRouter.get("/orders", requirePermission("order.manage"), async (req, res) => {
-  res.json({ rows: await prisma.order.findMany({ where: { organizationId: orgOf(req) }, include: { client: true, package: true }, orderBy: { createdAt: "desc" } }) });
+  const rows = await prisma.order.findMany({
+    where: { organizationId: orgOf(req) },
+    include: {
+      client: true,
+      package: true,
+      assignedProducer: { include: { user: { select: publicUserSelect } } },
+      assignedAccountManager: { include: { user: { select: publicUserSelect } } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json({
+    rows: rows.map((row) => ({
+      ...row,
+      assignedNames: [row.assignedProducer, row.assignedAccountManager]
+        .filter(Boolean)
+        .map((person) => `${person?.user.firstName || ""} ${person?.user.lastName || ""}`.trim() || person?.user.email || "")
+        .filter(Boolean)
+        .join(", ") || "Unassigned",
+    })),
+  });
 });
 
 adminRouter.get("/orders/:id", requirePermission("order.manage"), async (req, res) => {
   const row = await prisma.order.findFirst({
     where: { publicId: param(req, "id"), organizationId: orgOf(req) },
-    include: { client: true, package: true, tasks: true, payments: true, deliverables: true, statusHistory: true, timeLogs: true, creditLogs: true, attachments: true },
+    include: { client: { include: { user: { select: publicUserSelect } } }, package: { include: { deliverables: true } }, tasks: true, payments: true, deliverables: true, statusHistory: true, timeLogs: true, creditLogs: true, attachments: { where: { deletedAt: null } }, assignedProducer: { include: { user: { select: publicUserSelect } } }, assignedAccountManager: { include: { user: { select: publicUserSelect } } } },
   });
   if (!row) {
     res.status(404).json({ error: "Not found." });
@@ -709,6 +745,7 @@ adminRouter.post("/orders", requirePermission("order.manage"), requireCsrf, asyn
     const client = await prisma.clientProfile.findFirst({ where: { publicId: body.clientId, organizationId: orgOf(req) } });
     const pkg = await prisma.package.findFirst({ where: { slug: body.packageSlug }, include: { deliverables: true } });
     if (!client || !pkg) throw new Error("Client or package not found.");
+    if (client.accountStatus === "deleted") throw new Error("This client is deleted.");
     const subscription = await prisma.subscription.findFirst({ where: { clientId: client.id, packageId: pkg.id }, orderBy: { createdAt: "desc" } });
     const price = Number(subscription?.agreedPrice ?? pkg.basePrice);
     const gst = Number(subscription?.gstAmount ?? (price * Number(pkg.gstRate) / 100));
@@ -720,14 +757,15 @@ adminRouter.post("/orders", requirePermission("order.manage"), requireCsrf, asyn
         clientId: client.id,
         serviceId: pkg.serviceId,
         packageId: pkg.id,
+        subscriptionId: subscription?.id,
         packageSnapshotName: subscription?.packageSnapshotName || pkg.name,
         packageSnapshotPrice: price,
         requirements: body.requirements || "",
         referenceLinks: "",
         lifecycleStage: "requested",
-        subtotal: price,
-        gstAmount: gst,
-        total: price + gst,
+        subtotal: subscription ? 0 : price,
+        gstAmount: subscription ? 0 : gst,
+        total: subscription ? 0 : price + gst,
         revisionsAllowed: pkg.revisionsIncluded,
         turnaroundSnapshot: pkg.turnaroundDays,
         creditBudgetSnapshot: pkg.aiCreditBudget,
@@ -814,15 +852,22 @@ adminRouter.post("/orders/:id", requirePermission("order.manage"), requireCsrf, 
     res.status(404).json({ error: "Not found." });
     return;
   }
-  const body = z.object({
-    title: z.string().optional(),
-    requirements: z.string().optional(),
-    priority: z.string().optional(),
-    lifecycleStage: z.string().optional(),
-    assignedProducerId: z.string().nullable().optional(),
-    assignedAccountManagerId: z.string().nullable().optional(),
-  }).parse(req.body);
-  res.json(await prisma.order.update({ where: { id: order.id }, data: body }));
+  try {
+    const body = z.object({
+      title: z.string().optional(),
+      requirements: z.string().optional(),
+      priority: z.string().optional(),
+      lifecycleStage: z.string().optional(),
+      assignedProducerId: z.string().nullable().optional(),
+      assignedAccountManagerId: z.string().nullable().optional(),
+    }).parse(req.body);
+    const producerId = body.assignedProducerId === undefined ? order.assignedProducerId : body.assignedProducerId;
+    const qaId = body.assignedAccountManagerId === undefined ? order.assignedAccountManagerId : body.assignedAccountManagerId;
+    if (producerId && qaId && producerId === qaId) throw new Error("Quality check can't be the producer.");
+    res.json(await prisma.order.update({ where: { id: order.id }, data: body }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
+  }
 });
 
 adminRouter.get("/tasks", requirePermission("task.manage"), async (req, res) => {
@@ -1055,11 +1100,18 @@ adminRouter.post("/services/:id", requirePermission("service.manage"), requireCs
 });
 
 adminRouter.get("/packages", requirePermission("service.manage"), async (_req, res) => {
-  res.json({ rows: await prisma.package.findMany({ include: { service: true, deliverables: true }, orderBy: { sortOrder: "asc" } }) });
+  const rows = await prisma.package.findMany({
+    include: { service: true, deliverables: true, orderTemplates: { orderBy: { sortOrder: "asc" } }, _count: { select: { orders: true } } },
+    orderBy: { sortOrder: "asc" },
+  });
+  res.json({ rows });
 });
 
 adminRouter.get("/packages/:id", requirePermission("service.manage"), async (req, res) => {
-  const row = await prisma.package.findFirst({ where: { slug: param(req, "id") }, include: { service: true, deliverables: true, bundleComponents: true } });
+  const row = await prisma.package.findFirst({
+    where: { slug: param(req, "id") },
+    include: { service: true, deliverables: true, bundleComponents: true, orderTemplates: { orderBy: { sortOrder: "asc" } }, _count: { select: { orders: true } } },
+  });
   if (!row) {
     res.status(404).json({ error: "Not found." });
     return;
@@ -1163,7 +1215,93 @@ adminRouter.post("/packages/:id/duplicate", requirePermission("service.manage"),
     },
   });
   await prisma.packageDeliverable.createMany({ data: source.deliverables.map((line) => ({ packageId: copy.id, text: line.text, sortOrder: line.sortOrder })) });
+  const templates = await prisma.packageOrderTemplate.findMany({ where: { packageId: source.id }, orderBy: { sortOrder: "asc" } });
+  if (templates.length) {
+    await prisma.packageOrderTemplate.createMany({
+      data: templates.map((row) => ({
+        packageId: copy.id,
+        name: row.name,
+        description: row.description,
+        quantity: row.quantity,
+        deliverableRequirements: row.deliverableRequirements,
+        turnaroundDays: row.turnaroundDays,
+        isActive: row.isActive,
+        sortOrder: row.sortOrder,
+      })),
+    });
+  }
   res.json(copy);
+});
+
+const orderTemplateBody = z.object({
+  name: z.string().min(2),
+  description: z.string().optional(),
+  quantity: z.number().int().min(1).optional(),
+  deliverableRequirements: z.string().optional(),
+  turnaroundDays: z.number().int().min(0).optional(),
+  isActive: z.boolean().optional(),
+});
+
+adminRouter.post("/packages/:id/order-templates", requirePermission("service.manage"), requireCsrf, async (req, res) => {
+  try {
+    const pkg = await prisma.package.findFirst({ where: { slug: param(req, "id") } });
+    if (!pkg) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    const body = orderTemplateBody.parse(req.body);
+    const count = await prisma.packageOrderTemplate.count({ where: { packageId: pkg.id } });
+    const row = await prisma.packageOrderTemplate.create({
+      data: {
+        packageId: pkg.id,
+        name: body.name,
+        description: body.description || "",
+        quantity: body.quantity || 1,
+        deliverableRequirements: body.deliverableRequirements || "",
+        turnaroundDays: body.turnaroundDays || pkg.turnaroundDays,
+        isActive: body.isActive ?? true,
+        sortOrder: count,
+      },
+    });
+    res.status(201).json(row);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Create failed." });
+  }
+});
+
+adminRouter.post("/packages/:id/order-templates/:templateId", requirePermission("service.manage"), requireCsrf, async (req, res) => {
+  try {
+    const pkg = await prisma.package.findFirst({ where: { slug: param(req, "id") } });
+    if (!pkg) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    const existing = await prisma.packageOrderTemplate.findFirst({ where: { id: param(req, "templateId"), packageId: pkg.id } });
+    if (!existing) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    const body = orderTemplateBody.partial().parse(req.body);
+    res.json(await prisma.packageOrderTemplate.update({ where: { id: existing.id }, data: body }));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
+  }
+});
+
+adminRouter.post("/packages/:id/order-templates/:templateId/remove", requirePermission("service.manage"), requireCsrf, async (req, res) => {
+  const pkg = await prisma.package.findFirst({ where: { slug: param(req, "id") } });
+  if (!pkg) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  const existing = await prisma.packageOrderTemplate.findFirst({ where: { id: param(req, "templateId"), packageId: pkg.id } });
+  if (!existing) {
+    res.status(404).json({ error: "Not found." });
+    return;
+  }
+  await prisma.order.updateMany({ where: { packageOrderTemplateId: existing.id }, data: { packageOrderTemplateId: null } });
+  await prisma.packageOrderTemplate.delete({ where: { id: existing.id } });
+  res.json({ ok: true });
 });
 
 adminRouter.post("/packages/:id/archive", requirePermission("service.manage"), requireCsrf, async (req, res) => {
@@ -1203,6 +1341,10 @@ adminRouter.post("/payments", requirePermission("order.manage"), requireCsrf, as
   const client = await prisma.clientProfile.findFirst({ where: { publicId: body.clientId, organizationId: orgOf(req) } });
   if (!client) {
     res.status(404).json({ error: "Client not found." });
+    return;
+  }
+  if (client.accountStatus === "deleted") {
+    res.status(400).json({ error: "This client is deleted." });
     return;
   }
   const order = body.orderId ? await prisma.order.findFirst({ where: { publicId: body.orderId, clientId: client.id } }) : null;
@@ -1325,6 +1467,10 @@ adminRouter.post("/contracts", requirePermission("client.manage"), requireCsrf, 
   const client = await prisma.clientProfile.findFirst({ where: { publicId: body.clientId, organizationId: orgOf(req) } });
   if (!client) {
     res.status(404).json({ error: "Client not found." });
+    return;
+  }
+  if (client.accountStatus === "deleted") {
+    res.status(400).json({ error: "This client is deleted." });
     return;
   }
   const contract = await prisma.contract.create({
@@ -1514,12 +1660,11 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
     const recordId = param(req, "id");
     const organizationId = orgOf(req);
     let userId = "";
+    let linked = false;
     if (module === "clients") {
       const client = await prisma.clientProfile.findFirst({ where: { publicId: recordId, organizationId }, include: { subscriptions: true, orders: true, tasks: true, payments: true, contracts: true } });
       if (!client) throw new Error("Record not found.");
-      if (client.subscriptions.length || client.orders.length || client.tasks.length || client.payments.length || client.contracts.length) {
-        throw new Error("Account has related business records or history. Deactivate instead.");
-      }
+      linked = Boolean(client.subscriptions.length || client.orders.length || client.tasks.length || client.payments.length || client.contracts.length);
       userId = client.userId;
     } else if (module === "employees") {
       const employee = await prisma.employeeProfile.findFirst({
@@ -1527,9 +1672,7 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
         include: { assignedTasks: true, producedOrders: true, managedOrders: true, managedClients: true, managedSubscriptions: true, timeLogs: true, creditLogs: true },
       });
       if (!employee) throw new Error("Record not found.");
-      if (employee.assignedTasks.length || employee.producedOrders.length || employee.managedOrders.length || employee.managedClients.length || employee.managedSubscriptions.length || employee.timeLogs.length || employee.creditLogs.length) {
-        throw new Error("Account has related business records or history. Deactivate instead.");
-      }
+      linked = Boolean(employee.assignedTasks.length || employee.producedOrders.length || employee.managedOrders.length || employee.managedClients.length || employee.managedSubscriptions.length || employee.timeLogs.length || employee.creditLogs.length);
       userId = employee.userId;
     } else if (module === "administrators") {
       const admin = await prisma.administratorProfile.findFirst({ where: { id: recordId, organizationId } });
@@ -1540,7 +1683,7 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
     }
     const target = await prisma.user.findUnique({ where: { id: userId } });
     if (!target || target.id === actor.id || target.role === "SUPER_ADMIN") throw new Error("This account cannot be deleted.");
-    if (target.profileImage) throw new Error("Account has a profile file. Deactivate instead.");
+    if (target.deletedAt) throw new Error("This account is already deleted.");
     const related = await Promise.all([
       prisma.taskComment.count({ where: { authorId: target.id } }),
       prisma.attachment.count({ where: { OR: [{ uploadedById: target.id }, { ownerUserId: target.id }] } }),
@@ -1552,7 +1695,30 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
       prisma.contract.count({ where: { OR: [{ createdById: target.id }, { acknowledgedById: target.id }] } }),
       prisma.lead.count({ where: { OR: [{ assignedToId: target.id }, { createdById: target.id }] } }),
     ]);
-    if (related.some((count) => count > 0)) throw new Error("Account has related business records or history. Deactivate instead.");
+    linked = linked || related.some((count) => count > 0) || Boolean(target.profileImage);
+    if (linked) {
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: target.id },
+          data: {
+            deletedAt: new Date(),
+            isActive: false,
+            accountStatus: "INACTIVE",
+            email: `deleted+${target.id}@deleted.invalid`,
+            passwordHash: "",
+          },
+        });
+        await tx.clientProfile.updateMany({ where: { userId: target.id }, data: { accountStatus: "deleted" } });
+        await tx.employeeProfile.updateMany({ where: { userId: target.id }, data: { employmentStatus: "deleted" } });
+        await tx.accountInvitation.deleteMany({ where: { userId: target.id } });
+        await tx.passwordResetGrant.deleteMany({ where: { userId: target.id } });
+        await tx.otpChallenge.deleteMany({ where: { userId: target.id } });
+        await tx.inAppNotification.deleteMany({ where: { recipientId: target.id } });
+      });
+      await logActivity({ organizationId, actorId: actor.id, event: "user_status_changed", message: `Account deleted: ${module} by ${actor.email}`, metadata: { module, recordId, linked: true, deletedBy: actor.email } });
+      res.json({ ok: true, linked: true });
+      return;
+    }
     await prisma.$transaction(async (tx) => {
       const logs = await tx.activityLog.findMany({ where: { actorId: target.id } });
       for (const log of logs) {
@@ -1569,7 +1735,7 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
       await tx.clientProfile.deleteMany({ where: { userId: target.id } });
       await tx.user.delete({ where: { id: target.id } });
     });
-    await logActivity({ organizationId, actorId: actor.id, event: "user_status_changed", message: `Account deleted: ${module}`, metadata: { module, recordId } });
+    await logActivity({ organizationId, actorId: actor.id, event: "user_status_changed", message: `Account deleted: ${module} by ${actor.email}`, metadata: { module, recordId, deletedBy: actor.email } });
     res.json({ ok: true });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Delete failed." });

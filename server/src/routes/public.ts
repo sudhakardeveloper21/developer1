@@ -15,12 +15,23 @@ publicRouter.get("/catalog", async (_req, res) => {
 });
 
 publicRouter.get("/services", async (_req, res) => {
+  const showPrices = process.env.SHOW_PUBLIC_PRICES === "true";
+  const rows = await prisma.service.findMany({
+    where: { publicationStatus: "published", status: "active" },
+    include: { packages: { where: { publicationStatus: "published", archivedAt: null, ...(showPrices ? {} : { isBundle: false }) }, include: { deliverables: true } } },
+    orderBy: { sortOrder: "asc" },
+  });
   res.json({
-    rows: await prisma.service.findMany({
-      where: { publicationStatus: "published", status: "active" },
-      include: { packages: { where: { publicationStatus: "published", archivedAt: null }, include: { deliverables: true } } },
-      orderBy: { sortOrder: "asc" },
-    }),
+    rows: rows.map((service) => ({
+      ...service,
+      packages: service.packages.map((pkg) => ({
+        slug: pkg.slug,
+        name: pkg.name,
+        description: pkg.shortDescription || pkg.description,
+        deliverables: pkg.deliverables,
+        ...(showPrices ? { basePrice: pkg.basePrice, gstRate: pkg.gstRate } : {}),
+      })),
+    })),
   });
 });
 
@@ -33,7 +44,18 @@ publicRouter.get("/packages/:slug", async (req, res) => {
     res.status(404).json({ error: "Package not found." });
     return;
   }
-  res.json({ row });
+  const showPrices = process.env.SHOW_PUBLIC_PRICES === "true";
+  res.json({
+    row: {
+      slug: row.slug,
+      name: row.name,
+      description: row.description,
+      deliverables: row.deliverables,
+      turnaroundDays: row.turnaroundDays,
+      revisionsIncluded: row.revisionsIncluded,
+      ...(showPrices ? { basePrice: row.basePrice, gstRate: row.gstRate } : {}),
+    },
+  });
 });
 
 publicRouter.post("/subscription-requests", enquiryLimit, requireCsrf, async (req, res) => {
@@ -41,7 +63,7 @@ publicRouter.post("/subscription-requests", enquiryLimit, requireCsrf, async (re
     const body = z.object({
       name: z.string().min(2),
       email: z.string().email(),
-      phone: z.string().optional(),
+      phone: z.string().min(8),
       company: z.string().min(1),
       industry: z.string().optional(),
       website: z.string().optional(),
@@ -70,7 +92,7 @@ publicRouter.get("/subscription-requests/:id", async (req, res) => {
     id: application.publicId,
     packageName: application.package.name,
     status: application.status,
-    price: Number(application.priceSnapshot),
-    gst: Number(application.gstSnapshot),
+    price: process.env.SHOW_PUBLIC_PRICES === "true" ? Number(application.priceSnapshot) : 0,
+    gst: process.env.SHOW_PUBLIC_PRICES === "true" ? Number(application.gstSnapshot) : 0,
   });
 });

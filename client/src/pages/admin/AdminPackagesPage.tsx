@@ -1,17 +1,18 @@
 import { FormEvent, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
-import { ResourceListPage } from "../shared/ResourceListPage";
 import { workspaceBase } from "../../utils/workspace";
 import { useLookup } from "../../hooks/useLookup";
-import { Button, CurrencyInput, Field, Input, PageHeader, SearchSelect, Textarea } from "../../components/ui";
+import { Button, CurrencyInput, EmptyState, ErrorState, Field, Input, LoadingState, PageHeader, SearchSelect, Textarea } from "../../components/ui";
 import { FormModal } from "../../components/FormModal";
 import { useToast } from "../../components/Toast";
+import { PackageCard } from "../../components/PackageCard";
 
 export function AdminPackagesPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const services = useLookup("/api/admin/services", (row) => row.slug ? { value: String(row.slug), label: String(row.name || row.slug) } : null);
+  const packages = useQuery({ queryKey: ["/api/admin/packages"], queryFn: () => api<{ rows: any[] }>("/api/admin/packages") });
   const [open, setOpen] = useState(false);
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -30,16 +31,24 @@ export function AdminPackagesPage() {
     await queryClient.invalidateQueries({ queryKey: ["/api/admin/packages"] });
   }
 
+  if (packages.isLoading) return <LoadingState />;
+  if (packages.error) return <ErrorState message={(packages.error as Error).message} />;
+  const rows = packages.data?.rows || [];
+
   return (
     <section className="space-y-6">
-      <PageHeader title="Packages" description="Create and publish catalogue packages." actions={<Button onClick={() => setOpen(true)}>Create Package</Button>} />
+      <PageHeader title="Packages" description="Catalogue packages and the order templates that generate client work after approval." actions={<Button onClick={() => setOpen(true)}>Create Package</Button>} />
       <FormModal open={open} title="Create package" onClose={() => setOpen(false)} onSubmit={create} submitLabel="Create draft package">
         <SearchSelect name="serviceSlug" label="Service" required options={services.options} placeholder="Search services" />
         <Field label="Package name" required><Input name="name" required placeholder="Package name" /></Field>
         <Field label="Description"><Textarea name="description" placeholder="Description" /></Field>
         <Field label="Price" required><CurrencyInput name="basePrice" type="number" required placeholder="Price" /></Field>
       </FormModal>
-      <ResourceListPage nested title="Package records" endpoint="/api/admin/packages" detailBase={`${workspaceBase()}/packages`} idKey="slug" columns={[{ key: "name", label: "Name" }, { key: "slug", label: "Slug" }, { key: "basePrice", label: "Price", money: true }, { key: "publicationStatus", label: "Status", status: true }]} />
+      {rows.length === 0 ? <EmptyState title="No packages yet" message="Create a package, then add the orders it should generate." /> : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {rows.map((pkg) => <PackageCard key={pkg.slug} pkg={pkg} href={`${workspaceBase()}/packages/${pkg.slug}`} showPrice />)}
+        </div>
+      )}
     </section>
   );
 }

@@ -17,6 +17,9 @@ import { publicUserSelect } from "../auth/publicUser.js";
 export const employeeRouter = Router();
 employeeRouter.use(requireAuth);
 employeeRouter.use(requireRole("STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER", "PRODUCER", "QUALITY_ANALYST"));
+employeeRouter.use(["/payments", "/clients", "/packages", "/employees", "/leads", "/subscription-requests", "/departments", "/job-roles", "/services", "/contracts", "/reports"], (_req, res) => {
+  res.status(403).json({ error: "You do not have permission for this action." });
+});
 
 function employeeOf(req: Parameters<typeof currentUser>[0]) {
   const user = currentUser(req);
@@ -24,12 +27,22 @@ function employeeOf(req: Parameters<typeof currentUser>[0]) {
   return { user, employee: user.employeeProfile };
 }
 
-function taskScope(_user: ReturnType<typeof currentUser>, _employeeId: string, organizationId: string) {
-  return { organizationId };
+function assignedOrderWhere(employeeId: string) {
+  return {
+    OR: [
+      { assignedProducerId: employeeId },
+      { assignedAccountManagerId: employeeId },
+      { tasks: { some: { assignedEmployeeId: employeeId } } },
+    ],
+  };
 }
 
-function orderScope(_user: ReturnType<typeof currentUser>, _employeeId: string, organizationId: string) {
-  return { organizationId };
+function taskScope(_user: ReturnType<typeof currentUser>, employeeId: string, organizationId: string) {
+  return { organizationId, assignedEmployeeId: employeeId };
+}
+
+function orderScope(_user: ReturnType<typeof currentUser>, employeeId: string, organizationId: string) {
+  return { organizationId, ...assignedOrderWhere(employeeId) };
 }
 
 employeeRouter.get("/analytics", async (req, res) => {
@@ -49,7 +62,7 @@ employeeRouter.get("/analytics", async (req, res) => {
 employeeRouter.get("/dashboard", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
-    const tasks = await prisma.task.findMany({ where: taskScope(user, employee.id, employee.organizationId), include: { client: true, order: true }, orderBy: { createdAt: "desc" } });
+    const tasks = await prisma.task.findMany({ where: taskScope(user, employee.id, employee.organizationId), include: { client: { select: { publicId: true, companyName: true, accountStatus: true } }, order: true }, orderBy: { createdAt: "desc" } });
     res.json({
       tasks,
       open: tasks.filter((task) => !["completed", "cancelled"].includes(task.status)).length,
@@ -63,7 +76,7 @@ employeeRouter.get("/dashboard", async (req, res) => {
 employeeRouter.get("/tasks", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
-    res.json({ rows: await prisma.task.findMany({ where: taskScope(user, employee.id, employee.organizationId), include: { client: true, order: true }, orderBy: { createdAt: "desc" } }) });
+    res.json({ rows: await prisma.task.findMany({ where: taskScope(user, employee.id, employee.organizationId), include: { client: { select: { publicId: true, companyName: true, accountStatus: true } }, order: true }, orderBy: { createdAt: "desc" } }) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }
@@ -76,8 +89,9 @@ employeeRouter.get("/tasks/:id", async (req, res) => {
       where: {
         publicId: param(req, "id"),
         organizationId: employee.organizationId,
+        assignedEmployeeId: employee.id,
       },
-      include: { client: true, order: true, comments: { include: { author: { select: publicUserSelect } } }, attachments: { where: { deletedAt: null } }, statusHistory: { orderBy: { createdAt: "asc" } }, assignmentHistory: true },
+      include: { client: { select: { publicId: true, companyName: true, accountStatus: true } }, order: true, comments: { include: { author: { select: { id: true, firstName: true, lastName: true, role: true } } } }, attachments: { where: { deletedAt: null } }, statusHistory: { orderBy: { createdAt: "asc" } }, assignmentHistory: true },
     });
     if (!row) {
       res.status(404).json({ error: "Not found." });
@@ -109,7 +123,8 @@ employeeRouter.post("/tasks/:id", requireCsrf, async (req, res) => {
     const task = await prisma.task.findFirst({
       where: {
         publicId: param(req, "id"),
-        ...(hasPermission(user.role as Role, "task.manage") ? { organizationId: employee.organizationId } : { assignedEmployeeId: employee.id }),
+        organizationId: employee.organizationId,
+        assignedEmployeeId: employee.id,
       },
     });
     if (!task) throw new Error("Not found.");
@@ -229,7 +244,8 @@ employeeRouter.post("/tasks/:id/comments", requireCsrf, async (req, res) => {
     const task = await prisma.task.findFirst({
       where: {
         publicId: param(req, "id"),
-        ...(hasPermission(user.role as Role, "task.manage") ? { organizationId: employee.organizationId } : { assignedEmployeeId: employee.id }),
+        organizationId: employee.organizationId,
+        assignedEmployeeId: employee.id,
       },
     });
     if (!task) throw new Error("Not found.");
@@ -248,7 +264,7 @@ employeeRouter.get("/orders/:id", async (req, res) => {
         publicId: param(req, "id"),
         ...orderScope(user, employee.id, employee.organizationId),
       },
-      include: { client: true, tasks: true, deliverables: true, timeLogs: true, creditLogs: true, statusHistory: true, attachments: { where: { deletedAt: null } } },
+      include: { client: { select: { publicId: true, companyName: true, accountStatus: true } }, tasks: true, deliverables: true, timeLogs: { where: { employeeId: employee.id } }, creditLogs: { where: { employeeId: employee.id } }, statusHistory: true, attachments: { where: { deletedAt: null } } },
     });
     if (!row) {
       res.status(404).json({ error: "Not found." });
@@ -266,7 +282,7 @@ employeeRouter.get("/orders", async (req, res) => {
     res.json({
       rows: await prisma.order.findMany({
         where: orderScope(user, employee.id, employee.organizationId),
-        include: { client: true },
+        include: { client: { select: { publicId: true, companyName: true, accountStatus: true } }, package: true },
         orderBy: { createdAt: "desc" },
       }),
     });
@@ -347,7 +363,7 @@ employeeRouter.post("/orders/:id/credits", requireCsrf, async (req, res) => {
 employeeRouter.get("/production", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
-    res.json({ rows: await prisma.task.findMany({ where: { ...taskScope(user, employee.id, employee.organizationId), status: { in: ["submitted", "in_production", "review"] } }, include: { client: true } }) });
+    res.json({ rows: await prisma.task.findMany({ where: { ...taskScope(user, employee.id, employee.organizationId), status: { in: ["submitted", "in_production", "review"] } }, include: { client: { select: { publicId: true, companyName: true, accountStatus: true } } } }) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }

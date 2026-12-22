@@ -7,7 +7,9 @@ import { loadUser } from "./middleware/auth.js";
 import { MysqlSessionStore } from "./middleware/sessionStore.js";
 import { api } from "./routes/api.js";
 import { ensureUploadDirs } from "./services/files.js";
-import { stripSensitiveFields } from "./auth/publicUser.js";
+import { applyDeletedLabels } from "./auth/deletedDisplay.js";
+import { stripMoneyFields, stripSensitiveFields } from "./auth/publicUser.js";
+import type { AuthedRequest } from "./types.js";
 import { ZodError } from "zod";
 
 export async function createApp() {
@@ -40,7 +42,10 @@ export async function createApp() {
     const allowDateOfBirth = (req.originalUrl || req.url || "").split("?")[0] === "/api/auth/me";
     res.json = ((body: unknown) => {
       if (res.headersSent) return res;
-      return original(stripSensitiveFields(body, allowDateOfBirth));
+      const cleaned = applyDeletedLabels(stripSensitiveFields(body, allowDateOfBirth));
+      const role = (req as AuthedRequest).currentUser?.role;
+      const hideMoney = Boolean(role && role !== "SUPER_ADMIN");
+      return original(hideMoney ? stripMoneyFields(cleaned) : cleaned);
     }) as typeof res.json;
     next();
   });

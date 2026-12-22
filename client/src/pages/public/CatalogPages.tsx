@@ -40,7 +40,7 @@ export function PackagePublicPage() {
       <Link to="/services" className="text-sm font-semibold text-[#163C6D]">All services</Link>
       <h1 className="mt-4 text-4xl font-semibold">{row.name}</h1>
       <p className="mt-3 text-[#475569]">{row.description}</p>
-      <p className="mt-4 text-3xl font-semibold tabular text-[#163C6D]">{formatINR(row.basePrice)}</p>
+      <p className="mt-4 text-sm text-[#475569]">Enquire for this package. Pricing is confirmed after review.</p>
       <ul className="mt-6 space-y-1 text-sm">{(row.deliverables || []).map((line: any) => <li key={line.id}>• {line.text}</li>)}</ul>
       <Link to="/" className="mt-8 inline-flex rounded-lg bg-[#163C6D] px-5 py-3 text-sm font-semibold text-white">Request this package</Link>
     </main>

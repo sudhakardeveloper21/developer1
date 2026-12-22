@@ -2,22 +2,21 @@
 
 ## Brand
 
-- Primary: `#163C6D`
-- Accent: `#6E95D1`
-- Soft tint: `#F6EDED`
-- Canvas: `#F8FAFC`
-- Surface: `#FFFFFF`
-- Primary text: `#0F172A`
-- Secondary text: `#475569`
-- Muted text: `#64748B`
-- Border: `#E2E8F0`
+- Primary navy: `#163C6D`
+- Accent blue: `#6E95D1`
+- Brand cream: `#F6EDED`
+- CRM background: `#F3F4F8`
+- Primary text: `#101D30`
+- White: `#FFFFFF`
+- Pale blue: `#DCE5F5`
+- Border: `#E1DFE2`
 - Success / warning / error / info: `#15803D` / `#B45309` / `#DC2626` / `#2563EB`
 
-Brand navy is used for primary actions, active navigation and authentication branding. Most application surfaces stay neutral.
+Brand navy is used for primary actions, the public header, authentication branding and workspace navigation. Client screens use the cream canvas. Admin and Team screens use the CRM canvas.
 
 ## Typography
 
-- Family: Inter, with system sans-serif fallback
+- Family: Poppins, with system sans-serif fallback
 - Marketing hero: 48–64px
 - Application page heading: 28px
 - Section heading: 18–22px
@@ -28,12 +27,12 @@ Brand navy is used for primary actions, active navigation and authentication bra
 
 ## Spacing and layout
 
-4px spacing scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64.
+4px and 8px spacing increments: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64.
 
-- Desktop sidebar: 248px, collapsible to 72px
+- Desktop sidebar: 232px
 - Top bar: 64px
 - Content padding: 16px mobile, 24px tablet, 32px desktop
-- Card radius: 12px
+- Card radius: 8–12px
 - Control height: 40px
 - Input radius: 8px
 
@@ -45,10 +44,11 @@ Button, Field, Input, PasswordInput, CurrencyInput, Textarea, Select, Card, Page
 
 Supporting pieces:
 
-- `AppShell` for admin, employee and client workspaces
+- `AppShell` for admin, Team and client workspaces
 - `AuthLayout` for authentication
-- `WorkflowTracker` for the eight production stages
-- `ChartPanel` for operational charts
+- `WorkflowTracker` for internal production stages and the five client-facing stages
+- `PackageCard` and `OrderCard` for catalogue and order lists
+- `EmployeeAvatar` and `ClientLogo` for identity
 - `ToastProvider` for success and error feedback
 
 ## Interaction

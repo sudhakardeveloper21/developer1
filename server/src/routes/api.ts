@@ -24,3 +24,6 @@ api.use("/admin", adminRouter);
 api.use("/client", clientRouter);
 api.use("/employee", employeeRouter);
 api.use("/files", filesRouter);
+api.use((_req, res) => {
+  res.status(404).json({ error: "Not found." });
+});

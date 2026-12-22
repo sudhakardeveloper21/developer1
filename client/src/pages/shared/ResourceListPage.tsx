@@ -14,6 +14,7 @@ export function ResourceListPage({
   rowsOverride,
   emptyTitle,
   emptyMessage,
+  extraFilters = [],
 }: {
   title: string;
   endpoint: string;
@@ -24,24 +25,31 @@ export function ResourceListPage({
   rowsOverride?: Array<Record<string, unknown>>;
   emptyTitle?: string;
   emptyMessage?: string;
+  extraFilters?: Array<{ key: string; allLabel: string }>;
 }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
+  const [extra, setExtra] = useState<Record<string, string>>({});
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const pageSize = 20;
   const query = useQuery({
     queryKey: [endpoint],
     queryFn: () => api<{ rows: Array<Record<string, unknown>> }>(endpoint),
   });
   const flattened = useMemo(() => (rowsOverride || query.data?.rows || []).map((row) => flattenRow(row)), [query.data, rowsOverride]);
-  const statuses = useMemo(() => Array.from(new Set(flattened.map((row) => String(row.status || row.workflowStage || row.lifecycleStage || "")).filter(Boolean))), [flattened]);
+  const statuses = useMemo(() => Array.from(new Set(flattened.map((row) => String(row.clientStage || row.status || row.workflowStage || row.lifecycleStage || "")).filter(Boolean))), [flattened]);
+  const extraOptions = useMemo(() => Object.fromEntries(extraFilters.map((filter) => [
+    filter.key,
+    Array.from(new Set(flattened.map((row) => String(row[filter.key] || "")).filter(Boolean))),
+  ])), [extraFilters, flattened]);
   const filtered = useMemo(() => {
     return flattened.filter((row) => {
       const matchesQuery = !q || JSON.stringify(row).toLowerCase().includes(q.toLowerCase());
-      const rowStatus = String(row.status || row.workflowStage || row.lifecycleStage || "");
-      return matchesQuery && (!status || rowStatus === status);
+      const rowStatus = String(row.clientStage || row.status || row.workflowStage || row.lifecycleStage || "");
+      const matchesExtra = extraFilters.every((filter) => !extra[filter.key] || String(row[filter.key] || "") === extra[filter.key]);
+      return matchesQuery && (!status || rowStatus === status) && matchesExtra;
     });
-  }, [flattened, q, status]);
+  }, [flattened, q, status, extra, extraFilters]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const rows = filtered.slice((page - 1) * pageSize, page * pageSize);
 
@@ -52,7 +60,7 @@ export function ResourceListPage({
     <section>
       {nested ? <h2 className="mb-2 text-lg font-semibold">{title}</h2> : <PageHeader title={title} description={`${filtered.length} records in your workspace.`} />}
       {nested ? <p className="mb-4 text-sm text-[#475569]">{filtered.length} records in your workspace.</p> : null}
-      <div className="mb-4 flex flex-col gap-3 md:flex-row">
+      <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <Input value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} placeholder="Search" />
         {statuses.length > 0 ? (
           <Select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
@@ -60,9 +68,15 @@ export function ResourceListPage({
             {statuses.map((item) => <option key={item} value={item}>{item.replace(/_/g, " ")}</option>)}
           </Select>
         ) : null}
+        {extraFilters.map((filter) => (
+          <Select key={filter.key} value={extra[filter.key] || ""} onChange={(event) => { setExtra((current) => ({ ...current, [filter.key]: event.target.value })); setPage(1); }}>
+            <option value="">{filter.allLabel}</option>
+            {(extraOptions[filter.key] || []).map((item) => <option key={item} value={item}>{item.replace(/_/g, " ")}</option>)}
+          </Select>
+        ))}
       </div>
       {filtered.length === 0 ? (
-        flattened.length === 0 && !q && !status
+        flattened.length === 0 && !q && !status && extraFilters.every((filter) => !extra[filter.key])
           ? <EmptyState title={emptyTitle || `No ${title.toLowerCase()} found`} message={emptyMessage || "No matching records in your organization."} />
           : <EmptyState title={`No ${title.toLowerCase()} found`} message="No matching records in your organization." />
       ) : (
