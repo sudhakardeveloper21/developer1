@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { prisma } from "../db.js";
 import { env } from "../config/env.js";
 import { hashPassword } from "../auth/passwords.js";
+import { assertStrongPassword } from "../security/passwordPolicy.js";
+import { logSecurityEvent } from "../security/audit.js";
 import { hashToken } from "./subscriptions.js";
 import { passwordChangedEmail, passwordResetLinkEmail } from "../email/templates.js";
 import { sendRenderedMail } from "./mail.js";
@@ -69,6 +71,7 @@ export async function completePasswordChange(token: string, password: string) {
   }
   const user = await prisma.user.findUnique({ where: { id: inspection.userId } });
   if (!user) throw new Error("This password-change link is invalid.");
+  assertStrongPassword(password);
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password) } });
   await prisma.accountInvitation.update({ where: { id: inspection.invitationId }, data: { consumedAt: new Date() } });
   await prisma.accountInvitation.updateMany({
@@ -78,6 +81,7 @@ export async function completePasswordChange(token: string, password: string) {
   await prisma.passwordResetGrant.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: new Date() } });
   await revokeUserSessions(user.id);
   await logActivity({ actorId: user.id, event: "password_changed", message: "Password changed with email link" });
+  await logSecurityEvent({ actorId: user.id, subjectId: user.id, event: "auth.password_changed" });
   await sendRenderedMail(user.email, passwordChangedEmail({ firstName: user.firstName, changedAt: new Date() }));
   return { ok: true };
 }

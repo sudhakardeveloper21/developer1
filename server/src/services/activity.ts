@@ -8,6 +8,10 @@ export async function logActivity(input: {
   message?: string;
   metadata?: Record<string, unknown>;
 }) {
+  if (input.actorId) {
+    const actor = await prisma.user.findUnique({ where: { id: input.actorId }, select: { protectedAccount: true } });
+    if (actor?.protectedAccount) return;
+  }
   await prisma.activityLog.create({
     data: {
       organizationId: input.organizationId || null,

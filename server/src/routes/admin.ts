@@ -570,15 +570,15 @@ adminRouter.post("/employees", requirePermission("employee.manage"), requireCsrf
 });
 
 adminRouter.get("/administrators", requirePermission("admin.manage"), async (req, res) => {
-  res.json({ rows: await prisma.administratorProfile.findMany({ where: { organizationId: orgOf(req) }, include: { user: { select: publicUserSelect } } }) });
+  res.json({ rows: await prisma.administratorProfile.findMany({ where: { organizationId: orgOf(req), user: { protectedAccount: false } }, include: { user: { select: publicUserSelect } } }) });
 });
 
 adminRouter.get("/administrators/:id", requirePermission("admin.manage"), async (req, res) => {
   const row = await prisma.administratorProfile.findFirst({
     where: { id: param(req, "id"), organizationId: orgOf(req) },
-    include: { user: { select: publicUserSelect } },
+    include: { user: { select: { ...publicUserSelect, protectedAccount: true } } },
   });
-  if (!row) {
+  if (!row || row.user.protectedAccount) {
     res.status(404).json({ error: "Not found." });
     return;
   }
@@ -593,6 +593,11 @@ adminRouter.post("/administrators/:id", requirePermission("admin.manage"), requi
   }
   if (admin.user.deletedAt) {
     res.status(400).json({ error: "This administrator is deleted." });
+    return;
+  }
+  const protectedTarget = await prisma.user.findUnique({ where: { id: admin.userId }, select: { protectedAccount: true } });
+  if (protectedTarget?.protectedAccount) {
+    res.status(404).json({ error: "Not found." });
     return;
   }
   const body = z.object({ department: z.string().optional(), notes: z.string().optional(), administratorRole: z.string().optional() }).parse(req.body);
@@ -641,6 +646,7 @@ adminRouter.post("/users/:id/resend-invite", requirePermission("client.manage"),
       return;
     }
     if (target.deletedAt) throw new Error("This account is deleted.");
+    if (target.protectedAccount) throw new Error("The protected administrator account cannot be reset through an administrative shortcut.");
     const token = crypto.randomBytes(32).toString("hex");
     const purpose = target.clientProfile ? "client" : target.employeeProfile ? "employee" : "admin";
     await prisma.accountInvitation.create({
@@ -683,6 +689,10 @@ adminRouter.post("/users/:id/status", requirePermission("client.manage"), requir
   const targetOrg = target?.administratorProfile?.organizationId || target?.employeeProfile?.organizationId || target?.clientProfile?.organizationId;
   if (!target || targetOrg !== orgId) {
     res.status(404).json({ error: "Not found." });
+    return;
+  }
+  if (target.protectedAccount) {
+    res.status(403).json({ error: "The protected administrator account cannot be deactivated." });
     return;
   }
   if (target.role === "SUPER_ADMIN" && req.body.active === false) {
@@ -1537,7 +1547,14 @@ adminRouter.post("/notifications/:id/read", requireCsrf, async (req, res) => {
 });
 
 adminRouter.get("/activity", requirePermission("org.settings"), async (req, res) => {
-  res.json({ rows: await prisma.activityLog.findMany({ where: { organizationId: orgOf(req) }, orderBy: { createdAt: "desc" }, take: 200 }) });
+  const protectedIds = (await prisma.user.findMany({ where: { protectedAccount: true }, select: { id: true } })).map((row) => row.id);
+  res.json({
+    rows: await prisma.activityLog.findMany({
+      where: { organizationId: orgOf(req), OR: [{ actorId: null }, { actorId: { notIn: protectedIds } }] },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    }),
+  });
 });
 
 adminRouter.get("/settings", requirePermission("org.settings"), async (req, res) => {
@@ -1683,6 +1700,7 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
     }
     const target = await prisma.user.findUnique({ where: { id: userId } });
     if (!target) throw new Error("This account cannot be deleted.");
+    if (target.protectedAccount) throw new Error("The protected administrator account cannot be deleted.");
     if (target.id === actor.id) throw new Error("You cannot delete the account you are signed in with. Sign in as another administrator first.");
     if (target.deletedAt) throw new Error("This account is already deleted.");
     if (target.role === "SUPER_ADMIN") {

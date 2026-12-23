@@ -51,6 +51,8 @@ export function AppShell({ workspace, items, portal }: { workspace: string; item
       return;
     }
     if (session.data.portal !== portal) navigate(session.data.portal, { replace: true });
+    if (session.data.mfaEnrollmentRequired) navigate("/mfa/setup", { replace: true });
+    else if (session.data.role === "SUPER_ADMIN" && session.data.mfaVerified === false) navigate("/mfa", { replace: true });
   }, [session.isLoading, session.error, session.data, navigate, portal]);
 
   useEffect(() => {

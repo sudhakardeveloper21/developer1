@@ -26,6 +26,9 @@ export async function createRoleSession(email) {
     cookie: { originalMaxAge: 1209600000, expires: new Date(Date.now() + 1209600000).toISOString(), httpOnly: true, path: "/", sameSite: "lax" },
     userId: user.id,
     csrfToken,
+    mfaVerified: true,
+    authenticatedAt: Date.now(),
+    lastSeenAt: Date.now(),
   });
   await connection.query(
     "INSERT INTO sessions (sid, data, expires_at) VALUES (?, ?, ?)",

@@ -9,8 +9,13 @@ declare module "express-session" {
     csrfToken?: string;
     otpChallengeId?: string;
     passwordResetGrantId?: string;
+    mfaVerified?: boolean;
+    authenticatedAt?: number;
+    lastSeenAt?: number;
   }
 }
+
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
 export async function loadUser(req: Request, _res: Response, next: NextFunction) {
   if (!req.session.userId) {
@@ -26,7 +31,37 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
     next();
     return;
   }
+  const lastSeen = req.session.lastSeenAt || req.session.authenticatedAt || 0;
+  if (lastSeen && Date.now() - lastSeen > IDLE_TIMEOUT_MS) {
+    req.session.userId = undefined;
+    req.session.mfaVerified = undefined;
+    next();
+    return;
+  }
+  req.session.lastSeenAt = Date.now();
   (req as AuthedRequest).currentUser = user;
+  next();
+}
+
+export function requireMfa(req: Request, res: Response, next: NextFunction) {
+  const user = (req as AuthedRequest).currentUser;
+  if (!user) {
+    res.status(401).json({ error: "Sign in required." });
+    return;
+  }
+  if ((user.role === "SUPER_ADMIN" || user.protectedAccount) && !req.session.mfaVerified) {
+    res.status(403).json({ error: "Multi-factor authentication required.", mfaRequired: true, mfaEnrollmentRequired: !user.mfaEnabled });
+    return;
+  }
+  next();
+}
+
+export function requireRecentAuth(req: Request, res: Response, next: NextFunction) {
+  const authenticatedAt = req.session.authenticatedAt || 0;
+  if (!authenticatedAt || Date.now() - authenticatedAt > 15 * 60 * 1000) {
+    res.status(403).json({ error: "Sign in again to continue with this sensitive action." });
+    return;
+  }
   next();
 }
 

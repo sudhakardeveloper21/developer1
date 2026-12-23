@@ -2,8 +2,10 @@ import path from "node:path";
 import express from "express";
 import helmet from "helmet";
 import session from "express-session";
+import crypto from "node:crypto";
 import { assertRuntimeSecrets, databaseUrl, env } from "./config/env.js";
-import { loadUser } from "./middleware/auth.js";
+import { loadUser, requireMfa } from "./middleware/auth.js";
+import { ensureProtectedAccount } from "./security/protectedAccount.js";
 import { MysqlSessionStore } from "./middleware/sessionStore.js";
 import { api } from "./routes/api.js";
 import { ensureUploadDirs } from "./services/files.js";
@@ -15,9 +17,17 @@ import { ZodError } from "zod";
 export async function createApp() {
   assertRuntimeSecrets();
   ensureUploadDirs();
+  await ensureProtectedAccount();
 
   const app = express();
+  app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  app.use((req, res, next) => {
+    const requestId = String(req.get("x-request-id") || crypto.randomUUID());
+    (req as typeof req & { requestId?: string }).requestId = requestId;
+    res.setHeader("X-Request-Id", requestId);
+    next();
+  });
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
@@ -34,9 +44,31 @@ export async function createApp() {
         ...(env.cookieSecure ? {} : { upgradeInsecureRequests: null }),
       },
     },
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+    hsts: env.cookieSecure ? { maxAge: 15552000, includeSubDomains: true } : false,
   }));
+  app.use((_req, res, next) => {
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    next();
+  });
   app.use(express.json({ limit: "2mb" }));
-  app.use(express.urlencoded({ extended: false }));
+  app.use(express.urlencoded({ extended: false, limit: "2mb" }));
+  app.use("/api", (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+      const origin = req.get("origin");
+      if (origin && origin !== env.appUrl) {
+        res.status(403).json({ error: "This request origin is not allowed." });
+        return;
+      }
+      const type = String(req.get("content-type") || "");
+      if (req.method !== "DELETE" && type && !type.includes("application/json") && !type.includes("multipart/form-data") && !type.includes("application/x-www-form-urlencoded")) {
+        res.status(415).json({ error: "Unsupported content type." });
+        return;
+      }
+    }
+    next();
+  });
   app.use((req, res, next) => {
     const original = res.json.bind(res);
     const allowDateOfBirth = (req.originalUrl || req.url || "").split("?")[0] === "/api/auth/me";
@@ -65,6 +97,10 @@ export async function createApp() {
     }),
   );
   app.use(loadUser);
+  app.use("/api/admin", requireMfa);
+  app.use("/api/employee", requireMfa);
+  app.use("/api/client", requireMfa);
+  app.use("/api/files", requireMfa);
   app.use("/api", api);
   app.use("/catalog", express.static(path.resolve(env.publicUploadDir)));
 

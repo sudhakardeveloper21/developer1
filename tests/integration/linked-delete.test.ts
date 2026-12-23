@@ -15,6 +15,9 @@ async function superAdminSession() {
       cookie: { originalMaxAge: 1209600000, expires: new Date(Date.now() + 1209600000).toISOString(), httpOnly: true, path: "/", sameSite: "lax" },
       userId: admin.id,
       csrfToken,
+      mfaVerified: true,
+      authenticatedAt: Date.now(),
+      lastSeenAt: Date.now(),
     })}, ${new Date(Date.now() + 1209600000)})
   `;
   const signature = (await import("cookie-signature")) as { sign: (value: string, secret: string) => string };

@@ -18,6 +18,10 @@ import { dateOnlyToUtc, formatDateOnly, validateDateOfBirth } from "../services/
 import { organizationIdFor } from "../services/org.js";
 import { env } from "../config/env.js";
 import fs from "node:fs";
+import { assertStrongPassword } from "../security/passwordPolicy.js";
+import { logSecurityEvent } from "../security/audit.js";
+import { assertNotThrottled, clearAuthFailures, recordAuthFailure, throttleKeys } from "../security/throttle.js";
+import { consumeRecoveryCode, decryptSecret, encryptSecret, generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, otpauthUrl, verifyTotp } from "../security/mfa.js";
 
 export const authRouter = Router();
 const loginLimit = rateLimit({
@@ -53,6 +57,10 @@ authRouter.get("/me", async (req, res) => {
       organization: organization?.name || "",
       accountStatus: user.accountStatus,
       maskedEmail: maskEmail(user.email),
+      mfaEnabled: user.mfaEnabled,
+      mfaVerified: Boolean(req.session.mfaVerified || (user.role !== "SUPER_ADMIN" && !user.protectedAccount)),
+      mfaEnrollmentRequired: (user.role === "SUPER_ADMIN" || user.protectedAccount) && !user.mfaEnabled,
+      protectedAccount: user.protectedAccount,
     });
   } catch {
     res.status(401).json({ error: "Sign in required." });
@@ -68,30 +76,63 @@ function establishAuthenticatedSession(req: import("express").Request, userId: s
       }
       req.session.userId = userId;
       req.session.csrfToken = crypto.randomBytes(24).toString("hex");
+      req.session.authenticatedAt = Date.now();
+      req.session.lastSeenAt = Date.now();
+      req.session.mfaVerified = false;
       if (remember) req.session.cookie.maxAge = 1000 * 60 * 60 * 24 * 30;
       req.session.save((saveError) => (saveError ? reject(saveError) : resolve()));
     });
   });
 }
 
+function needsAdminMfa(user: { role: string; protectedAccount: boolean }) {
+  return user.role === "SUPER_ADMIN" || user.protectedAccount;
+}
+
+async function finishLogin(req: import("express").Request, user: { id: string; email: string; role: string; protectedAccount: boolean; mfaEnabled: boolean }, remember = false) {
+  await establishAuthenticatedSession(req, user.id, remember);
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  await logActivity({ actorId: user.id, event: "login", message: user.email });
+  await logSecurityEvent({ req, actorId: user.id, subjectId: user.id, event: "auth.login", metadata: { method: "password" } });
+  if (needsAdminMfa(user)) {
+    return {
+      portal: user.mfaEnabled ? "/mfa" : "/mfa/setup",
+      csrfToken: req.session.csrfToken,
+      mfaRequired: user.mfaEnabled,
+      mfaEnrollmentRequired: !user.mfaEnabled,
+    };
+  }
+  req.session.mfaVerified = true;
+  return { portal: portalForRole(user.role as "SUPER_ADMIN"), csrfToken: req.session.csrfToken };
+}
+
 authRouter.post("/login", loginLimit, requireCsrf, async (req, res) => {
   const body = z.object({ email: z.string().email(), password: z.string().min(1), remember: z.boolean().optional() }).parse(req.body);
+  const keys = throttleKeys("login", String(req.ip || ""), body.email);
+  try {
+    await assertNotThrottled(keys);
+  } catch (error) {
+    await logSecurityEvent({ req, event: "auth.login", outcome: "blocked", metadata: { reason: "throttled" } });
+    res.status(429).json({ error: error instanceof Error ? error.message : "Too many attempts. Try again later." });
+    return;
+  }
   const user = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
   if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
+    await recordAuthFailure(keys);
+    await logSecurityEvent({ req, subjectId: user?.id, event: "auth.login", outcome: "failure" });
     res.status(401).json({ error: "Invalid email or password." });
     return;
   }
   if (user.accountStatus !== "ACTIVE" || !user.isActive || user.deletedAt) {
+    await logSecurityEvent({ req, subjectId: user.id, event: "auth.login", outcome: "failure", metadata: { reason: "inactive" } });
     res.status(403).json({ error: "This account is not active." });
     return;
   }
   if (needsRehash(user.passwordHash)) {
     await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(body.password) } });
   }
-  await establishAuthenticatedSession(req, user.id, Boolean(body.remember));
-  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  await logActivity({ actorId: user.id, event: "login", message: user.email });
-  res.json({ portal: portalForRole(user.role), csrfToken: req.session.csrfToken });
+  await clearAuthFailures(keys);
+  res.json(await finishLogin(req, user, Boolean(body.remember)));
 });
 
 authRouter.post("/logout", requireCsrf, (req, res) => {
@@ -132,9 +173,8 @@ authRouter.post("/otp/verify", loginLimit, requireCsrf, async (req, res) => {
     const userId = await verifyOtp(req.session.otpChallengeId, body.code, "login", req.sessionID);
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user || user.accountStatus !== "ACTIVE" || user.deletedAt) throw new Error("This account is not active.");
-    await establishAuthenticatedSession(req, user.id);
-    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-    res.json({ portal: portalForRole(user.role), csrfToken: req.session.csrfToken });
+    await clearAuthFailures(throttleKeys("otp", String(req.ip || ""), user.email));
+    res.json(await finishLogin(req, user));
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Verification failed." });
   }
@@ -180,7 +220,8 @@ authRouter.post("/password/verify", loginLimit, requireCsrf, async (req, res) =>
 
 authRouter.post("/password/reset", loginLimit, requireCsrf, async (req, res) => {
   try {
-    const body = z.object({ password: z.string().min(8) }).parse(req.body);
+    const body = z.object({ password: z.string().min(12) }).parse(req.body);
+    assertStrongPassword(body.password);
     const grantId = req.session.passwordResetGrantId;
     if (!grantId) throw new Error("Password reset is not authorized.");
     const grant = await prisma.passwordResetGrant.findUnique({ where: { id: grantId } });
@@ -201,7 +242,8 @@ authRouter.post("/password/reset", loginLimit, requireCsrf, async (req, res) => 
 });
 
 authRouter.post("/activate", loginLimit, requireCsrf, async (req, res) => {
-  const body = z.object({ token: z.string().min(20), password: z.string().min(8) }).parse(req.body);
+  const body = z.object({ token: z.string().min(20), password: z.string().min(12) }).parse(req.body);
+  assertStrongPassword(body.password);
   const invitation = await prisma.accountInvitation.findUnique({ where: { tokenHash: hashToken(body.token) } });
   if (!invitation || invitation.consumedAt || invitation.expiresAt < new Date()) {
     res.status(400).json({ error: "This activation link is invalid or expired." });
@@ -345,7 +387,8 @@ authRouter.get("/password/change-link/:token", async (req, res) => {
 
 authRouter.post("/password/change-link", requireCsrf, passwordChangeLimit, async (req, res) => {
   try {
-    const body = z.object({ token: z.string().min(20), password: z.string().min(8) }).parse(req.body);
+    const body = z.object({ token: z.string().min(20), password: z.string().min(12) }).parse(req.body);
+    assertStrongPassword(body.password);
     await completePasswordChange(body.token, body.password);
     req.session.destroy(() => undefined);
     res.json({ ok: true });
@@ -356,4 +399,93 @@ authRouter.post("/password/change-link", requireCsrf, passwordChangeLimit, async
 
 authRouter.post("/password/change", requireAuth, requireCsrf, async (_req, res) => {
   res.status(400).json({ error: "Password changes now require a secure email link from account settings." });
+});
+
+authRouter.post("/mfa/setup", requireAuth, requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  if (user.role !== "SUPER_ADMIN" && !user.protectedAccount) {
+    res.status(403).json({ error: "Multi-factor authentication is required for administrator accounts." });
+    return;
+  }
+  const secret = generateTotpSecret();
+  await prisma.user.update({ where: { id: user.id }, data: { mfaSecret: encryptSecret(secret), mfaEnabled: false, mfaConfirmedAt: null } });
+  await logSecurityEvent({ req, actorId: user.id, subjectId: user.id, event: "mfa.setup_started" });
+  res.json({ secret, otpauthUrl: otpauthUrl(user.email, secret) });
+});
+
+authRouter.post("/mfa/confirm", requireAuth, requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const body = z.object({ code: z.string().min(6) }).parse(req.body);
+    if (!user.mfaSecret) throw new Error("Start multi-factor setup first.");
+    if (!verifyTotp(decryptSecret(user.mfaSecret), body.code)) throw new Error("Invalid verification code.");
+    const recoveryCodes = generateRecoveryCodes();
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: user.id }, data: { mfaEnabled: true, mfaConfirmedAt: new Date() } }),
+      prisma.mfaRecoveryCode.deleteMany({ where: { userId: user.id } }),
+      prisma.mfaRecoveryCode.createMany({ data: recoveryCodes.map((code) => ({ userId: user.id, codeHash: hashRecoveryCode(code) })) }),
+    ]);
+    req.session.mfaVerified = true;
+    req.session.authenticatedAt = Date.now();
+    await logSecurityEvent({ req, actorId: user.id, subjectId: user.id, event: "mfa.enabled" });
+    res.json({ ok: true, recoveryCodes, portal: portalForRole(user.role), csrfToken: req.session.csrfToken });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Verification failed." });
+  }
+});
+
+authRouter.post("/mfa/verify", requireAuth, requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    const body = z.object({ code: z.string().min(6) }).parse(req.body);
+    const keys = throttleKeys("mfa", String(req.ip || ""), user.email);
+    await assertNotThrottled(keys);
+    const totpOk = Boolean(user.mfaSecret && verifyTotp(decryptSecret(user.mfaSecret), body.code));
+    const recoveryOk = totpOk ? false : await consumeRecoveryCode(user.id, body.code);
+    if (!totpOk && !recoveryOk) {
+      await recordAuthFailure(keys);
+      await logSecurityEvent({ req, actorId: user.id, subjectId: user.id, event: "mfa.verify", outcome: "failure" });
+      throw new Error("Invalid verification code.");
+    }
+    await clearAuthFailures(keys);
+    req.session.mfaVerified = true;
+    req.session.authenticatedAt = Date.now();
+    await logSecurityEvent({ req, actorId: user.id, subjectId: user.id, event: recoveryOk ? "mfa.recovery_used" : "mfa.verify" });
+    res.json({ portal: portalForRole(user.role), csrfToken: req.session.csrfToken });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Verification failed." });
+  }
+});
+
+authRouter.get("/sessions", requireAuth, async (req, res) => {
+  const user = currentUser(req);
+  const rows = await prisma.session.findMany();
+  const sessions = rows.flatMap((row) => {
+    try {
+      const data = JSON.parse(row.data) as { userId?: string };
+      if (data.userId !== user.id) return [];
+      return [{ id: row.sid.slice(0, 8), current: row.sid === req.sessionID, expiresAt: row.expiresAt }];
+    } catch {
+      return [];
+    }
+  });
+  res.json({ rows: sessions });
+});
+
+authRouter.post("/sessions/revoke", requireAuth, requireCsrf, async (req, res) => {
+  const user = currentUser(req);
+  const body = z.object({ id: z.string().min(4) }).parse(req.body);
+  const rows = await prisma.session.findMany();
+  for (const row of rows) {
+    try {
+      const data = JSON.parse(row.data) as { userId?: string };
+      if (data.userId === user.id && row.sid.startsWith(body.id) && row.sid !== req.sessionID) {
+        await prisma.session.delete({ where: { sid: row.sid } });
+      }
+    } catch {
+      // Ignore malformed session rows.
+    }
+  }
+  await logSecurityEvent({ req, actorId: user.id, subjectId: user.id, event: "session.revoked" });
+  res.json({ ok: true });
 });

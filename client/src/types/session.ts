@@ -14,4 +14,8 @@ export type SessionUser = {
   organization?: string;
   accountStatus?: string;
   maskedEmail?: string;
+  mfaEnabled?: boolean;
+  mfaVerified?: boolean;
+  mfaEnrollmentRequired?: boolean;
+  protectedAccount?: boolean;
 };

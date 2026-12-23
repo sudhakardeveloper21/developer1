@@ -68,6 +68,10 @@ model User {
   isActive      Boolean       @default(true) @map("is_active")
   deletedAt     DateTime?     @map("deleted_at")
   lastLoginAt   DateTime?     @map("last_login_at")
+  protectedAccount Boolean    @default(false) @map("protected_account")
+  mfaEnabled    Boolean       @default(false) @map("mfa_enabled")
+  mfaSecret     String?       @map("mfa_secret") @db.Text
+  mfaConfirmedAt DateTime?    @map("mfa_confirmed_at")
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
@@ -79,6 +83,7 @@ model User {
   otpChallenges        OtpChallenge[]
   notifications        InAppNotification[]
   comments             TaskComment[]
+  mfaRecoveryCodes     MfaRecoveryCode[]
 
   @@index([role, accountStatus])
   @@map("users")
@@ -791,4 +796,42 @@ model Session {
   expiresAt DateTime @map("expires_at")
 
   @@map("sessions")
+}
+
+model MfaRecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("mfa_recovery_codes")
+}
+
+model SecurityAuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?  @map("actor_id")
+  subjectId  String?  @map("subject_id")
+  event      String
+  outcome    String   @default("success")
+  ipAddress  String   @default("") @map("ip_address")
+  userAgent  String   @default("") @map("user_agent")
+  requestId  String   @default("") @map("request_id")
+  metadata   Json
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([event])
+  @@map("security_audit_logs")
+}
+
+model AuthThrottle {
+  id          String    @id
+  failures    Int       @default(0)
+  lockedUntil DateTime? @map("locked_until")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("auth_throttles")
 }

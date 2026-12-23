@@ -19,6 +19,8 @@ filesRouter.get("/:id", requireAuth, async (req, res) => {
     res.status(404).json({ error: "File not found." });
     return;
   }
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.download(filePath, attachment.originalFilename);
 });
 
@@ -51,6 +53,10 @@ filesRouter.get("/profile/:userId", requireAuth, async (req, res) => {
     return;
   }
   const sameOrg = user.administratorProfile?.organizationId && target.clientProfile?.organizationId === user.administratorProfile.organizationId;
+  if (target.protectedAccount && user.id !== target.id) {
+    res.status(404).json({ error: "File not found." });
+    return;
+  }
   if (user.id !== target.id && user.role !== "SUPER_ADMIN" && !user.employeeProfile && !sameOrg) {
     res.status(404).json({ error: "File not found." });
     return;

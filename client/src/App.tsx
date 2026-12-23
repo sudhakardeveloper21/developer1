@@ -9,6 +9,8 @@ import { RequestReceivedPage } from "./pages/public/RequestReceivedPage";
 import { PackagePublicPage, ServicesPage } from "./pages/public/CatalogPages";
 import { ContactPage, PrivacyPage, RefundPolicyPage, TermsPage } from "./pages/public/LegalPages";
 import { LoginPage } from "./pages/auth/LoginPage";
+import { MfaSetupPage, MfaVerifyPage } from "./pages/auth/MfaPages";
+import { AdminSecurityPage } from "./pages/admin/AdminSecurityPage";
 import { OtpLoginPage } from "./pages/auth/OtpLoginPage";
 import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/auth/ResetPasswordPage";
@@ -59,6 +61,8 @@ export function App() {
       <Route path="/refund-policy" element={<RefundPolicyPage />} />
       <Route path="/contact" element={<ContactPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/mfa" element={<MfaVerifyPage />} />
+      <Route path="/mfa/setup" element={<MfaSetupPage />} />
       <Route path="/login/otp" element={<OtpLoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -94,6 +98,7 @@ export function App() {
         <Route path="notifications" element={<NotificationsPage endpoint="/api/admin/notifications" readAllEndpoint="/api/admin/notifications/read-all" />} />
         <Route path="activity" element={<ResourceListPage title="Activity Logs" endpoint="/api/admin/activity" idKey="id" columns={[{ key: "event", label: "Action" }, { key: "message", label: "Target" }, { key: "createdAt", label: "Timestamp" }]} />} />
         <Route path="settings" element={<AdminSettingsPage />} />
+        <Route path="security" element={<AdminSecurityPage />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>
 
