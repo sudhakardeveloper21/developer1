@@ -220,7 +220,7 @@ authRouter.post("/password/verify", loginLimit, requireCsrf, async (req, res) =>
 
 authRouter.post("/password/reset", loginLimit, requireCsrf, async (req, res) => {
   try {
-    const body = z.object({ password: z.string().min(12) }).parse(req.body);
+    const body = z.object({ password: z.string().min(1) }).parse(req.body);
     assertStrongPassword(body.password);
     const grantId = req.session.passwordResetGrantId;
     if (!grantId) throw new Error("Password reset is not authorized.");
@@ -237,12 +237,13 @@ authRouter.post("/password/reset", loginLimit, requireCsrf, async (req, res) => 
     if (user) await sendRenderedMail(user.email, passwordChangedEmail({ firstName: user.firstName, changedAt: new Date() }));
     res.json({ ok: true });
   } catch (error) {
-    res.status(400).json({ error: error instanceof Error ? error.message : "Reset failed." });
+    res.status(400).json({ error: error instanceof z.ZodError ? "Check the submitted fields and try again." : error instanceof Error ? error.message : "Reset failed." });
   }
 });
 
 authRouter.post("/activate", loginLimit, requireCsrf, async (req, res) => {
-  const body = z.object({ token: z.string().min(20), password: z.string().min(12) }).parse(req.body);
+  try {
+  const body = z.object({ token: z.string().min(20), password: z.string().min(1) }).parse(req.body);
   assertStrongPassword(body.password);
   const invitation = await prisma.accountInvitation.findUnique({ where: { tokenHash: hashToken(body.token) } });
   if (!invitation || invitation.consumedAt || invitation.expiresAt < new Date()) {
@@ -275,6 +276,9 @@ authRouter.post("/activate", loginLimit, requireCsrf, async (req, res) => {
     }));
   }
   res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error && !(error instanceof z.ZodError) ? error.message : "Check the submitted fields and try again." });
+  }
 });
 
 authRouter.post("/profile", requireAuth, requireCsrf, async (req, res) => {
@@ -387,13 +391,13 @@ authRouter.get("/password/change-link/:token", async (req, res) => {
 
 authRouter.post("/password/change-link", requireCsrf, passwordChangeLimit, async (req, res) => {
   try {
-    const body = z.object({ token: z.string().min(20), password: z.string().min(12) }).parse(req.body);
+    const body = z.object({ token: z.string().min(20), password: z.string().min(1) }).parse(req.body);
     assertStrongPassword(body.password);
     await completePasswordChange(body.token, body.password);
     req.session.destroy(() => undefined);
     res.json({ ok: true });
   } catch (error) {
-    res.status(400).json({ error: error instanceof Error ? error.message : "Password change failed." });
+    res.status(400).json({ error: error instanceof z.ZodError ? "Check the submitted fields and try again." : error instanceof Error ? error.message : "Password change failed." });
   }
 });
 
