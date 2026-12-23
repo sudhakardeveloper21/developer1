@@ -1682,8 +1682,15 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
       throw new Error("Unknown module.");
     }
     const target = await prisma.user.findUnique({ where: { id: userId } });
-    if (!target || target.id === actor.id || target.role === "SUPER_ADMIN") throw new Error("This account cannot be deleted.");
+    if (!target) throw new Error("This account cannot be deleted.");
+    if (target.id === actor.id) throw new Error("You cannot delete the account you are signed in with. Sign in as another administrator first.");
     if (target.deletedAt) throw new Error("This account is already deleted.");
+    if (target.role === "SUPER_ADMIN") {
+      const remainingAdmins = await prisma.administratorProfile.count({
+        where: { organizationId, userId: { not: target.id }, user: { role: "SUPER_ADMIN", deletedAt: null } },
+      });
+      if (remainingAdmins < 1) throw new Error("Keep at least one administrator.");
+    }
     const related = await Promise.all([
       prisma.taskComment.count({ where: { authorId: target.id } }),
       prisma.attachment.count({ where: { OR: [{ uploadedById: target.id }, { ownerUserId: target.id }] } }),
