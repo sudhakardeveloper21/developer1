@@ -1767,6 +1767,53 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
   }
 });
 
+adminRouter.post("/records/employees/:id/remove", requirePermission("admin.manage"), requireCsrf, async (req, res) => {
+  try {
+    const actor = currentUser(req);
+    if (actor.role !== "SUPER_ADMIN") {
+      res.status(403).json({ error: "Only Super Admin can remove accounts." });
+      return;
+    }
+    const employee = await prisma.employeeProfile.findFirst({
+      where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+      include: { user: true },
+    });
+    if (!employee) throw new Error("Record not found.");
+    if (employee.user.protectedAccount) throw new Error("The protected administrator account cannot be deleted.");
+    if (employee.employmentStatus !== "deleted" && !employee.user.deletedAt) {
+      throw new Error("Delete this account before removing it.");
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.timeLog.deleteMany({ where: { employeeId: employee.id } });
+      await tx.creditLog.updateMany({ where: { employeeId: employee.id }, data: { employeeId: null } });
+      await tx.task.updateMany({ where: { assignedEmployeeId: employee.id }, data: { assignedEmployeeId: null } });
+      await tx.order.updateMany({ where: { assignedProducerId: employee.id }, data: { assignedProducerId: null } });
+      await tx.order.updateMany({ where: { assignedAccountManagerId: employee.id }, data: { assignedAccountManagerId: null } });
+      await tx.clientProfile.updateMany({ where: { assignedAccountManagerId: employee.id }, data: { assignedAccountManagerId: null } });
+      await tx.subscription.updateMany({ where: { accountManagerId: employee.id }, data: { accountManagerId: null } });
+      await tx.employeeProfile.updateMany({ where: { reportingManagerId: employee.id }, data: { reportingManagerId: null } });
+      await tx.employeeProfile.delete({ where: { id: employee.id } });
+      const [comments, administrator, client] = await Promise.all([
+        tx.taskComment.count({ where: { authorId: employee.userId } }),
+        tx.administratorProfile.count({ where: { userId: employee.userId } }),
+        tx.clientProfile.count({ where: { userId: employee.userId } }),
+      ]);
+      if (!comments && !administrator && !client) {
+        await tx.accountInvitation.deleteMany({ where: { userId: employee.userId } });
+        await tx.passwordResetGrant.deleteMany({ where: { userId: employee.userId } });
+        await tx.otpChallenge.deleteMany({ where: { userId: employee.userId } });
+        await tx.inAppNotification.deleteMany({ where: { recipientId: employee.userId } });
+        await tx.mfaRecoveryCode.deleteMany({ where: { userId: employee.userId } });
+        await tx.user.delete({ where: { id: employee.userId } });
+      }
+    });
+    await logActivity({ organizationId: orgOf(req), actorId: actor.id, event: "user_status_changed", message: `Employee removed: ${employee.publicId}`, metadata: { module: "employees", recordId: employee.publicId, removed: true } });
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Remove failed." });
+  }
+});
+
 adminRouter.post("/deliverables/:id/release", requirePermission("order.manage"), requireCsrf, async (req, res) => {
   const row = await prisma.deliverable.findFirst({ where: { publicId: param(req, "id"), order: { organizationId: orgOf(req) } }, include: { order: { include: { client: { include: { user: { select: publicUserSelect } } } } } } });
   if (!row) {

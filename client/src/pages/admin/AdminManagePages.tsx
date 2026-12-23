@@ -316,14 +316,16 @@ function AdminEmployeeRecords() {
             const pending = !deleted && row.user?.accountStatus === "PENDING";
             return (
               <li key={row.publicId}>
-                <Link to={`${workspaceBase()}/employees/${row.publicId}`} className="flex items-center gap-3 rounded-xl border border-[#E1DFE2] bg-white p-4">
-                  <EmployeeAvatar name={name} src={!deleted && row.user?.profileImage ? `/api/files/profile/${row.user.id}` : ""} />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">{name}</p>
-                    <p className="text-sm text-[#5B6778]">{row.publicId} · {row.assignedDepartment?.name || row.department || "No department"} · {row.assignedJobRole?.name || row.designation || "No designation"}</p>
-                  </div>
-                  <StatusBadge value={deleted ? "deleted" : pending ? "Pending Activation" : row.user?.accountStatus || "active"} />
-                </Link>
+                <div className="flex items-center gap-3 rounded-xl border border-[#E1DFE2] bg-white p-4">
+                  <Link to={`${workspaceBase()}/employees/${row.publicId}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <EmployeeAvatar name={name} src={!deleted && row.user?.profileImage ? `/api/files/profile/${row.user.id}` : ""} />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{name}</p>
+                      <p className="text-sm text-[#5B6778]">{row.publicId} · {row.assignedDepartment?.name || row.department || "No department"} · {row.assignedJobRole?.name || row.designation || "No designation"}</p>
+                    </div>
+                  </Link>
+                  {deleted ? <AdminEmployeeRemoveButton id={row.publicId} /> : <StatusBadge value={pending ? "Pending Activation" : row.user?.accountStatus || "active"} />}
+                </div>
               </li>
             );
           })}
@@ -364,7 +366,7 @@ export function AdminEmployeeDetailPage() {
       <PageHeader title={deleted ? "Deleted" : row.user ? `${row.user.firstName} ${row.user.lastName}` : row.publicId} description={deleted ? "Deleted" : row.user?.email || row.publicId} actions={deleted ? <StatusBadge value="deleted" /> : <Button onClick={() => { setDepartmentId(row.departmentId || ""); setJobRoleId(row.jobRoleId || ""); setOpen(true); }}>Edit employee</Button>} />
       <Message text={message} />
       <p className="text-sm text-[#475569]">{row.assignedJobRole?.name || row.designation || "No job role"} · {row.assignedDepartment?.name || row.department || "No department"}</p>
-      {deleted ? null : <div className="mt-4"><AdminEmployeeDeleteButton id={id || ""} onMessage={setMessage} /></div>}
+      {deleted ? <div className="mt-4"><AdminEmployeeRemoveButton id={id || ""} redirect /></div> : <div className="mt-4"><AdminEmployeeDeleteButton id={id || ""} onMessage={setMessage} /></div>}
       <FormModal open={open} title="Edit employee" onClose={() => setOpen(false)} onSubmit={save} submitLabel="Save employee">
         <Field label="Department">
           <Select name="departmentId" value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setJobRoleId(""); }}>
@@ -397,6 +399,31 @@ export function AdminEmployeeDeleteButton({ id, onMessage }: { id: string; onMes
         onMessage(error instanceof Error ? error.message : "Delete failed.");
       }
     }}>Delete account</Button>
+  );
+}
+
+export function AdminEmployeeRemoveButton({ id, redirect = false }: { id: string; redirect?: boolean }) {
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (session.data?.role !== "SUPER_ADMIN") return <StatusBadge value="deleted" />;
+  return (
+    <Button type="button" variant="danger" disabled={busy} onClick={async () => {
+      if (!window.confirm("Remove this deleted employee permanently?")) return;
+      setBusy(true);
+      try {
+        await api(`/api/admin/records/employees/${id}/remove`, { method: "POST", body: "{}" });
+        toast("Employee removed.");
+        await queryClient.invalidateQueries({ queryKey: ["/api/admin/employees"] });
+        await queryClient.invalidateQueries({ queryKey: ["employee", id] });
+        if (redirect) window.location.href = `${workspaceBase()}/employees`;
+      } catch (error) {
+        toast(error instanceof Error ? error.message : "Remove failed.", "error");
+      } finally {
+        setBusy(false);
+      }
+    }}>{busy ? "Removing..." : "Remove"}</Button>
   );
 }
 
