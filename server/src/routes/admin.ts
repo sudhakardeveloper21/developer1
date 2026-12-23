@@ -1111,7 +1111,7 @@ adminRouter.post("/services/:id", requirePermission("service.manage"), requireCs
 
 adminRouter.get("/packages", requirePermission("service.manage"), async (_req, res) => {
   const rows = await prisma.package.findMany({
-    include: { service: true, deliverables: true, orderTemplates: { orderBy: { sortOrder: "asc" } }, _count: { select: { orders: true } } },
+    include: { service: true, deliverables: true, orderTemplates: { orderBy: { sortOrder: "asc" } }, _count: { select: { orders: true, subscriptions: true, applications: true, includedInBundles: true } } },
     orderBy: { sortOrder: "asc" },
   });
   res.json({ rows });
@@ -1120,7 +1120,7 @@ adminRouter.get("/packages", requirePermission("service.manage"), async (_req, r
 adminRouter.get("/packages/:id", requirePermission("service.manage"), async (req, res) => {
   const row = await prisma.package.findFirst({
     where: { slug: param(req, "id") },
-    include: { service: true, deliverables: true, bundleComponents: true, orderTemplates: { orderBy: { sortOrder: "asc" } }, _count: { select: { orders: true } } },
+    include: { service: true, deliverables: true, bundleComponents: true, orderTemplates: { orderBy: { sortOrder: "asc" } }, _count: { select: { orders: true, subscriptions: true, applications: true, includedInBundles: true } } },
   });
   if (!row) {
     res.status(404).json({ error: "Not found." });
@@ -1147,44 +1147,54 @@ adminRouter.post("/packages", requirePermission("service.manage"), requireCsrf, 
 });
 
 adminRouter.post("/packages/:id", requirePermission("service.manage"), requireCsrf, async (req, res) => {
-  const user = currentUser(req);
-  if (user.role !== "SUPER_ADMIN" && !user.employeeProfile) {
-    res.status(403).json({ error: "Only an administrator or employee can edit packages." });
-    return;
+  try {
+    const user = currentUser(req);
+    if (user.role !== "SUPER_ADMIN" && !user.employeeProfile) {
+      res.status(403).json({ error: "Only an administrator or employee can edit packages." });
+      return;
+    }
+    const pkg = await prisma.package.findFirst({ where: { slug: param(req, "id") } });
+    if (!pkg) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    const body = z.object({
+      name: z.string().optional(),
+      description: z.string().optional(),
+      shortDescription: z.string().optional(),
+      basePrice: z.coerce.number().min(0).optional(),
+      promotionalPrice: z.coerce.number().min(0).nullable().optional(),
+      gstRate: z.coerce.number().min(0).optional(),
+      publicationStatus: z.string().optional(),
+      homepageVisible: z.boolean().optional(),
+      featured: z.boolean().optional(),
+      sortOrder: z.number().optional(),
+      turnaroundDays: z.number().optional(),
+      revisionsIncluded: z.number().optional(),
+      aiCreditBudget: z.number().optional(),
+      taskAllowance: z.number().optional(),
+      orderAllowance: z.number().optional(),
+      subscriptionMonths: z.number().optional(),
+      badge: z.string().optional(),
+      ctaText: z.string().optional(),
+      deliverables: z.array(z.string()).optional(),
+    }).parse(req.body);
+    const { deliverables, promotionalPrice, ...fields } = body;
+    const updated = await prisma.package.update({
+      where: { id: pkg.id },
+      data: {
+        ...fields,
+        ...(promotionalPrice !== undefined ? { promotionalPrice: promotionalPrice && promotionalPrice > 0 ? promotionalPrice : null } : {}),
+      },
+    });
+    if (deliverables) {
+      await prisma.packageDeliverable.deleteMany({ where: { packageId: pkg.id } });
+      await prisma.packageDeliverable.createMany({ data: deliverables.map((text, index) => ({ packageId: pkg.id, text, sortOrder: index })) });
+    }
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
   }
-  const pkg = await prisma.package.findFirst({ where: { slug: param(req, "id") } });
-  if (!pkg) {
-    res.status(404).json({ error: "Not found." });
-    return;
-  }
-  const body = z.object({
-    name: z.string().optional(),
-    description: z.string().optional(),
-    shortDescription: z.string().optional(),
-    basePrice: z.number().optional(),
-    promotionalPrice: z.number().nullable().optional(),
-    gstRate: z.number().optional(),
-    publicationStatus: z.string().optional(),
-    homepageVisible: z.boolean().optional(),
-    featured: z.boolean().optional(),
-    sortOrder: z.number().optional(),
-    turnaroundDays: z.number().optional(),
-    revisionsIncluded: z.number().optional(),
-    aiCreditBudget: z.number().optional(),
-    taskAllowance: z.number().optional(),
-    orderAllowance: z.number().optional(),
-    subscriptionMonths: z.number().optional(),
-    badge: z.string().optional(),
-    ctaText: z.string().optional(),
-    deliverables: z.array(z.string()).optional(),
-  }).parse(req.body);
-  const { deliverables, ...fields } = body;
-  const updated = await prisma.package.update({ where: { id: pkg.id }, data: fields });
-  if (deliverables) {
-    await prisma.packageDeliverable.deleteMany({ where: { packageId: pkg.id } });
-    await prisma.packageDeliverable.createMany({ data: deliverables.map((text, index) => ({ packageId: pkg.id, text, sortOrder: index })) });
-  }
-  res.json(updated);
 });
 
 adminRouter.post("/packages/:id/duplicate", requirePermission("service.manage"), requireCsrf, async (req, res) => {
@@ -1327,6 +1337,42 @@ adminRouter.post("/packages/:id/archive", requirePermission("service.manage"), r
       ? { archivedAt: null, publicationStatus: "draft", status: "inactive", homepageVisible: false }
       : { archivedAt: new Date(), publicationStatus: "archived", status: "inactive", homepageVisible: false },
   }));
+});
+
+adminRouter.post("/packages/:id/delete", requirePermission("service.manage"), requireCsrf, async (req, res) => {
+  try {
+    const actor = currentUser(req);
+    if (actor.role !== "SUPER_ADMIN") {
+      res.status(403).json({ error: "Only an administrator can delete packages." });
+      return;
+    }
+    const pkg = await prisma.package.findFirst({
+      where: { slug: param(req, "id") },
+      include: { _count: { select: { orders: true, subscriptions: true, applications: true, includedInBundles: true } } },
+    });
+    if (!pkg) {
+      res.status(404).json({ error: "Not found." });
+      return;
+    }
+    if (pkg._count.orders || pkg._count.subscriptions || pkg._count.applications) {
+      res.status(409).json({ error: "This package is linked to client requests, subscriptions, or orders. Archive it to hide it from the catalogue." });
+      return;
+    }
+    if (pkg._count.includedInBundles) {
+      res.status(409).json({ error: "This package is included in a bundle. Remove it from the bundle before deleting it." });
+      return;
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.bundleComponent.deleteMany({ where: { bundleId: pkg.id } });
+      await tx.packageDeliverable.deleteMany({ where: { packageId: pkg.id } });
+      await tx.packageOrderTemplate.deleteMany({ where: { packageId: pkg.id } });
+      await tx.package.delete({ where: { id: pkg.id } });
+    });
+    await logActivity({ organizationId: orgOf(req), actorId: actor.id, event: "package_deleted", message: `Package deleted: ${pkg.slug}`, metadata: { module: "packages", recordId: pkg.slug } });
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Delete failed." });
+  }
 });
 
 adminRouter.get("/payments", requirePermission("order.manage"), async (req, res) => {

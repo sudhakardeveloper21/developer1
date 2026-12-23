@@ -1,3 +1,4 @@
+import { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { formatINR } from "../lib/format";
 import { StatusBadge } from "./ui";
@@ -6,6 +7,7 @@ export function PackageCard({
   pkg,
   href,
   showPrice = false,
+  actions,
 }: {
   pkg: {
     slug: string;
@@ -26,6 +28,7 @@ export function PackageCard({
   };
   href: string;
   showPrice?: boolean;
+  actions?: ReactNode;
 }) {
   const deliverables = (pkg.deliverables || []).map((item) => (typeof item === "string" ? item : item.text));
   return (
@@ -44,7 +47,10 @@ export function PackageCard({
       </ul>
       <div className="mt-4 flex items-center justify-between gap-3">
         <StatusBadge value={pkg.publicationStatus || pkg.status} />
-        <Link className="text-sm font-medium text-[#163C6D]" to={href}>Open package</Link>
+        <div className="flex items-center gap-3">
+          {actions}
+          <Link className="text-sm font-medium text-[#163C6D]" to={href}>Open package</Link>
+        </div>
       </div>
     </article>
   );

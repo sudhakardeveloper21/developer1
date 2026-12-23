@@ -1,7 +1,8 @@
 import { FormEvent, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api";
+import { workspaceBase } from "../../utils/workspace";
 import { Button, Card, CurrencyInput, ErrorState, Field, Input, LoadingState, PageHeader, Select, StatusBadge, Textarea } from "../../components/ui";
 import { FormModal } from "../../components/FormModal";
 import { formatINR } from "../../lib/format";
@@ -9,6 +10,7 @@ import { useToast } from "../../components/Toast";
 
 export function PackageDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -28,6 +30,7 @@ export function PackageDetailPage() {
         name: form.get("name"),
         description: form.get("description"),
         basePrice: Number(form.get("basePrice")),
+        promotionalPrice: Number(form.get("promotionalPrice") || 0),
         gstRate: Number(form.get("gstRate")),
         publicationStatus: form.get("publicationStatus"),
         homepageVisible: form.get("homepageVisible") === "on",
@@ -72,12 +75,23 @@ export function PackageDetailPage() {
           <StatusBadge value={row.billingType} />
         </div>
         <p className="mt-3 text-sm text-[#5B6778]">{row.description}</p>
-        <p className="mt-3 text-sm tabular">{formatINR(row.basePrice)} · GST {Number(row.gstRate || 0)}%</p>
+        <p className="mt-3 text-sm tabular">{formatINR(row.basePrice)} · GST {Number(row.gstRate || 0)}%{Number(row.promotionalPrice || 0) > 0 ? ` · Promo ${formatINR(row.promotionalPrice)}` : ""}</p>
+        <p className="mt-1 text-sm text-[#5B6778]">Admin can change this price. The public website still hides package prices.</p>
         <p className="mt-2 text-sm text-[#5B6778]">{row._count?.orders || 0} client orders generated from this package</p>
         <ul className="mt-3 space-y-1 text-sm text-[#5B6778]">{(row.deliverables || []).map((line: any) => <li key={line.id || line.text}>{line.text}</li>)}</ul>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button type="button" variant="secondary" onClick={async () => { await api(`/api/admin/packages/${id}/duplicate`, { method: "POST", body: "{}" }); toast("Unpublished copy created."); }}>Duplicate as unpublished</Button>
-          <Button type="button" variant="secondary" onClick={async () => { await api(`/api/admin/packages/${id}/archive`, { method: "POST", body: JSON.stringify({ restore: Boolean(row.archivedAt) }) }); toast("Package archive state updated."); }}>{row.archivedAt ? "Restore" : "Archive"}</Button>
+          <Button type="button" variant="secondary" onClick={async () => { await api(`/api/admin/packages/${id}/archive`, { method: "POST", body: JSON.stringify({ restore: Boolean(row.archivedAt) }) }); toast("Package archive state updated."); await queryClient.invalidateQueries({ queryKey: ["package", id] }); }}>{row.archivedAt ? "Restore" : "Archive"}</Button>
+          <Button type="button" variant="danger" onClick={async () => {
+            if (!window.confirm(`Delete ${row.name} permanently?`)) return;
+            try {
+              await api(`/api/admin/packages/${id}/delete`, { method: "POST", body: "{}" });
+              toast("Package deleted.");
+              navigate(`${workspaceBase()}/packages`);
+            } catch (error) {
+              toast(error instanceof Error ? error.message : "Delete failed.", "error");
+            }
+          }}>Delete package</Button>
         </div>
       </Card>
       <Card>
@@ -111,8 +125,9 @@ export function PackageDetailPage() {
       <FormModal open={open} title="Edit package" size="complex" onClose={() => setOpen(false)} onSubmit={save} submitLabel="Save package">
         <Field label="Name"><Input name="name" defaultValue={row.name} /></Field>
         <Field label="Description"><Textarea name="description" defaultValue={row.description} /></Field>
-        <Field label="Price"><CurrencyInput name="basePrice" type="number" defaultValue={Number(row.basePrice || 0)} /></Field>
-        <Field label="GST rate"><Input name="gstRate" type="number" defaultValue={Number(row.gstRate || 0)} /></Field>
+        <Field label="Price"><CurrencyInput name="basePrice" type="number" min="0" step="0.01" defaultValue={Number(row.basePrice || 0)} /></Field>
+        <Field label="Promotional price" hint="Leave 0 to use the regular price."><CurrencyInput name="promotionalPrice" type="number" min="0" step="0.01" defaultValue={Number(row.promotionalPrice || 0)} /></Field>
+        <Field label="GST rate"><Input name="gstRate" type="number" min="0" step="0.01" defaultValue={Number(row.gstRate || 0)} /></Field>
         <Field label="Publication">
           <Select name="publicationStatus" defaultValue={row.publicationStatus}>
             <option value="draft">draft</option>

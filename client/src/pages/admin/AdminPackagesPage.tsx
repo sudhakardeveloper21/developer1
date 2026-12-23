@@ -8,6 +8,34 @@ import { FormModal } from "../../components/FormModal";
 import { useToast } from "../../components/Toast";
 import { PackageCard } from "../../components/PackageCard";
 
+function PackageDeleteButton({ slug, name }: { slug: string; name: string }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className="text-sm font-medium text-[#DC2626] disabled:opacity-60"
+      disabled={busy}
+      onClick={async () => {
+        if (!window.confirm(`Delete ${name} permanently?`)) return;
+        setBusy(true);
+        try {
+          await api(`/api/admin/packages/${slug}/delete`, { method: "POST", body: "{}" });
+          toast("Package deleted.");
+          await queryClient.invalidateQueries({ queryKey: ["/api/admin/packages"] });
+        } catch (error) {
+          toast(error instanceof Error ? error.message : "Delete failed.", "error");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? "Deleting..." : "Delete"}
+    </button>
+  );
+}
+
 export function AdminPackagesPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -37,7 +65,7 @@ export function AdminPackagesPage() {
 
   return (
     <section className="space-y-6">
-      <PageHeader title="Packages" description="Catalogue packages and the order templates that generate client work after approval." actions={<Button onClick={() => setOpen(true)}>Create Package</Button>} />
+      <PageHeader title="Packages" description="Catalogue packages and the order templates that generate client work after approval. Prices stay hidden on the public website." actions={<Button onClick={() => setOpen(true)}>Create Package</Button>} />
       <FormModal open={open} title="Create package" onClose={() => setOpen(false)} onSubmit={create} submitLabel="Create draft package">
         <SearchSelect name="serviceSlug" label="Service" required options={services.options} placeholder="Search services" />
         <Field label="Package name" required><Input name="name" required placeholder="Package name" /></Field>
@@ -46,7 +74,7 @@ export function AdminPackagesPage() {
       </FormModal>
       {rows.length === 0 ? <EmptyState title="No packages yet" message="Create a package, then add the orders it should generate." /> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {rows.map((pkg) => <PackageCard key={pkg.slug} pkg={pkg} href={`${workspaceBase()}/packages/${pkg.slug}`} showPrice />)}
+          {rows.map((pkg) => <PackageCard key={pkg.slug} pkg={pkg} href={`${workspaceBase()}/packages/${pkg.slug}`} showPrice actions={<PackageDeleteButton slug={pkg.slug} name={pkg.name} />} />)}
         </div>
       )}
     </section>
