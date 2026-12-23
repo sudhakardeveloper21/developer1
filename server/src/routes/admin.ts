@@ -32,7 +32,7 @@ import { hashPassword } from "../auth/passwords.js";
 import { env } from "../config/env.js";
 import type { Prisma } from "@prisma/client";
 import { organizationAnalytics } from "../services/analytics.js";
-import { listAssignableEmployees, requireAssignableEmployee } from "../services/assignableEmployees.js";
+import { listAssignableEmployees, listAssignableQaAdmins, requireAssignableEmployee, requireAssignableQaAdmin } from "../services/assignableEmployees.js";
 import { assignTask, approveAndSubmitToClient, rejectQuality } from "../services/taskActions.js";
 import { publicUserSelect } from "../auth/publicUser.js";
 import { canAdminTransition } from "../services/taskWorkflow.js";
@@ -463,6 +463,10 @@ adminRouter.get("/assignable-employees", requirePermission("task.manage"), async
   res.json({ rows: await listAssignableEmployees(orgOf(req)) });
 });
 
+adminRouter.get("/assignable-qa", requirePermission("order.manage"), async (req, res) => {
+  res.json({ rows: await listAssignableQaAdmins(orgOf(req)) });
+});
+
 adminRouter.get("/employees/:id", requirePermission("employee.manage"), async (req, res) => {
   const row = await prisma.employeeProfile.findFirst({
     where: { publicId: param(req, "id"), organizationId: orgOf(req) },
@@ -721,13 +725,14 @@ adminRouter.get("/orders", requirePermission("order.manage"), async (req, res) =
       package: true,
       assignedProducer: { include: { user: { select: publicUserSelect } } },
       assignedAccountManager: { include: { user: { select: publicUserSelect } } },
+      assignedQaAdministrator: { include: { user: { select: publicUserSelect } } },
     },
     orderBy: { createdAt: "desc" },
   });
   res.json({
     rows: rows.map((row) => ({
       ...row,
-      assignedNames: [row.assignedProducer, row.assignedAccountManager]
+      assignedNames: [row.assignedProducer, row.assignedQaAdministrator || row.assignedAccountManager]
         .filter(Boolean)
         .map((person) => `${person?.user.firstName || ""} ${person?.user.lastName || ""}`.trim() || person?.user.email || "")
         .filter(Boolean)
@@ -739,7 +744,7 @@ adminRouter.get("/orders", requirePermission("order.manage"), async (req, res) =
 adminRouter.get("/orders/:id", requirePermission("order.manage"), async (req, res) => {
   const row = await prisma.order.findFirst({
     where: { publicId: param(req, "id"), organizationId: orgOf(req) },
-    include: { client: { include: { user: { select: publicUserSelect } } }, package: { include: { deliverables: true } }, tasks: true, payments: true, deliverables: true, statusHistory: true, timeLogs: true, creditLogs: true, attachments: { where: { deletedAt: null } }, assignedProducer: { include: { user: { select: publicUserSelect } } }, assignedAccountManager: { include: { user: { select: publicUserSelect } } } },
+    include: { client: { include: { user: { select: publicUserSelect } } }, package: { include: { deliverables: true } }, tasks: true, payments: true, deliverables: true, statusHistory: true, timeLogs: true, creditLogs: true, attachments: { where: { deletedAt: null } }, assignedProducer: { include: { user: { select: publicUserSelect } } }, assignedAccountManager: { include: { user: { select: publicUserSelect } } }, assignedQaAdministrator: { include: { user: { select: publicUserSelect } } } },
   });
   if (!row) {
     res.status(404).json({ error: "Not found." });
@@ -869,12 +874,26 @@ adminRouter.post("/orders/:id", requirePermission("order.manage"), requireCsrf, 
       priority: z.string().optional(),
       lifecycleStage: z.string().optional(),
       assignedProducerId: z.string().nullable().optional(),
-      assignedAccountManagerId: z.string().nullable().optional(),
+      assignedQaAdministratorId: z.string().nullable().optional(),
     }).parse(req.body);
     const producerId = body.assignedProducerId === undefined ? order.assignedProducerId : body.assignedProducerId;
-    const qaId = body.assignedAccountManagerId === undefined ? order.assignedAccountManagerId : body.assignedAccountManagerId;
-    if (producerId && qaId && producerId === qaId) throw new Error("Quality check can't be the producer.");
-    res.json(await prisma.order.update({ where: { id: order.id }, data: body }));
+    if (producerId) await requireAssignableEmployee(orgOf(req), producerId);
+    let qaUserId = "";
+    if (body.assignedQaAdministratorId) {
+      const qa = await requireAssignableQaAdmin(orgOf(req), body.assignedQaAdministratorId);
+      qaUserId = qa.userId;
+    }
+    if (producerId && qaUserId) {
+      const producer = await prisma.employeeProfile.findUnique({ where: { id: producerId }, select: { userId: true } });
+      if (producer?.userId === qaUserId) throw new Error("Quality check can't be the producer.");
+    }
+    res.json(await prisma.order.update({
+      where: { id: order.id },
+      data: {
+        ...body,
+        ...(body.assignedQaAdministratorId !== undefined ? { assignedAccountManagerId: null } : {}),
+      },
+    }));
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
   }
@@ -1785,6 +1804,9 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
         await tx.passwordResetGrant.deleteMany({ where: { userId: target.id } });
         await tx.otpChallenge.deleteMany({ where: { userId: target.id } });
         await tx.inAppNotification.deleteMany({ where: { recipientId: target.id } });
+        if (module === "administrators") {
+          await tx.order.updateMany({ where: { assignedQaAdministratorId: recordId }, data: { assignedQaAdministratorId: null } });
+        }
       });
       await logActivity({ organizationId, actorId: actor.id, event: "user_status_changed", message: `Account deleted: ${module} by ${actor.email}`, metadata: { module, recordId, linked: true, deletedBy: actor.email } });
       res.json({ ok: true, linked: true });
@@ -1801,6 +1823,7 @@ adminRouter.post("/records/:module/:id/delete", requirePermission("admin.manage"
       await tx.passwordResetGrant.deleteMany({ where: { userId: target.id } });
       await tx.otpChallenge.deleteMany({ where: { userId: target.id } });
       await tx.inAppNotification.deleteMany({ where: { recipientId: target.id } });
+      await tx.order.updateMany({ where: { assignedQaAdministratorId: recordId }, data: { assignedQaAdministratorId: null } });
       await tx.administratorProfile.deleteMany({ where: { userId: target.id } });
       await tx.employeeProfile.deleteMany({ where: { userId: target.id } });
       await tx.clientProfile.deleteMany({ where: { userId: target.id } });

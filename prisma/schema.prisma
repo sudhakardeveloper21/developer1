@@ -98,6 +98,7 @@ model AdministratorProfile {
   notes             String       @db.Text
   user              User         @relation(fields: [userId], references: [id])
   organization      Organization @relation(fields: [organizationId], references: [id])
+  qaOrders          Order[]      @relation("QaAdministratorOrders")
 
   @@map("administrator_profiles")
 }
@@ -500,6 +501,7 @@ model Order {
   orderStatus           String        @default("pending") @map("order_status")
   assignedProducerId    String?       @map("assigned_producer_id")
   assignedAccountManagerId String?    @map("assigned_account_manager_id")
+  assignedQaAdministratorId String?   @map("assigned_qa_administrator_id")
   startDate             DateTime?     @map("start_date") @db.Date
   expectedDeliveryDate  DateTime?     @map("expected_delivery_date") @db.Date
   isDemo                Boolean       @default(false) @map("is_demo")
@@ -514,6 +516,7 @@ model Order {
   packageOrderTemplate  PackageOrderTemplate? @relation(fields: [packageOrderTemplateId], references: [id])
   assignedProducer      EmployeeProfile? @relation("ProducerOrders", fields: [assignedProducerId], references: [id])
   assignedAccountManager EmployeeProfile? @relation("AccountManagerOrders", fields: [assignedAccountManagerId], references: [id])
+  assignedQaAdministrator AdministratorProfile? @relation("QaAdministratorOrders", fields: [assignedQaAdministratorId], references: [id])
   tasks                 Task[]
   payments              PaymentRecord[]
   deliverables          Deliverable[]
@@ -523,6 +526,7 @@ model Order {
   creditLogs            CreditLog[]
   revisionRequests      RevisionRequest[]
 
+  @@index([assignedQaAdministratorId])
   @@map("orders")
 }
 

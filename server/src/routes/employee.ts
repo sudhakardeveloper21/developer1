@@ -31,7 +31,6 @@ function assignedOrderWhere(employeeId: string) {
   return {
     OR: [
       { assignedProducerId: employeeId },
-      { assignedAccountManagerId: employeeId },
       { tasks: { some: { assignedEmployeeId: employeeId } } },
     ],
   };

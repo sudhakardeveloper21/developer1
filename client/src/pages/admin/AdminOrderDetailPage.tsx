@@ -17,6 +17,7 @@ export function AdminOrderDetailPage() {
   const { id } = useParams();
   const queryClient = useQueryClient();
   const employees = useLookup("/api/admin/assignable-employees", (row) => row.id ? { value: String(row.id), label: String(row.name || row.publicId), hint: `${row.role || ""} · ${row.email || ""}` } : null);
+  const qaAdmins = useLookup("/api/admin/assignable-qa", (row) => row.id ? { value: String(row.id), label: String(row.name || "Admin"), hint: `Admin · ${row.email || ""}` } : null);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
   const query = useQuery({ queryKey: ["admin-order", id], queryFn: () => api<any>(`/api/admin/orders/${id}`), enabled: Boolean(id) });
@@ -37,7 +38,7 @@ export function AdminOrderDetailPage() {
         priority: form.get("priority"),
         lifecycleStage: form.get("lifecycleStage"),
         assignedProducerId: form.get("assignedProducerId") || null,
-        assignedAccountManagerId: form.get("assignedAccountManagerId") || null,
+        assignedQaAdministratorId: form.get("assignedQaAdministratorId") || null,
       }),
     });
     setMessage("Order updated.");
@@ -54,7 +55,7 @@ export function AdminOrderDetailPage() {
           <StatusBadge value={(row.payments || [])[0]?.status || "pending"} />
         </div>
         <div className="mt-4"><WorkflowTracker current={row.workflowStage} /></div>
-        <p className="mt-4 text-sm text-[#475569]">Producer: {personName(row.assignedProducer)} · Quality check: {personName(row.assignedAccountManager)}</p>
+        <p className="mt-4 text-sm text-[#475569]">Producer: {personName(row.assignedProducer)} · Quality check: {personName(row.assignedQaAdministrator)}</p>
         <p className="mt-2 text-sm">Hours {hours.toFixed(1)} · Higgsfield credits {credits} of {row.creditBudgetSnapshot || 0} · Revisions used {row.revisionsUsed || 0} of {row.revisionsAllowed || 0}</p>
         <div className="mt-4 flex flex-wrap gap-2">
           {(query.data.nextStages || []).map((stage: string) => (
@@ -103,7 +104,7 @@ export function AdminOrderDetailPage() {
           </Select>
         </Field>
         <SearchSelect name="assignedProducerId" label="Producer" options={employees.options} value={row.assignedProducerId || ""} placeholder="Search team" />
-        <SearchSelect name="assignedAccountManagerId" label="Quality check" options={employees.options} value={row.assignedAccountManagerId || ""} placeholder="Search team" />
+        <SearchSelect name="assignedQaAdministratorId" label="Quality check" options={qaAdmins.options} value={row.assignedQaAdministratorId || ""} placeholder="Search admins" />
       </FormModal>
     </section>
   );
