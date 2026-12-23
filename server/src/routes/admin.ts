@@ -1814,6 +1814,95 @@ adminRouter.post("/records/employees/:id/remove", requirePermission("admin.manag
   }
 });
 
+adminRouter.post("/records/clients/:id/remove", requirePermission("admin.manage"), requireCsrf, async (req, res) => {
+  try {
+    const actor = currentUser(req);
+    if (actor.role !== "SUPER_ADMIN") {
+      res.status(403).json({ error: "Only Super Admin can remove accounts." });
+      return;
+    }
+    const client = await prisma.clientProfile.findFirst({
+      where: { publicId: param(req, "id"), organizationId: orgOf(req) },
+      include: { user: true },
+    });
+    if (!client) throw new Error("Record not found.");
+    if (client.user.protectedAccount) throw new Error("The protected administrator account cannot be deleted.");
+    if (client.accountStatus !== "deleted" && !client.user.deletedAt) {
+      throw new Error("Delete this account before removing it.");
+    }
+    await prisma.$transaction(async (tx) => {
+      const orders = await tx.order.findMany({ where: { clientId: client.id }, select: { id: true } });
+      const orderIds = orders.map((row) => row.id);
+      const tasks = await tx.task.findMany({
+        where: { OR: [{ clientId: client.id }, ...(orderIds.length ? [{ orderId: { in: orderIds } }] : [])] },
+        select: { id: true },
+      });
+      const taskIds = tasks.map((row) => row.id);
+      const deliverables = orderIds.length ? await tx.deliverable.findMany({ where: { orderId: { in: orderIds } }, select: { id: true } }) : [];
+      const deliverableIds = deliverables.map((row) => row.id);
+      const contracts = await tx.contract.findMany({ where: { clientId: client.id }, select: { id: true } });
+      const contractIds = contracts.map((row) => row.id);
+      if (orderIds.length || deliverableIds.length) {
+        await tx.revisionRequest.deleteMany({
+          where: {
+            OR: [
+              ...(orderIds.length ? [{ orderId: { in: orderIds } }] : []),
+              ...(deliverableIds.length ? [{ deliverableId: { in: deliverableIds } }] : []),
+            ],
+          },
+        });
+      }
+      if (orderIds.length) {
+        await tx.deliverable.deleteMany({ where: { orderId: { in: orderIds } } });
+        await tx.timeLog.deleteMany({ where: { orderId: { in: orderIds } } });
+        await tx.creditLog.deleteMany({ where: { orderId: { in: orderIds } } });
+        await tx.orderStatusHistory.deleteMany({ where: { orderId: { in: orderIds } } });
+      }
+      if (taskIds.length) {
+        await tx.taskComment.deleteMany({ where: { taskId: { in: taskIds } } });
+        await tx.taskStatusHistory.deleteMany({ where: { taskId: { in: taskIds } } });
+        await tx.taskAssignmentHistory.deleteMany({ where: { taskId: { in: taskIds } } });
+      }
+      if (orderIds.length || taskIds.length || contractIds.length) {
+        await tx.attachment.updateMany({
+          where: {
+            OR: [
+              ...(orderIds.length ? [{ orderId: { in: orderIds } }] : []),
+              ...(taskIds.length ? [{ taskId: { in: taskIds } }] : []),
+              ...(contractIds.length ? [{ contractId: { in: contractIds } }] : []),
+            ],
+          },
+          data: { orderId: null, taskId: null, contractId: null },
+        });
+      }
+      if (taskIds.length) await tx.task.deleteMany({ where: { id: { in: taskIds } } });
+      await tx.paymentRecord.deleteMany({ where: { clientId: client.id } });
+      await tx.contract.deleteMany({ where: { clientId: client.id } });
+      if (orderIds.length) await tx.order.deleteMany({ where: { id: { in: orderIds } } });
+      await tx.subscriptionApplication.updateMany({ where: { clientId: client.id }, data: { clientId: null, subscriptionId: null } });
+      await tx.subscription.deleteMany({ where: { clientId: client.id } });
+      await tx.clientProfile.delete({ where: { id: client.id } });
+      const [comments, administrator, employee] = await Promise.all([
+        tx.taskComment.count({ where: { authorId: client.userId } }),
+        tx.administratorProfile.count({ where: { userId: client.userId } }),
+        tx.employeeProfile.count({ where: { userId: client.userId } }),
+      ]);
+      if (!comments && !administrator && !employee) {
+        await tx.accountInvitation.deleteMany({ where: { userId: client.userId } });
+        await tx.passwordResetGrant.deleteMany({ where: { userId: client.userId } });
+        await tx.otpChallenge.deleteMany({ where: { userId: client.userId } });
+        await tx.inAppNotification.deleteMany({ where: { recipientId: client.userId } });
+        await tx.mfaRecoveryCode.deleteMany({ where: { userId: client.userId } });
+        await tx.user.delete({ where: { id: client.userId } });
+      }
+    });
+    await logActivity({ organizationId: orgOf(req), actorId: actor.id, event: "user_status_changed", message: `Client removed: ${client.publicId}`, metadata: { module: "clients", recordId: client.publicId, removed: true } });
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Remove failed." });
+  }
+});
+
 adminRouter.post("/deliverables/:id/release", requirePermission("order.manage"), requireCsrf, async (req, res) => {
   const row = await prisma.deliverable.findFirst({ where: { publicId: param(req, "id"), order: { organizationId: orgOf(req) } }, include: { order: { include: { client: { include: { user: { select: publicUserSelect } } } } } } });
   if (!row) {

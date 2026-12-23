@@ -121,15 +121,17 @@ function AdminClientRecords() {
             const name = deleted ? "Deleted" : row.companyName;
             return (
               <li key={row.publicId}>
-                <Link to={`${workspaceBase()}/clients/${row.publicId}`} className="flex items-center gap-3 rounded-xl border border-[#E1DFE2] bg-white p-4">
-                  <ClientLogo name={name} src={row.companyLogo ? `/api/files/logo/${row.id}` : ""} />
-                  <EmployeeAvatar name={deleted ? "Deleted" : `${row.user?.firstName || ""} ${row.user?.lastName || ""}`.trim() || name} src={row.user?.profileImage ? `/api/files/profile/${row.user.id}` : ""} />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">{name}</p>
-                    <p className="text-sm text-[#5B6778]">{row.publicId} · {deleted ? "Deleted" : row.user?.email}</p>
-                  </div>
-                  <StatusBadge value={deleted ? "deleted" : row.user?.accountStatus || row.accountStatus} />
-                </Link>
+                <div className="flex items-center gap-3 rounded-xl border border-[#E1DFE2] bg-white p-4">
+                  <Link to={`${workspaceBase()}/clients/${row.publicId}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <ClientLogo name={name} src={!deleted && row.companyLogo ? `/api/files/logo/${row.id}` : ""} />
+                    <EmployeeAvatar name={deleted ? "Deleted" : `${row.user?.firstName || ""} ${row.user?.lastName || ""}`.trim() || name} src={!deleted && row.user?.profileImage ? `/api/files/profile/${row.user.id}` : ""} />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{name}</p>
+                      <p className="text-sm text-[#5B6778]">{row.publicId} · {deleted ? "Deleted" : row.user?.email}</p>
+                    </div>
+                  </Link>
+                  {deleted ? <AdminClientRemoveButton id={row.publicId} /> : <StatusBadge value={row.user?.accountStatus || row.accountStatus} />}
+                </div>
               </li>
             );
           })}
@@ -184,7 +186,7 @@ export function AdminClientDetailPage() {
             <div><dt className="text-xs uppercase text-[#64748B]">Notes</dt><dd>{row.notes || "—"}</dd></div>
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">
-            {deleted ? <StatusBadge value="deleted" /> : (
+            {deleted ? <AdminClientRemoveButton id={id || ""} redirect /> : (
               <>
                 <Button onClick={() => setOpen(true)}>Edit client</Button>
                 <Button type="button" variant="secondary" onClick={() => setActive(true)}>Activate</Button>
@@ -418,6 +420,31 @@ export function AdminEmployeeRemoveButton({ id, redirect = false }: { id: string
         await queryClient.invalidateQueries({ queryKey: ["/api/admin/employees"] });
         await queryClient.invalidateQueries({ queryKey: ["employee", id] });
         if (redirect) window.location.href = `${workspaceBase()}/employees`;
+      } catch (error) {
+        toast(error instanceof Error ? error.message : "Remove failed.", "error");
+      } finally {
+        setBusy(false);
+      }
+    }}>{busy ? "Removing..." : "Remove"}</Button>
+  );
+}
+
+export function AdminClientRemoveButton({ id, redirect = false }: { id: string; redirect?: boolean }) {
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (session.data?.role !== "SUPER_ADMIN") return <StatusBadge value="deleted" />;
+  return (
+    <Button type="button" variant="danger" disabled={busy} onClick={async () => {
+      if (!window.confirm("Remove this deleted client permanently?")) return;
+      setBusy(true);
+      try {
+        await api(`/api/admin/records/clients/${id}/remove`, { method: "POST", body: "{}" });
+        toast("Client removed.");
+        await queryClient.invalidateQueries({ queryKey: ["/api/admin/clients"] });
+        await queryClient.invalidateQueries({ queryKey: ["client", id] });
+        if (redirect) window.location.href = `${workspaceBase()}/clients`;
       } catch (error) {
         toast(error instanceof Error ? error.message : "Remove failed.", "error");
       } finally {
