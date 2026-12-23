@@ -45,6 +45,7 @@ import { ClientPaymentsPage } from "./pages/client/ClientPaymentsPage";
 import { ClientSupportPage } from "./pages/client/ClientPortalPages";
 import { SubscriptionDetailPage } from "./pages/admin/SubscriptionDetailPage";
 import { EmployeeTaskDetailPage } from "./pages/employee/EmployeeTaskDetailPage";
+import { EmployeeTasksPage } from "./pages/employee/EmployeeTasksPage";
 import { EmployeeOrderDetailPage } from "./pages/employee/EmployeeOrderDetailPage";
 import { AdminDepartmentDetailPage, AdminDepartmentsPage, AdminJobRoleDetailPage, AdminJobRolesPage } from "./pages/admin/AdminOrgPages";
 
@@ -105,6 +106,7 @@ export function App() {
       <Route path="/employee" element={<DashboardLayout workspace="Team" items={EMPLOYEE_NAV} portal="/employee" />}>
         <Route index element={<EmployeeDashboard />} />
         <Route path="orders/:id" element={<EmployeeOrderDetailPage />} />
+        <Route path="tasks" element={<EmployeeTasksPage />} />
         <Route path="tasks/:id" element={<EmployeeTaskDetailPage />} />
         <Route path="calendar" element={<ResourceListPage title="Calendar" endpoint="/api/employee/calendar" detailBase="/employee/tasks" emptyTitle="No due dates" emptyMessage="Assigned work with a due date will appear here." columns={[{ key: "publicId", label: "Task" }, { key: "title", label: "Title" }, { key: "expectedDeliveryDate", label: "Due" }]} />} />
         <Route path="time" element={<ResourceListPage title="My time and credits" endpoint="/api/employee/time-logs" idKey="id" emptyTitle="No time logged" emptyMessage="Hours you log on assigned orders will appear here." columns={[{ key: "orderId", label: "Order" }, { key: "minutes", label: "Minutes" }, { key: "note", label: "Note" }, { key: "createdAt", label: "Logged" }]} />} />

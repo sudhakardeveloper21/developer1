@@ -37,6 +37,7 @@ import { assignTask, approveAndSubmitToClient, rejectQuality } from "../services
 import { publicUserSelect } from "../auth/publicUser.js";
 import { canAdminTransition } from "../services/taskWorkflow.js";
 import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
+import { ensureProducerOrderTasks } from "../services/employeeWork.js";
 import { resolveEmployeeAssignment } from "../services/orgStructure.js";
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -887,13 +888,21 @@ adminRouter.post("/orders/:id", requirePermission("order.manage"), requireCsrf, 
       const producer = await prisma.employeeProfile.findUnique({ where: { id: producerId }, select: { userId: true } });
       if (producer?.userId === qaUserId) throw new Error("Quality check can't be the producer.");
     }
-    res.json(await prisma.order.update({
+    const updated = await prisma.order.update({
       where: { id: order.id },
       data: {
         ...body,
         ...(body.assignedQaAdministratorId !== undefined ? { assignedAccountManagerId: null } : {}),
       },
-    }));
+    });
+    if (updated.assignedProducerId) {
+      await ensureProducerOrderTasks({
+        organizationId: orgOf(req),
+        employeeId: updated.assignedProducerId,
+        actorId: currentUser(req).id,
+      });
+    }
+    res.json(updated);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Update failed." });
   }

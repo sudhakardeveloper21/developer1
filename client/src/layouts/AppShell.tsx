@@ -18,6 +18,7 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   Team: UserCog,
   Administrators: Shield,
   "My work": CheckSquare,
+  "My tasks": CheckSquare,
   "My time and credits": ClipboardList,
   Home: LayoutDashboard,
   Invoices: Wallet,

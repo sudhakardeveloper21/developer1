@@ -21,7 +21,7 @@ export function EmployeeTasksPage() {
     <section className="space-y-6">
       <PageHeader title="My Tasks" description="Open assigned work, start production and submit completed files for Admin quality check." />
       {SECTIONS.map(([status, label]) => {
-        const items = rows.filter((row) => row.status === status || (status === "quality_check" && row.status === "review") || (status === "completed" && ["approved", "submitted_to_client"].includes(row.status)));
+        const items = rows.filter((row) => row.status === status || (status === "assigned" && row.status === "submitted") || (status === "quality_check" && row.status === "review") || (status === "completed" && ["approved", "submitted_to_client"].includes(row.status)));
         return (
           <Card key={status}>
             <h2 className="text-sm font-semibold">{label}</h2>

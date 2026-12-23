@@ -14,6 +14,7 @@ export const ADMIN_NAV: NavItem[] = [
 
 export const EMPLOYEE_NAV: NavItem[] = [
   { to: "/employee", label: "My work", section: "Team" },
+  { to: "/employee/tasks", label: "My tasks", section: "Team" },
   { to: "/employee/calendar", label: "Calendar", section: "Team" },
   { to: "/employee/time", label: "My time and credits", section: "Team" },
   { to: "/employee/profile", label: "Profile", section: "Team" },

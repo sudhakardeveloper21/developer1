@@ -14,6 +14,7 @@ import { assignTask, approveAndSubmitToClient, employeeTransition, rejectQuality
 import { listAssignableEmployees } from "../services/assignableEmployees.js";
 import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
 import { publicUserSelect } from "../auth/publicUser.js";
+import { ensureProducerOrderTasks } from "../services/employeeWork.js";
 export const employeeRouter = Router();
 employeeRouter.use(requireAuth);
 employeeRouter.use(requireRole("STUDIO_MANAGER", "SALES_EXECUTIVE", "ACCOUNT_MANAGER", "PRODUCER", "QUALITY_ANALYST"));
@@ -44,6 +45,14 @@ function orderScope(_user: ReturnType<typeof currentUser>, employeeId: string, o
   return { organizationId, ...assignedOrderWhere(employeeId) };
 }
 
+async function prepareEmployeeWork(user: ReturnType<typeof currentUser>, employee: { id: string; organizationId: string }) {
+  await ensureProducerOrderTasks({
+    organizationId: employee.organizationId,
+    employeeId: employee.id,
+    actorId: user.id,
+  });
+}
+
 employeeRouter.get("/analytics", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
@@ -61,6 +70,7 @@ employeeRouter.get("/analytics", async (req, res) => {
 employeeRouter.get("/dashboard", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
+    await prepareEmployeeWork(user, employee);
     const tasks = await prisma.task.findMany({ where: taskScope(user, employee.id, employee.organizationId), include: { client: { select: { publicId: true, companyName: true, accountStatus: true } }, order: true }, orderBy: { createdAt: "desc" } });
     res.json({
       tasks,
@@ -75,6 +85,7 @@ employeeRouter.get("/dashboard", async (req, res) => {
 employeeRouter.get("/tasks", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
+    await prepareEmployeeWork(user, employee);
     res.json({ rows: await prisma.task.findMany({ where: taskScope(user, employee.id, employee.organizationId), include: { client: { select: { publicId: true, companyName: true, accountStatus: true } }, order: true }, orderBy: { createdAt: "desc" } }) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
@@ -83,7 +94,8 @@ employeeRouter.get("/tasks", async (req, res) => {
 
 employeeRouter.get("/tasks/:id", async (req, res) => {
   try {
-    const { employee } = employeeOf(req);
+    const { user, employee } = employeeOf(req);
+    await prepareEmployeeWork(user, employee);
     const row = await prisma.task.findFirst({
       where: {
         publicId: param(req, "id"),
@@ -258,6 +270,7 @@ employeeRouter.post("/tasks/:id/comments", requireCsrf, async (req, res) => {
 employeeRouter.get("/orders/:id", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
+    await prepareEmployeeWork(user, employee);
     const row = await prisma.order.findFirst({
       where: {
         publicId: param(req, "id"),
@@ -269,7 +282,7 @@ employeeRouter.get("/orders/:id", async (req, res) => {
       res.status(404).json({ error: "Not found." });
       return;
     }
-    res.json({ row, nextStages: permittedOrderStages(currentUser(req).role, row.workflowStage) });
+    res.json({ row: { ...row, tasks: row.tasks.filter((task) => task.assignedEmployeeId === employee.id) }, nextStages: permittedOrderStages(currentUser(req).role, row.workflowStage) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }
@@ -362,6 +375,7 @@ employeeRouter.post("/orders/:id/credits", requireCsrf, async (req, res) => {
 employeeRouter.get("/production", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
+    await prepareEmployeeWork(user, employee);
     res.json({ rows: await prisma.task.findMany({ where: { ...taskScope(user, employee.id, employee.organizationId), status: { in: ["submitted", "in_production", "review"] } }, include: { client: { select: { publicId: true, companyName: true, accountStatus: true } } } }) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
@@ -371,6 +385,7 @@ employeeRouter.get("/production", async (req, res) => {
 employeeRouter.get("/calendar", async (req, res) => {
   try {
     const { user, employee } = employeeOf(req);
+    await prepareEmployeeWork(user, employee);
     res.json({ rows: await prisma.task.findMany({ where: { ...taskScope(user, employee.id, employee.organizationId), expectedDeliveryDate: { not: null } }, orderBy: { expectedDeliveryDate: "asc" } }) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
