@@ -1,14 +1,22 @@
 import { FormEvent, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { api } from "../../api";
-import { Button, Card, ErrorState, Field, Input, LoadingState, PageHeader } from "../../components/ui";
+import { Button, Card, ErrorState, Field, Input, LoadingState, Modal, PageHeader, PasswordInput } from "../../components/ui";
 import { FormModal } from "../../components/FormModal";
+import { useSession } from "../../hooks/useSession";
+import { useToast } from "../../components/Toast";
 
 export function AdminSettingsPage() {
   const query = useQuery({ queryKey: ["admin-settings"], queryFn: () => api<any>("/api/admin/settings") });
   const sessions = useQuery({ queryKey: ["auth-sessions"], queryFn: () => api<{ rows: Array<{ id: string; current: boolean; expiresAt: string }> }>("/api/auth/sessions") });
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
-  if (query.isLoading) return <LoadingState />;
+  const [disableOpen, setDisableOpen] = useState(false);
+  const [disableError, setDisableError] = useState("");
+  if (query.isLoading || session.isLoading) return <LoadingState />;
   if (query.error) return <ErrorState message={(query.error as Error).message} />;
   const organization = query.data.organization;
 
@@ -20,6 +28,24 @@ export function AdminSettingsPage() {
     });
     setOpen(false);
     await query.refetch();
+  }
+
+  async function disableAuthentication(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setDisableError("");
+    try {
+      await api("/api/auth/mfa/disable", {
+        method: "POST",
+        body: JSON.stringify({ password: form.get("password"), code: form.get("code") }),
+      });
+      toast("Authentication disabled.");
+      setDisableOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["session"] });
+      await session.refetch();
+    } catch (err) {
+      setDisableError(err instanceof Error ? err.message : "Unable to disable authentication.");
+    }
   }
 
   return (
@@ -35,9 +61,16 @@ export function AdminSettingsPage() {
       </Card>
       <Card>
         <h2 className="text-sm font-semibold">Account security</h2>
-        <p className="mt-2 text-sm text-[#475569]">Review active sessions and, for the protected administrator, the security audit.</p>
-        <div className="mt-4 flex gap-3">
-          <a className="text-sm font-medium text-[#163C6D]" href="/admin/security">Open security administration</a>
+        <p className="mt-2 text-sm text-[#475569]">
+          {session.data?.mfaEnabled ? "Authenticator authentication is on for this administrator account." : "Authenticator authentication is off for this administrator account."}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {session.data?.mfaEnabled ? (
+            <Button variant="danger" onClick={() => { setDisableError(""); setDisableOpen(true); }}>Disable authentication</Button>
+          ) : (
+            <Button onClick={() => { window.location.href = "/mfa/setup"; }}>Enable authentication</Button>
+          )}
+          <Link className="inline-flex min-h-10 items-center rounded-lg border border-[#E1DFE2] bg-white px-3.5 text-sm font-medium text-[#101D30]" to="/admin/security">Open security administration</Link>
         </div>
         <ul className="mt-4 space-y-2 text-sm">
           {(sessions.data?.rows || []).map((row) => (
@@ -52,6 +85,17 @@ export function AdminSettingsPage() {
         <Field label="Contact email"><Input name="contactEmail" defaultValue={organization?.contactEmail} placeholder="Contact email" /></Field>
         <Field label="Contact phone"><Input name="contactPhone" defaultValue={organization?.contactPhone} placeholder="Contact phone" /></Field>
       </FormModal>
+      <Modal open={disableOpen} title="Disable authentication" description="Enter your current password and authenticator code to turn authentication off." onClose={() => setDisableOpen(false)} size="small">
+        <form className="space-y-4" onSubmit={disableAuthentication}>
+          {disableError ? <p className="text-sm text-[#DC2626]">{disableError}</p> : null}
+          <Field label="Current password" required><PasswordInput name="password" required autoComplete="current-password" /></Field>
+          <Field label="Authenticator or recovery code" required><Input name="code" required placeholder="Code" autoComplete="one-time-code" /></Field>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setDisableOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="danger">Disable authentication</Button>
+          </div>
+        </form>
+      </Modal>
     </section>
   );
 }

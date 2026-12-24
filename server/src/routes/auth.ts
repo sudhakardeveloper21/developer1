@@ -58,8 +58,8 @@ authRouter.get("/me", async (req, res) => {
       accountStatus: user.accountStatus,
       maskedEmail: maskEmail(user.email),
       mfaEnabled: user.mfaEnabled,
-      mfaVerified: Boolean(req.session.mfaVerified || (user.role !== "SUPER_ADMIN" && !user.protectedAccount)),
-      mfaEnrollmentRequired: (user.role === "SUPER_ADMIN" || user.protectedAccount) && !user.mfaEnabled,
+      mfaVerified: Boolean(req.session.mfaVerified || !user.mfaEnabled),
+      mfaEnrollmentRequired: false,
       protectedAccount: user.protectedAccount,
     });
   } catch {
@@ -85,8 +85,8 @@ function establishAuthenticatedSession(req: import("express").Request, userId: s
   });
 }
 
-function needsAdminMfa(user: { role: string; protectedAccount: boolean }) {
-  return user.role === "SUPER_ADMIN" || user.protectedAccount;
+function needsMfaChallenge(user: { mfaEnabled: boolean }) {
+  return user.mfaEnabled;
 }
 
 async function finishLogin(req: import("express").Request, user: { id: string; email: string; role: string; protectedAccount: boolean; mfaEnabled: boolean }, remember = false) {
@@ -94,7 +94,7 @@ async function finishLogin(req: import("express").Request, user: { id: string; e
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await logActivity({ actorId: user.id, event: "login", message: user.email });
   await logSecurityEvent({ req, actorId: user.id, subjectId: user.id, event: "auth.login", metadata: { method: "password" } });
-  if (needsAdminMfa(user)) {
+  if (needsMfaChallenge(user)) {
     return {
       portal: user.mfaEnabled ? "/mfa" : "/mfa/setup",
       csrfToken: req.session.csrfToken,
@@ -407,10 +407,6 @@ authRouter.post("/password/change", requireAuth, requireCsrf, async (_req, res) 
 
 authRouter.post("/mfa/setup", requireAuth, requireCsrf, async (req, res) => {
   const user = currentUser(req);
-  if (user.role !== "SUPER_ADMIN" && !user.protectedAccount) {
-    res.status(403).json({ error: "Multi-factor authentication is required for administrator accounts." });
-    return;
-  }
   const secret = generateTotpSecret();
   await prisma.user.update({ where: { id: user.id }, data: { mfaSecret: encryptSecret(secret), mfaEnabled: false, mfaConfirmedAt: null } });
   await logSecurityEvent({ req, actorId: user.id, subjectId: user.id, event: "mfa.setup_started" });
@@ -458,6 +454,27 @@ authRouter.post("/mfa/verify", requireAuth, requireCsrf, async (req, res) => {
     res.json({ portal: portalForRole(user.role), csrfToken: req.session.csrfToken });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Verification failed." });
+  }
+});
+
+authRouter.post("/mfa/disable", requireAuth, requireCsrf, async (req, res) => {
+  try {
+    const user = currentUser(req);
+    if (!user.mfaEnabled || !user.mfaSecret) throw new Error("Authentication is already disabled.");
+    const body = z.object({ password: z.string().min(1), code: z.string().min(6) }).parse(req.body);
+    if (!(await verifyPassword(body.password, user.passwordHash))) throw new Error("Current password is incorrect.");
+    const totpOk = verifyTotp(decryptSecret(user.mfaSecret), body.code);
+    const recoveryOk = totpOk ? false : await consumeRecoveryCode(user.id, body.code);
+    if (!totpOk && !recoveryOk) throw new Error("Invalid verification code.");
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: user.id }, data: { mfaEnabled: false, mfaSecret: null, mfaConfirmedAt: null } }),
+      prisma.mfaRecoveryCode.deleteMany({ where: { userId: user.id } }),
+    ]);
+    req.session.mfaVerified = true;
+    await logSecurityEvent({ req, actorId: user.id, subjectId: user.id, event: "mfa.disabled" });
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Unable to disable authentication." });
   }
 });
 

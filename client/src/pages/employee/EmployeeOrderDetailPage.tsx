@@ -68,7 +68,15 @@ export function EmployeeOrderDetailPage() {
       <Card>
         <h2 className="text-sm font-semibold">My files</h2>
         <ul className="mt-3 space-y-2 text-sm">{(row.deliverables || []).map((item: any) => <li key={item.publicId}>{item.title} · {item.releaseStatus}{item.clientVisible ? "" : " · hidden from client"}</li>)}</ul>
-        <ul className="mt-3 space-y-2 text-sm">{(row.tasks || []).map((task: any) => <li key={task.publicId}><Link className="text-[#163C6D]" to={`/employee/tasks/${task.publicId}`}>{task.publicId} · {task.title}</Link> · send for quality check from the task</li>)}</ul>
+        <ul className="mt-3 space-y-3">{(row.tasks || []).map((task: any) => (
+          <li key={task.publicId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E1DFE2] p-3 text-sm">
+            <div>
+              <p className="font-medium text-[#101D30]">{task.title}</p>
+              <p className="mt-1 text-[#5B6778]">{task.publicId} · send for quality check from the task</p>
+            </div>
+            <Link className="inline-flex min-h-10 items-center rounded-lg bg-[#163C6D] px-3.5 text-sm font-medium text-white" to={`/employee/tasks/${task.publicId}`}>Open task</Link>
+          </li>
+        ))}</ul>
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

@@ -4,7 +4,7 @@ import { useSession } from "../../hooks/useSession";
 import { api, apiUpload } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { ClientLogo } from "../../components/identity";
-import { Button, Card, Field, Input, LoadingState, Modal, Select } from "../../components/ui";
+import { Button, Card, Field, Input, LoadingState, Modal, PasswordInput, Select } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { daysInMonth, formatDisplayDate } from "../../lib/greeting";
 import { displayRole } from "../../utils/role";
@@ -38,6 +38,8 @@ export function ProfilePage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [disableOpen, setDisableOpen] = useState(false);
+  const [disableError, setDisableError] = useState("");
   const [sent, setSent] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -159,6 +161,24 @@ export function ProfilePage() {
     toast(result.message);
   }
 
+  async function disableAuthentication(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setDisableError("");
+    try {
+      await api("/api/auth/mfa/disable", {
+        method: "POST",
+        body: JSON.stringify({ password: form.get("password"), code: form.get("code") }),
+      });
+      toast("Authentication disabled.");
+      setDisableOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["session"] });
+      await session.refetch();
+    } catch (err) {
+      setDisableError(err instanceof Error ? err.message : "Unable to disable authentication.");
+    }
+  }
+
   const currentSrc = removePhoto ? "" : preview || session.data.profileImage || "";
 
   return (
@@ -253,6 +273,19 @@ export function ProfilePage() {
           <p className="mt-2 text-sm text-[#64748B]">Password changes require a secure email link sent to your registered address.</p>
           <Button type="button" className="mt-4" onClick={() => { setSent(false); setPasswordOpen(true); }}>Change Password</Button>
         </Card>
+        <Card>
+          <h2 className="text-sm font-semibold">Authentication</h2>
+          <p className="mt-2 text-sm text-[#64748B]">
+            {session.data.mfaEnabled ? "Authenticator authentication is on for this account." : "Authenticator authentication is off for this account."}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {session.data.mfaEnabled ? (
+              <Button type="button" variant="danger" onClick={() => { setDisableError(""); setDisableOpen(true); }}>Disable authentication</Button>
+            ) : (
+              <Button type="button" onClick={() => { window.location.href = "/mfa/setup"; }}>Enable authentication</Button>
+            )}
+          </div>
+        </Card>
         {error ? <p className="text-sm text-[#DC2626]">{error}</p> : null}
         <div className="flex justify-end gap-2 border-t border-[#E1DFE2] py-3">
           <Button type="button" variant="secondary" onClick={restore}>Cancel</Button>
@@ -267,6 +300,17 @@ export function ProfilePage() {
       }>
         <p className="text-sm text-[#475569]">Registered email: <strong>{session.data.maskedEmail || session.data.email}</strong></p>
         {sent ? <p className="mt-3 text-sm text-[#15803D]">Check your inbox for the password-change link. It expires in 20 minutes.</p> : null}
+      </Modal>
+      <Modal open={disableOpen} title="Disable authentication" description="Enter your current password and authenticator code to turn authentication off." onClose={() => setDisableOpen(false)} size="small">
+        <form className="space-y-4" onSubmit={disableAuthentication}>
+          {disableError ? <p className="text-sm text-[#DC2626]">{disableError}</p> : null}
+          <Field label="Current password" required><PasswordInput name="password" required autoComplete="current-password" /></Field>
+          <Field label="Authenticator or recovery code" required><Input name="code" required placeholder="Code" autoComplete="one-time-code" /></Field>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setDisableOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="danger">Disable authentication</Button>
+          </div>
+        </form>
       </Modal>
     </section>
   );

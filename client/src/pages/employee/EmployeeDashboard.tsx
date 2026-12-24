@@ -44,8 +44,12 @@ export function EmployeeDashboard() {
               {items.length === 0 ? <div className="mt-3"><EmptyState title={`No ${label.toLowerCase()}`} message="Assigned work will appear here." /></div> : (
                 <ul className="mt-3 space-y-2">{items.map((row) => (
                   <li key={row.publicId} className="rounded-lg border border-[#E1DFE2] bg-white p-3 text-sm">
-                    <Link className="font-medium text-[#163C6D]" to={`/employee/tasks/${row.publicId}`}>{row.order?.publicId || row.publicId} · {row.title}</Link>
+                    <p className="font-medium text-[#101D30]">{row.title}</p>
+                    <p className="mt-1 text-xs text-[#5B6778]">{row.order?.publicId || row.publicId}</p>
                     <div className="mt-2"><StatusBadge value={row.status} /></div>
+                    <Link className="mt-3 inline-flex min-h-10 items-center rounded-lg bg-[#163C6D] px-3.5 text-sm font-medium text-white" to={`/employee/tasks/${row.publicId}`}>
+                      {["in_production", "rejected"].includes(row.status) ? "Submit task" : "Open task"}
+                    </Link>
                   </li>
                 ))}</ul>
               )}

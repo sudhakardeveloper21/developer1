@@ -410,7 +410,7 @@ export function DataTable({
                     {column.status ? <StatusBadge value={String(row[column.key] ?? "")} /> : column.money ? formatINR(row[column.key]) : String(row[column.key] ?? "—")}
                   </td>
                 ))}
-                {detailBase ? <td className="px-4 py-3"><Link className="font-medium text-[#163C6D]" to={`${detailBase}/${id}`}>Open</Link></td> : null}
+                {detailBase ? <td className="px-4 py-3"><Link className="inline-flex min-h-10 items-center rounded-lg bg-[#163C6D] px-3.5 text-sm font-medium text-white" to={`${detailBase}/${id}`}>Open</Link></td> : null}
               </tr>
             );
           })}

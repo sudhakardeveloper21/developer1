@@ -53,7 +53,10 @@ export function MfaSetupPage() {
           <div className="space-y-2">
             <p className="text-sm font-medium">Save these recovery codes. Each code works once.</p>
             <ul className="text-sm">{recoveryCodes.map((code) => <li key={code}>{code}</li>)}</ul>
-            <Button className="w-full" onClick={() => { window.location.href = "/admin"; }}>Continue to workspace</Button>
+            <Button className="w-full" onClick={async () => {
+              const me = await api<{ portal: string }>("/api/auth/me");
+              window.location.href = me.portal;
+            }}>Continue to workspace</Button>
           </div>
         ) : null}
       </div>

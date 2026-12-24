@@ -8,7 +8,7 @@ Ordinary administrator lists, activity feeds, and profile-image lookups hide the
 
 ## Authentication
 
-Password and email-code login both remain available. Administrator accounts must complete authenticator-app MFA before workspace APIs respond. Recovery codes are stored hashed and work once.
+Password and email-code login both remain available. Administrator and team accounts can enable or disable authenticator authentication from Profile and from Admin Settings. Recovery codes are stored hashed and work once.
 
 ## Hosting and edge protection
 

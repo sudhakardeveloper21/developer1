@@ -49,8 +49,8 @@ export function requireMfa(req: Request, res: Response, next: NextFunction) {
     res.status(401).json({ error: "Sign in required." });
     return;
   }
-  if ((user.role === "SUPER_ADMIN" || user.protectedAccount) && !req.session.mfaVerified) {
-    res.status(403).json({ error: "Multi-factor authentication required.", mfaRequired: true, mfaEnrollmentRequired: !user.mfaEnabled });
+  if (user.mfaEnabled && !req.session.mfaVerified) {
+    res.status(403).json({ error: "Multi-factor authentication required.", mfaRequired: true, mfaEnrollmentRequired: false });
     return;
   }
   next();
