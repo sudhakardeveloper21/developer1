@@ -20,6 +20,8 @@ export function EmployeeDashboard() {
   if (orders.error || tasks.error) return <ErrorState message={((orders.error || tasks.error) as Error).message} />;
   const orderRows = orders.data?.rows || [];
   const taskRows = tasks.data?.rows || [];
+  const ongoing = taskRows.filter((row) => !["completed", "cancelled", "approved"].includes(row.status));
+  const completed = taskRows.filter((row) => ["completed", "approved"].includes(row.status));
   const firstName = (session.data?.firstName || session.data?.name || "there").split(" ")[0];
   return (
     <section>
@@ -27,11 +29,17 @@ export function EmployeeDashboard() {
       <p className="mt-1 text-sm text-[#5B6778]">{greetingForDate(new Date())}, {firstName}. {orderRows.length} orders assigned to you. Only orders assigned to you are shown.</p>
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Assigned orders" value={orderRows.length} />
-        <MetricCard label="Sent back by quality check" value={taskRows.filter((row) => row.status === "rejected").length} />
+        <MetricCard label="Ongoing tasks" value={ongoing.length} />
+        <MetricCard label="Completed tasks" value={completed.length} />
         <MetricCard label="Waiting for quality check" value={taskRows.filter((row) => ["quality_check", "review"].includes(row.status)).length} />
-        <MetricCard label="Open tasks" value={taskRows.filter((row) => !["completed", "cancelled"].includes(row.status)).length} />
       </div>
-      <h2 className="mt-8 text-lg font-semibold">Assigned work</h2>
+      <div className="mt-4">
+        <MetricCard label="Sent back by quality check" value={taskRows.filter((row) => row.status === "rejected").length} />
+      </div>
+      <div className="mt-8 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Assigned work</h2>
+        <Link className="text-sm text-[#163C6D]" to="/employee/tasks">All tasks</Link>
+      </div>
       <div className="mt-4 grid gap-4 xl:grid-cols-4">
         {COLUMNS.map(([label, statuses]) => {
           const items = taskRows.filter((row) => (statuses as readonly string[]).includes(row.status));
@@ -57,6 +65,28 @@ export function EmployeeDashboard() {
           );
         })}
       </div>
+      <Card className="mt-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold">Completed tasks</h2>
+          <Link className="text-sm text-[#163C6D]" to="/employee/tasks">All tasks</Link>
+        </div>
+        {completed.length === 0 ? <div className="mt-4"><EmptyState title="No completed tasks" message="Finished work will appear here." /></div> : (
+          <ul className="mt-4 space-y-3">
+            {completed.slice(0, 8).map((row) => (
+              <li key={row.publicId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E1DFE2] bg-white p-4">
+                <div>
+                  <p className="font-medium text-[#101D30]">{row.title}</p>
+                  <p className="mt-1 text-sm text-[#5B6778]">{row.publicId}{row.order?.publicId ? ` · ${row.order.publicId}` : ""}{row.client?.companyName ? ` · ${row.client.accountStatus === "deleted" ? "Deleted" : row.client.companyName}` : ""}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge value={row.status} />
+                  <Link className="inline-flex min-h-10 items-center rounded-lg bg-[#163C6D] px-3.5 text-sm font-medium text-white" to={`/employee/tasks/${row.publicId}`}>Open task</Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </section>
   );
 }
