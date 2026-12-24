@@ -61,6 +61,7 @@ export function ClientDashboard() {
                   <div>
                     <h3 className="font-semibold">{subscription.packageSnapshotName || subscription.package?.name || "Package"}</h3>
                     <p className="text-sm text-[#5B6778]">{grouped.length} included orders · {grouped.filter((order: any) => ["completed", "approved", "delivered"].includes(order.workflowStage) || order.lifecycleStage === "approved").length} completed</p>
+                    <p className="mt-1 text-sm text-[#5B6778]">Clients can request revisions 2 times only per order.</p>
                   </div>
                   <span className="text-sm text-[#163C6D]">{subscription.status}</span>
                 </div>

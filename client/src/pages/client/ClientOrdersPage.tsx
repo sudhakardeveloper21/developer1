@@ -35,6 +35,7 @@ export function ClientOrdersPage() {
             <div>
               <h2 className="text-lg font-semibold">{group.name}</h2>
               <p className="mt-1 text-sm text-[#5B6778]">{group.orders.length} included orders · {group.orders.filter((order) => clientStageLabel(order.workflowStage) === "Delivered").length} completed</p>
+              <p className="mt-1 text-sm text-[#5B6778]">Clients can request revisions 2 times only per order.</p>
             </div>
             {group.status ? <span className="text-sm text-[#163C6D]">{group.status}</span> : null}
           </div>

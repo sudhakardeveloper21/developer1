@@ -537,6 +537,7 @@ export function AdminOrdersPage() {
         <SearchSelect name="packageSlug" label="Package" required options={packages.options} placeholder="Search packages" />
         <Field label="Title" required><Input name="title" required placeholder="Title" /></Field>
         <Field label="Requirements"><Textarea name="requirements" placeholder="Requirements" /></Field>
+        <p className="text-sm text-[#475569]">You can add more than one order to the same package. Clients can request revisions 2 times only on each order.</p>
       </FormModal>
       <ResourceListPage nested title="Order records" endpoint="/api/admin/orders" detailBase="/admin/orders" emptyTitle="No orders yet" emptyMessage="No orders yet. Orders will appear here when created." extraFilters={[{ key: "packageSnapshotName", allLabel: "All packages" }, { key: "clientName", allLabel: "All clients" }, { key: "assignedNames", allLabel: "All assignments" }]} columns={[{ key: "publicId", label: "Order" }, { key: "title", label: "Order name" }, { key: "clientName", label: "Client" }, { key: "packageSnapshotName", label: "Package" }, { key: "assignedNames", label: "Team" }, { key: "workflowStage", label: "Stage", status: true }, { key: "expectedDeliveryDate", label: "Due" }]} />
     </section>
@@ -547,15 +548,17 @@ const TASK_FILTERS = ["submitted", "assigned", "in_progress", "in_production", "
 
 export function AdminTasksPage() {
   const queryClient = useQueryClient();
-  const orders = useLookup("/api/admin/orders", (row) => row.publicId ? { value: String(row.publicId), label: String(row.title || row.publicId), hint: String(row.clientName || "") } : null);
+  const orders = useLookup("/api/admin/orders", (row) => row.publicId ? { value: String(row.publicId), label: String(row.title || row.publicId), hint: `${row.clientName || ""} · Revisions ${row.revisionsUsed || 0} of 2` } : null);
   const employees = useLookup("/api/admin/assignable-employees", (row) => row.id ? { value: String(row.id), label: String(row.name || row.publicId), hint: `${row.role || ""} · ${row.email || ""}` } : null);
   const tasks = useQuery({ queryKey: ["/api/admin/tasks"], queryFn: () => api<{ rows: any[] }>("/api/admin/tasks") });
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const [selectedOrderId, setSelectedOrderId] = useState("");
   async function create(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
     await api("/api/admin/tasks", { method: "POST", body: JSON.stringify({ orderId: form.get("orderId"), title: form.get("title"), description: form.get("description"), assignedEmployeeId: form.get("assignedEmployeeId") || undefined }) });
     setOpen(false);
+    setSelectedOrderId("");
     await queryClient.invalidateQueries({ queryKey: ["/api/admin/tasks"] });
   }
   const rows = (tasks.data?.rows || []).filter((row) => !filter || row.status === filter || (filter === "quality_check" && row.status === "review"));
@@ -571,8 +574,9 @@ export function AdminTasksPage() {
         <Button variant={filter ? "secondary" : "primary"} onClick={() => setFilter("")}>All</Button>
         {TASK_FILTERS.map((status) => <Button key={status} variant={filter === status ? "primary" : "secondary"} onClick={() => setFilter(status)}>{status.replace(/_/g, " ")}</Button>)}
       </div>
-      <FormModal open={open} title="Add task" size="complex" onClose={() => setOpen(false)} onSubmit={create} submitLabel="Create task">
-        <SearchSelect name="orderId" label="Order" required options={orders.options} placeholder="Search orders" />
+      <FormModal open={open} title="Add task" size="complex" onClose={() => { setOpen(false); setSelectedOrderId(""); }} onSubmit={create} submitLabel="Create task">
+        <SearchSelect name="orderId" label="Order" required options={orders.options} placeholder="Search orders" value={selectedOrderId} onChange={setSelectedOrderId} />
+        <p className="text-sm text-[#475569]">An order can have more than one task. Clients can request revisions 2 times only.{selectedOrderId ? ` Selected order has used ${(orders.data?.rows || []).find((row) => String(row.publicId) === selectedOrderId)?.revisionsUsed || 0} of 2.` : ""}</p>
         <Field label="Title" required><Input name="title" required placeholder="Title" /></Field>
         <Field label="Description"><Textarea name="description" placeholder="Description" /></Field>
         <SearchSelect name="assignedEmployeeId" label="Assignee" options={employees.options} placeholder="Search employees" />
@@ -585,7 +589,7 @@ export function AdminTasksPage() {
           <tbody>
             {rows.map((row) => (
               <tr key={row.publicId} className="border-b border-[#E2E8F0]">
-                <td className="px-4 py-3"><Link className="text-[#163C6D]" to={`/admin/tasks/${row.publicId}`}>{row.publicId}</Link></td>
+                <td className="px-4 py-3"><Link className="inline-flex min-h-10 items-center rounded-lg bg-[#163C6D] px-3.5 text-sm font-medium text-white" to={`/admin/tasks/${row.publicId}`}>Open task</Link></td>
                 <td className="px-4 py-3">{row.title}</td>
                 <td className="px-4 py-3">{row.client?.accountStatus === "deleted" || row.client?.user?.deletedAt ? "Deleted" : row.client?.companyName}</td>
                 <td className="px-4 py-3">{row.order?.publicId}</td>

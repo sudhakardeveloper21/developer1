@@ -36,6 +36,7 @@ import {
   AdminOrdersPage,
   AdminPaymentDetailPage,
   AdminTaskDetailPage,
+  AdminTasksPage,
 } from "./pages/admin/AdminManagePages";
 import { ProfilePage } from "./pages/shared/ProfilePage";
 import { NotificationsPage } from "./pages/shared/NotificationsPage";
@@ -91,6 +92,7 @@ export function App() {
         <Route path="administrators/:id" element={<AdminAdministratorDetailPage />} />
         <Route path="orders" element={<AdminOrdersPage />} />
         <Route path="orders/:id" element={<AdminOrderDetailPage />} />
+        <Route path="tasks" element={<AdminTasksPage />} />
         <Route path="tasks/:id" element={<AdminTaskDetailPage />} />
         <Route path="packages" element={<AdminPackagesPage />} />
         <Route path="packages/:id" element={<PackageDetailPage />} />

@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { nextPublicId } from "./ids.js";
+import { clientRevisionLimit } from "./revisions.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -84,7 +85,7 @@ export async function generateOrdersForSubscription(
         subtotal: 0,
         gstAmount: 0,
         total: 0,
-        revisionsAllowed: input.pkg.revisionsIncluded,
+        revisionsAllowed: clientRevisionLimit(input.pkg.revisionsIncluded),
         turnaroundSnapshot: template.turnaroundDays || input.pkg.turnaroundDays,
         creditBudgetSnapshot: input.pkg.aiCreditBudget,
         deliverablesSnapshot: deliverables.length ? deliverables : input.pkg.deliverables.map((line) => line.text),

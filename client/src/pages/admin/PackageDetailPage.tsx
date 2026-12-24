@@ -98,12 +98,12 @@ export function PackageDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">Package orders</h2>
-            <p className="mt-1 text-sm text-[#5B6778]">These are templates. Approving a client package creates independent client orders from the active templates.</p>
+            <p className="mt-1 text-sm text-[#5B6778]">Add more than one order to this package. Approving a client package creates those orders. Clients can request revisions 2 times only on each order.</p>
           </div>
-          <Button onClick={() => { setEditing(null); setTemplateOpen(true); }}>Add order template</Button>
+          <Button onClick={() => { setEditing(null); setTemplateOpen(true); }}>Add order</Button>
         </div>
         <div className="mt-4 space-y-3">
-          {templates.length === 0 ? <p className="text-sm text-[#5B6778]">No templates yet. Approval will create one order named after this package.</p> : templates.map((template: any) => (
+          {templates.length === 0 ? <p className="text-sm text-[#5B6778]">No orders yet. Approval will create one order named after this package. Add more orders here if this package needs them.</p> : templates.map((template: any) => (
             <article key={template.id} className="rounded-xl border border-[#E1DFE2] p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -143,7 +143,7 @@ export function PackageDetailPage() {
         <Field label="Order allowance"><Input name="orderAllowance" type="number" defaultValue={row.orderAllowance} /></Field>
         <Field label="Deliverables"><Textarea name="deliverables" defaultValue={(row.deliverables || []).map((line: any) => line.text).join("\n")} /></Field>
       </FormModal>
-      <FormModal open={templateOpen} title={editing ? "Edit package order" : "Add package order"} onClose={() => { setTemplateOpen(false); setEditing(null); }} onSubmit={saveTemplate} submitLabel="Save template">
+      <FormModal open={templateOpen} title={editing ? "Edit package order" : "Add package order"} onClose={() => { setTemplateOpen(false); setEditing(null); }} onSubmit={saveTemplate} submitLabel="Save order">
         <Field label="Order name" required><Input name="name" required defaultValue={editing?.name || ""} /></Field>
         <Field label="Description"><Textarea name="description" defaultValue={editing?.description || ""} /></Field>
         <Field label="Quantity"><Input name="quantity" type="number" defaultValue={editing?.quantity || 1} /></Field>

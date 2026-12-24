@@ -18,6 +18,7 @@ import { clientAnalytics } from "../services/analytics.js";
 import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
 import { clientVisibleStatus } from "../services/taskWorkflow.js";
 import { publicUserSelect } from "../auth/publicUser.js";
+import { assertClientRevisionAvailable, clientRevisionLimit } from "../services/revisions.js";
 
 export const clientRouter = Router();
 clientRouter.use(requireAuth);
@@ -64,7 +65,7 @@ clientRouter.get("/dashboard", async (req, res) => {
       activeTasks: tasks.filter((task) => !["completed", "cancelled"].includes(task.status)),
       completedTasks: tasks.filter((task) => task.status === "completed").length,
       activeOrders: orders.filter((order) => !["approved", "delivered"].includes(order.lifecycleStage)),
-      orders,
+      orders: orders.map((order) => ({ ...order, revisionsAllowed: clientRevisionLimit(order.revisionsAllowed) })),
       payments,
       contracts,
       notifications,
@@ -93,7 +94,8 @@ clientRouter.get("/packages", async (req, res) => {
 clientRouter.get("/orders", async (req, res) => {
   try {
     const { client } = clientOf(req);
-    res.json({ rows: await prisma.order.findMany({ where: { clientId: client.id }, include: { package: true, subscription: true }, orderBy: { createdAt: "desc" } }) });
+    const rows = await prisma.order.findMany({ where: { clientId: client.id }, include: { package: true, subscription: true }, orderBy: { createdAt: "desc" } });
+    res.json({ rows: rows.map((row) => ({ ...row, revisionsAllowed: clientRevisionLimit(row.revisionsAllowed) })) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }
@@ -110,9 +112,37 @@ clientRouter.get("/orders/:id", async (req, res) => {
       res.status(404).json({ error: "Not found." });
       return;
     }
-    res.json({ row });
+    res.json({ row: { ...row, revisionsAllowed: clientRevisionLimit(row.revisionsAllowed) } });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
+  }
+});
+
+clientRouter.post("/orders/:id/revision", requireCsrf, async (req, res) => {
+  try {
+    const { user, client } = clientOf(req);
+    const order = await prisma.order.findFirst({
+      where: { publicId: param(req, "id"), clientId: client.id },
+      include: { tasks: { include: { assignedEmployee: true } } },
+    });
+    if (!order) throw new Error("Order not found.");
+    const reviewTasks = order.tasks.filter((task) => ["review", "submitted_to_client"].includes(task.status));
+    if (!reviewTasks.length) throw new Error("No files are waiting for your review.");
+    assertClientRevisionAvailable(order.revisionsUsed, order.revisionsAllowed);
+    const note = String(req.body.note || "Please revise per client comments.");
+    for (const task of reviewTasks) {
+      await prisma.task.update({ where: { id: task.id }, data: { status: "rejected" } });
+      await prisma.taskComment.create({ data: { taskId: task.id, authorId: user.id, body: `Client revision: ${note}`, internal: false } });
+      await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: task.status, toStatus: "rejected", note, actorId: user.id } });
+    }
+    await prisma.order.update({ where: { id: order.id }, data: { revisionsUsed: { increment: 1 }, workflowStage: "production" } });
+    await notifyOrgAdmins(client.organizationId, `Client requested revision ${order.publicId}`, note, {
+      relatedPublicId: order.publicId,
+      actionUrl: `/admin/orders/${order.publicId}`,
+    });
+    res.json({ ok: true, revisionsUsed: order.revisionsUsed + 1, revisionsAllowed: clientRevisionLimit(order.revisionsAllowed) });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Revision failed." });
   }
 });
 
@@ -151,7 +181,7 @@ clientRouter.post("/orders", requireCsrf, upload.array("files", 8), async (req, 
         subtotal: subscription.agreedPrice,
         gstAmount: subscription.gstAmount,
         total: Number(subscription.agreedPrice) + Number(subscription.gstAmount),
-        revisionsAllowed: subscription.package.revisionsIncluded,
+        revisionsAllowed: clientRevisionLimit(subscription.package.revisionsIncluded),
         turnaroundSnapshot: subscription.package.turnaroundDays,
         creditBudgetSnapshot: subscription.package.aiCreditBudget,
         deliverablesSnapshot: subscription.deliverablesSnapshot as object,
@@ -303,10 +333,12 @@ clientRouter.post("/tasks/:id/approve", requireCsrf, async (req, res) => {
 clientRouter.post("/tasks/:id/revision", requireCsrf, async (req, res) => {
   try {
     const { user, client } = clientOf(req);
-    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), clientId: client.id }, include: { assignedEmployee: true } });
+    const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), clientId: client.id }, include: { assignedEmployee: true, order: true } });
     if (!task || !["review", "submitted_to_client"].includes(task.status)) throw new Error("Task is not in client review.");
+    assertClientRevisionAvailable(task.order.revisionsUsed, task.order.revisionsAllowed);
     const note = String(req.body.note || "Please revise per client comments.");
     await prisma.task.update({ where: { id: task.id }, data: { status: "rejected" } });
+    await prisma.order.update({ where: { id: task.orderId }, data: { revisionsUsed: { increment: 1 } } });
     await prisma.taskComment.create({ data: { taskId: task.id, authorId: user.id, body: `Client revision: ${note}`, internal: false } });
     await prisma.taskStatusHistory.create({ data: { taskId: task.id, fromStatus: task.status, toStatus: "rejected", note, actorId: user.id } });
     await notifyOrgAdmins(client.organizationId, `Client requested revision ${task.publicId}`, note, {
@@ -381,7 +413,8 @@ clientRouter.post("/deliverables/:id/revision", requireCsrf, async (req, res) =>
     if (!deliverable) throw new Error("This file is not released to you.");
     const feedback = String(req.body.feedback || "").trim();
     if (!feedback) throw new Error("Describe the revision you need.");
-    const extra = deliverable.order.revisionsUsed >= deliverable.order.revisionsAllowed;
+    assertClientRevisionAvailable(deliverable.order.revisionsUsed, deliverable.order.revisionsAllowed);
+    const extra = false;
     const revision = await prisma.revisionRequest.create({
       data: {
         orderId: deliverable.orderId,

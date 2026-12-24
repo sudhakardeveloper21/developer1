@@ -38,6 +38,7 @@ import { publicUserSelect } from "../auth/publicUser.js";
 import { canAdminTransition } from "../services/taskWorkflow.js";
 import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
 import { ensureProducerOrderTasks } from "../services/employeeWork.js";
+import { clientRevisionLimit } from "../services/revisions.js";
 import { resolveEmployeeAssignment } from "../services/orgStructure.js";
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -192,7 +193,7 @@ adminRouter.get("/subscriptions", requirePermission("client.manage"), async (req
 adminRouter.get("/subscriptions/:id", requirePermission("client.manage"), async (req, res) => {
   const row = await prisma.subscription.findFirst({
     where: { publicId: param(req, "id"), organizationId: orgOf(req) },
-    include: { client: true, package: true, payments: true },
+    include: { client: true, package: true, payments: true, orders: { orderBy: { createdAt: "desc" } } },
   });
   if (!row) {
     res.status(404).json({ error: "Not found." });
@@ -738,6 +739,7 @@ adminRouter.get("/orders", requirePermission("order.manage"), async (req, res) =
         .map((person) => `${person?.user.firstName || ""} ${person?.user.lastName || ""}`.trim() || person?.user.email || "")
         .filter(Boolean)
         .join(", ") || "Unassigned",
+      revisionsAllowed: clientRevisionLimit(row.revisionsAllowed),
     })),
   });
 });
@@ -751,7 +753,11 @@ adminRouter.get("/orders/:id", requirePermission("order.manage"), async (req, re
     res.status(404).json({ error: "Not found." });
     return;
   }
-  res.json({ row, nextStages: permittedOrderStages(currentUser(req).role, row.workflowStage) });
+  res.json({
+    row: { ...row, revisionsAllowed: clientRevisionLimit(row.revisionsAllowed) },
+    nextStages: permittedOrderStages(currentUser(req).role, row.workflowStage),
+    revisionLimit: clientRevisionLimit(row.revisionsAllowed),
+  });
 });
 
 adminRouter.post("/orders", requirePermission("order.manage"), requireCsrf, async (req, res) => {
@@ -782,7 +788,7 @@ adminRouter.post("/orders", requirePermission("order.manage"), requireCsrf, asyn
         subtotal: subscription ? 0 : price,
         gstAmount: subscription ? 0 : gst,
         total: subscription ? 0 : price + gst,
-        revisionsAllowed: pkg.revisionsIncluded,
+        revisionsAllowed: clientRevisionLimit(pkg.revisionsIncluded),
         turnaroundSnapshot: pkg.turnaroundDays,
         creditBudgetSnapshot: pkg.aiCreditBudget,
         deliverablesSnapshot: pkg.deliverables.map((line) => line.text),
@@ -826,6 +832,8 @@ adminRouter.post("/orders/:id/transition", requirePermission("order.manage"), re
     if (!order) throw new Error("Not found.");
     const toStage = String(req.body.toStage || "");
     if (!permittedOrderStages(user.role, order.workflowStage).includes(toStage)) throw new Error("Invalid transition.");
+    if (toStage === "assigned" && !order.assignedProducerId) throw new Error("Assign a producer before marking this order assigned.");
+    if (toStage === "quality_review" && !order.assignedQaAdministratorId) throw new Error("Assign a quality check admin before quality review.");
     await prisma.order.update({
       where: { id: order.id },
       data: { workflowStage: toStage, orderStatus: toStage === "completed" ? "completed" : order.orderStatus },
@@ -901,6 +909,17 @@ adminRouter.post("/orders/:id", requirePermission("order.manage"), requireCsrf, 
         employeeId: updated.assignedProducerId,
         actorId: currentUser(req).id,
       });
+    }
+    if (updated.assignedProducerId && updated.workflowStage === "requirements_review") {
+      const advanced = await prisma.order.update({
+        where: { id: updated.id },
+        data: { workflowStage: "assigned" },
+      });
+      await prisma.orderStatusHistory.create({
+        data: { orderId: updated.id, fromStage: updated.workflowStage, toStage: "assigned", note: "Producer assigned", actorId: currentUser(req).id },
+      });
+      res.json(advanced);
+      return;
     }
     res.json(updated);
   } catch (error) {

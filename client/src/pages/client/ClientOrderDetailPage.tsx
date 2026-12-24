@@ -6,6 +6,7 @@ import { clientStageLabel, WorkflowTracker } from "../../components/WorkflowTrac
 import { Button, Card, ErrorState, Field, FileUploader, Input, LoadingState, PageHeader, Textarea } from "../../components/ui";
 import { FormModal } from "../../components/FormModal";
 import { useToast } from "../../components/Toast";
+import { clientRevisionLimit, revisionsRemaining } from "../../lib/revisions";
 
 function addWorkingDays(from: Date, days: number) {
   const date = new Date(from);
@@ -68,10 +69,8 @@ export function ClientOrderDetailPage() {
   async function requestChanges(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
     const note = String(form.get("note") || "");
-    for (const task of reviewTasks) {
-      await api(`/api/client/tasks/${task.publicId}/revision`, { method: "POST", body: JSON.stringify({ note }) });
-    }
-    toast("Change request sent. This uses one revision round.");
+    await api(`/api/client/orders/${id}/revision`, { method: "POST", body: JSON.stringify({ note }) });
+    toast("Change request sent. This uses one of 2 revision requests.");
     setChangeOpen(false);
     await queryClient.invalidateQueries({ queryKey: ["client-order", id] });
   }
@@ -90,12 +89,12 @@ export function ClientOrderDetailPage() {
               <h2 className="text-sm font-semibold">Your files</h2>
               {reviewTasks.length ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" onClick={() => setChangeOpen(true)}>Request changes</Button>
+                  <Button variant="secondary" disabled={revisionsRemaining(row.revisionsUsed, row.revisionsAllowed) === 0} onClick={() => setChangeOpen(true)}>Request changes</Button>
                   <Button onClick={approveAll}>Approve all</Button>
                 </div>
               ) : null}
             </div>
-            <p className="mt-2 text-sm text-[#5B6778]">Revisions left: {Math.max((row.revisionsAllowed || 0) - (row.revisionsUsed || 0), 0)} of {row.revisionsAllowed || 0}{autoApprove ? ` · Auto-approves on ${autoApprove.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })} if we don't hear from you` : ""}</p>
+            <p className="mt-2 text-sm text-[#5B6778]">Revisions left: {revisionsRemaining(row.revisionsUsed, row.revisionsAllowed)} of {clientRevisionLimit(row.revisionsAllowed)}. You can request revisions 2 times only.{autoApprove ? ` · Auto-approves on ${autoApprove.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })} if we don't hear from you` : ""}</p>
             {deliverables.length === 0 ? <p className="mt-3 text-sm text-[#5B6778]">Files appear here after quality check passes.</p> : (
               <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {deliverables.map((item: any) => (
@@ -163,6 +162,7 @@ export function ClientOrderDetailPage() {
         <FileUploader required />
       </FormModal>
       <FormModal open={changeOpen} title="Request changes" onClose={() => setChangeOpen(false)} onSubmit={requestChanges} submitLabel="Send change request">
+        <p className="text-sm text-[#5B6778]">You can request revisions 2 times only. This order has used {row.revisionsUsed || 0} of {clientRevisionLimit(row.revisionsAllowed)}.</p>
         <Field label="What should change?" required><Textarea name="note" required placeholder="Mark everything you want changed in one go." /></Field>
       </FormModal>
     </section>
