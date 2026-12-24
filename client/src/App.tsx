@@ -42,6 +42,7 @@ import { ProfilePage } from "./pages/shared/ProfilePage";
 import { NotificationsPage } from "./pages/shared/NotificationsPage";
 import { ClientOrdersPage } from "./pages/client/ClientOrdersPage";
 import { ClientOrderDetailPage } from "./pages/client/ClientOrderDetailPage";
+import { ClientTaskDetailPage } from "./pages/client/ClientTaskDetailPage";
 import { ClientPaymentsPage } from "./pages/client/ClientPaymentsPage";
 import { ClientSupportPage } from "./pages/client/ClientPortalPages";
 import { SubscriptionDetailPage } from "./pages/admin/SubscriptionDetailPage";
@@ -121,6 +122,7 @@ export function App() {
         <Route index element={<ClientDashboard />} />
         <Route path="orders" element={<ClientOrdersPage />} />
         <Route path="orders/:id" element={<ClientOrderDetailPage />} />
+        <Route path="tasks/:id" element={<ClientTaskDetailPage />} />
         <Route path="invoices" element={<ClientPaymentsPage />} />
         <Route path="payments" element={<Navigate to="/client/invoices" replace />} />
         <Route path="help" element={<ClientSupportPage />} />

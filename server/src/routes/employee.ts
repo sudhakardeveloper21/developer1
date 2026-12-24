@@ -183,7 +183,6 @@ employeeRouter.post("/tasks/:id/quality-submit", requireCsrf, upload.array("file
     const { user, employee } = employeeOf(req);
     const task = await prisma.task.findFirst({ where: { publicId: param(req, "id"), assignedEmployeeId: employee.id } });
     if (!task) throw new Error("Task not found.");
-    if (!uploadedFiles(req).length) throw new Error("Upload at least one completed work file.");
     const result = await submitQuality({
       taskId: task.id,
       employeeId: employee.id,

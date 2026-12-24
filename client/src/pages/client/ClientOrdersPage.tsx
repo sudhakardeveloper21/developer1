@@ -17,18 +17,26 @@ export function ClientOrdersPage() {
   if (query.error) return <ErrorState message={(query.error as Error).message} />;
   const rows = query.data?.rows || [];
   const subscriptions = packages.data?.rows || [];
-  const groups = subscriptions.length
-    ? subscriptions.map((subscription) => ({
-        id: subscription.id,
-        name: subscription.packageSnapshotName || subscription.package?.name || "Package",
-        status: subscription.status,
-        orders: rows.filter((order) => order.subscriptionId === subscription.id || (!order.subscriptionId && order.packageId === subscription.packageId)),
-      }))
-    : [{ id: "all", name: "Your orders", status: "", orders: rows }];
+  const grouped = subscriptions.map((subscription) => ({
+    id: subscription.id,
+    name: subscription.packageSnapshotName || subscription.package?.name || "Package",
+    status: subscription.status,
+    orders: rows.filter((order) => order.subscriptionId === subscription.id || (!order.subscriptionId && order.packageId === subscription.packageId)),
+  }));
+  const shown = new Set(grouped.flatMap((group) => group.orders.map((order) => order.publicId)));
+  const leftover = rows.filter((order) => !shown.has(order.publicId));
+  const leftoverGroups = leftover.reduce((list: Array<{ id: string; name: string; status: string; orders: any[] }>, order) => {
+    const name = order.packageSnapshotName || order.package?.name || "Your orders";
+    const existing = list.find((group) => group.name === name);
+    if (existing) existing.orders.push(order);
+    else list.push({ id: `package-${order.packageId || order.publicId}`, name, status: "", orders: [order] });
+    return list;
+  }, []);
+  const groups = grouped.length || leftoverGroups.length ? [...grouped, ...leftoverGroups] : [{ id: "all", name: "Your orders", status: "", orders: rows }];
 
   return (
     <section className="space-y-6">
-      <PageHeader title="My orders" description="Orders are grouped under the packages they belong to." />
+      <PageHeader title="My orders" description="Each order shows its tasks, progress, and the latest production updates." />
       {rows.length === 0 ? <EmptyState title="No orders yet" message="Approved packages will generate your orders here." /> : groups.map((group) => (
         <Card key={group.id}>
           <div className="flex flex-wrap items-start justify-between gap-3">

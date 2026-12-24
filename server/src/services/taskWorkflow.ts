@@ -47,6 +47,6 @@ export function canAdminTransition(from: string, to: string) {
 }
 
 export function clientVisibleStatus(status: string) {
-  if (status === "quality_check" || status === "review" || status === "rejected") return "in_production";
+  if (status === "review") return "quality_check";
   return status;
 }

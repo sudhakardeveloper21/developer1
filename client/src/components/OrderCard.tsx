@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { ClientTaskProgress } from "./ClientTaskProgress";
 import { clientStageLabel, WorkflowTracker } from "./WorkflowTracker";
 import { StatusBadge } from "./ui";
 
@@ -14,6 +15,7 @@ export function OrderCard({
     expectedDeliveryDate?: string | null;
     packageSnapshotName?: string;
     requirements?: string;
+    tasks?: Array<{ publicId: string; title?: string; status?: string; currentUpdate?: string; statusHistory?: Array<{ id: string; message?: string; toStatus?: string; createdAt: string }> }>;
   };
   href: string;
   clientFacing?: boolean;
@@ -37,6 +39,14 @@ export function OrderCard({
       {clientFacing ? <div className="mt-4"><WorkflowTracker kind="client" current={order.workflowStage} compact /></div> : null}
       {needsBrief ? <p className="mt-3 text-sm text-[#163C6D]">Required action: send your brief</p> : null}
       {needsReview ? <p className="mt-3 text-sm text-[#163C6D]">Required action: review delivered files</p> : null}
+      {clientFacing ? (
+        <div className="mt-4 space-y-3">
+          <p className="text-sm font-medium text-[#101D30]">Tasks in this order</p>
+          {(order.tasks || []).length === 0 ? <p className="text-sm text-[#5B6778]">Tasks will appear here when work is created for this order.</p> : (order.tasks || []).map((task) => (
+            <ClientTaskProgress key={task.publicId} task={task} compact />
+          ))}
+        </div>
+      ) : null}
       <Link className="mt-4 inline-flex rounded-lg bg-[#163C6D] px-3 py-2 text-sm font-medium text-white" to={href}>View order</Link>
     </article>
   );

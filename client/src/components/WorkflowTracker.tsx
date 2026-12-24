@@ -19,6 +19,23 @@ const CLIENT_STAGES = [
   ["delivered", "Delivered"],
 ] as const;
 
+const CLIENT_TASK_STAGES = [
+  ["submitted", "Task created"],
+  ["assigned", "Assigned to team"],
+  ["in_production", "In production"],
+  ["quality_check", "Quality check"],
+  ["submitted_to_client", "Ready for your review"],
+  ["completed", "Completed"],
+] as const;
+
+const REJECTED_CLIENT_TASK_STAGES = [
+  ["submitted", "Task created"],
+  ["assigned", "Assigned to team"],
+  ["in_production", "In production"],
+  ["quality_check", "Quality check"],
+  ["rejected", "Returned for corrections"],
+] as const;
+
 const TASK_STAGES = [
   ["submitted", "Submitted"],
   ["assigned", "Assigned"],
@@ -85,14 +102,37 @@ const TASK_MAP: Record<string, string> = {
   review: "quality_check",
 };
 
-export function WorkflowTracker({ current, dates, kind = "order", compact = false }: { current?: string; dates?: Record<string, string>; kind?: "order" | "task" | "client"; compact?: boolean }) {
+const CLIENT_TASK_MAP: Record<string, string> = {
+  draft: "submitted",
+  submitted: "submitted",
+  assigned: "assigned",
+  in_progress: "assigned",
+  in_production: "in_production",
+  quality_check: "quality_check",
+  review: "quality_check",
+  rejected: "rejected",
+  submitted_to_client: "submitted_to_client",
+  approved: "completed",
+  completed: "completed",
+  cancelled: "submitted",
+};
+
+export function clientTaskLabel(current?: string) {
+  const key = CLIENT_TASK_MAP[current || "submitted"] || "submitted";
+  const stages = current === "rejected" ? REJECTED_CLIENT_TASK_STAGES : CLIENT_TASK_STAGES;
+  return stages.find(([stage]) => stage === key)?.[1] || "Task created";
+}
+
+export function WorkflowTracker({ current, dates, kind = "order", compact = false }: { current?: string; dates?: Record<string, string>; kind?: "order" | "task" | "client" | "clientTask"; compact?: boolean }) {
   const raw = current || "submitted";
   const stages = kind === "task"
     ? (raw === "rejected" ? REJECTED_TASK_STAGES : TASK_STAGES)
-    : kind === "client"
-      ? CLIENT_STAGES
-      : ORDER_STAGES;
-  const normalized = kind === "task" ? (TASK_MAP[raw] || raw) : kind === "client" ? (CLIENT_MAP[raw] || "brief") : (ORDER_MAP[raw] || raw);
+    : kind === "clientTask"
+      ? (raw === "rejected" ? REJECTED_CLIENT_TASK_STAGES : CLIENT_TASK_STAGES)
+      : kind === "client"
+        ? CLIENT_STAGES
+        : ORDER_STAGES;
+  const normalized = kind === "task" ? (TASK_MAP[raw] || raw) : kind === "clientTask" ? (CLIENT_TASK_MAP[raw] || "submitted") : kind === "client" ? (CLIENT_MAP[raw] || "brief") : (ORDER_MAP[raw] || raw);
   const index = Math.max(stages.findIndex(([key]) => key === normalized), 0);
   return (
     <div>

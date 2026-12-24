@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api";
-import { WorkflowTracker } from "../../components/WorkflowTracker";
+import { clientTaskLabel, WorkflowTracker } from "../../components/WorkflowTracker";
 import { Button, Card, ErrorState, LoadingState, PageHeader, StatusBadge, Textarea } from "../../components/ui";
 import { FormModal } from "../../components/FormModal";
 
@@ -16,6 +16,7 @@ export function ClientTaskDetailPage() {
   if (query.isLoading) return <LoadingState />;
   if (query.error || !query.data) return <ErrorState message={(query.error as Error)?.message || "Not found."} />;
   const row = query.data.row;
+  const updates = [...(row.statusHistory || [])].reverse();
 
   async function revise(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
@@ -29,11 +30,12 @@ export function ClientTaskDetailPage() {
     <section className="space-y-6">
       <Card>
         <PageHeader title={row.title} description={`${row.publicId} · ${row.order?.publicId || ""}`} />
-        <StatusBadge value={row.status} />
-        <div className="mt-4"><WorkflowTracker kind="task" current={row.status} /></div>
+        <StatusBadge value={clientTaskLabel(row.status)} />
+        <p className="mt-3 text-sm text-[#163C6D]">{row.currentUpdate || clientTaskLabel(row.status)}</p>
+        <div className="mt-4"><WorkflowTracker kind="clientTask" current={row.status} /></div>
         <p className="mt-4 text-sm text-[#475569]">{row.description}</p>
         {row.referenceLinks ? <p className="mt-2 text-sm text-[#475569]">{row.referenceLinks}</p> : null}
-        {row.order?.publicId ? <p className="mt-3 text-sm"><Link className="text-[#163C6D]" to={`/client/orders/${row.order.publicId}`}>Open related order</Link></p> : null}
+        {row.order?.publicId ? <Link className="mt-3 inline-flex min-h-10 items-center rounded-lg bg-[#163C6D] px-3.5 text-sm font-medium text-white" to={`/client/orders/${row.order.publicId}`}>Open related order</Link> : null}
         {message ? <p className="mt-3 text-sm">{message}</p> : null}
         {query.data.canReview ? (
           <div className="mt-6 space-y-3">
@@ -53,6 +55,14 @@ export function ClientTaskDetailPage() {
             </FormModal>
           </div>
         ) : null}
+      </Card>
+      <Card>
+        <h2 className="text-sm font-semibold">Task updates</h2>
+        {updates.length === 0 ? <p className="mt-3 text-sm text-[#5B6778]">Updates will appear here when this task moves to the team, production, or quality check.</p> : (
+          <ul className="mt-3 space-y-2 text-sm text-[#5B6778]">
+            {updates.map((item: any) => <li key={item.id}>{item.message} · {new Date(item.createdAt).toLocaleDateString("en-IN")}</li>)}
+          </ul>
+        )}
       </Card>
       <Card>
         <h2 className="text-sm font-semibold">Original requirements</h2>

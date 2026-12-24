@@ -43,7 +43,6 @@ export function EmployeeTaskDetailPage() {
   }
 
   async function submitQuality(event: FormEvent<HTMLFormElement>) {
-    if (!files.length) throw new Error("Upload at least one completed work file.");
     const form = new FormData(event.currentTarget);
     files.forEach((file) => form.append("files", file));
     await apiUpload(`/api/employee/tasks/${id}/quality-submit`, form);
@@ -116,7 +115,7 @@ export function EmployeeTaskDetailPage() {
         <Field label="Completed work description" required><Textarea name="description" required /></Field>
         <Field label="Reference or preview links"><Textarea name="links" /></Field>
         <Field label="Employee notes"><Textarea name="notes" /></Field>
-        <MultiFileUploader files={files} onChange={setFiles} />
+        <MultiFileUploader files={files} onChange={setFiles} label="Completed work files (optional)" />
       </FormModal>
       <FormModal open={assignOpen} title="Assign employee" size="complex" onClose={() => setAssignOpen(false)} onSubmit={assign} submitLabel="Assign Task">
         <SearchSelect name="assignedEmployeeId" label="Employee" required options={employees.options} value={row.assignedEmployeeId || ""} placeholder="Search employees" />

@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { api } from "../../api";
+import { ClientTaskProgress } from "../../components/ClientTaskProgress";
 import { clientStageLabel, WorkflowTracker } from "../../components/WorkflowTracker";
 import { Button, Card, ErrorState, Field, FileUploader, Input, LoadingState, PageHeader, Textarea } from "../../components/ui";
 import { FormModal } from "../../components/FormModal";
@@ -35,7 +36,18 @@ export function ClientOrderDetailPage() {
   const deliverables = row.deliverables || [];
   const snapshotItems = Array.isArray(row.deliverablesSnapshot) ? row.deliverablesSnapshot : Array.isArray(row.subscription?.deliverablesSnapshot) ? row.subscription.deliverablesSnapshot : [];
   const packageItems = (snapshotItems.length ? snapshotItems : row.package?.deliverables || []) as any[];
-  const activity = row.statusHistory || [];
+  const activity = [
+    ...(row.statusHistory || []).map((item: any) => ({
+      id: item.id,
+      message: String(item.toStage || "").replace(/_/g, " "),
+      createdAt: item.createdAt,
+    })),
+    ...(row.tasks || []).flatMap((task: any) => (task.statusHistory || []).map((item: any) => ({
+      id: item.id,
+      message: `${task.title || task.publicId}: ${item.message}`,
+      createdAt: item.createdAt,
+    }))),
+  ].sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
@@ -81,6 +93,15 @@ export function ClientOrderDetailPage() {
         <PageHeader title={row.title || row.publicId} description={`${row.publicId} · ${row.packageSnapshotName}`} />
         <p className="text-sm font-medium text-[#163C6D]">{clientStageLabel(row.workflowStage)}</p>
         <div className="mt-4"><WorkflowTracker kind="client" current={row.workflowStage} /></div>
+      </Card>
+      <Card>
+        <h2 className="text-sm font-semibold">Tasks in this order</h2>
+        <p className="mt-1 text-sm text-[#5B6778]">Each task shows where the work is now, including assignment, production, and quality check.</p>
+        <div className="mt-4 space-y-3">
+          {(row.tasks || []).length === 0 ? <p className="text-sm text-[#5B6778]">Tasks will appear here when work starts on this order.</p> : (row.tasks || []).map((task: any) => (
+            <ClientTaskProgress key={task.publicId} task={task} />
+          ))}
+        </div>
       </Card>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(260px,0.7fr)]">
         <div className="space-y-4">
@@ -146,7 +167,7 @@ export function ClientOrderDetailPage() {
             <h2 className="text-sm font-semibold">Activity</h2>
             {activity.length === 0 ? <p className="mt-3 text-sm text-[#5B6778]">Updates for this order will appear here.</p> : (
               <ul className="mt-3 space-y-2 text-sm text-[#5B6778]">
-                {activity.map((item: any) => <li key={item.id}>{String(item.toStage || "").replace(/_/g, " ")} · {new Date(item.createdAt).toLocaleDateString("en-IN")}</li>)}
+                {activity.map((item: any) => <li key={item.id}>{item.message} · {new Date(item.createdAt).toLocaleDateString("en-IN")}</li>)}
               </ul>
             )}
           </Card>

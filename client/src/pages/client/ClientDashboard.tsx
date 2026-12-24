@@ -7,6 +7,26 @@ import { ClientLogo, EmployeeAvatar } from "../../components/identity";
 import { greetingForDate } from "../../lib/greeting";
 import { useSession } from "../../hooks/useSession";
 
+function packageGroups(subscriptions: any[], orders: any[]) {
+  const groups = (subscriptions.length ? subscriptions : []).map((subscription: any) => ({
+    id: subscription.id,
+    name: subscription.packageSnapshotName || subscription.package?.name || "Package",
+    status: subscription.status,
+    orders: orders.filter((order: any) => order.subscriptionId === subscription.id || (!order.subscriptionId && order.packageId === subscription.packageId)),
+  }));
+  const shown = new Set(groups.flatMap((group) => group.orders.map((order: any) => order.publicId)));
+  const leftover = orders.filter((order: any) => !shown.has(order.publicId));
+  const leftoverGroups = leftover.reduce((list: Array<{ id: string; name: string; status: string; orders: any[] }>, order: any) => {
+    const name = order.packageSnapshotName || order.package?.name || "Your orders";
+    const existing = list.find((group) => group.name === name);
+    if (existing) existing.orders.push(order);
+    else list.push({ id: `package-${order.packageId || order.publicId}`, name, status: "", orders: [order] });
+    return list;
+  }, []);
+  if (!groups.length && !leftoverGroups.length) return [{ id: "ungrouped", name: "Your work", status: "", orders }];
+  return [...groups, ...leftoverGroups];
+}
+
 function nextStep(orders: any[]) {
   const waitingBrief = orders.find((order) => ["submitted", "requested", "requirements_review"].includes(order.workflowStage) || ["requested"].includes(order.lifecycleStage));
   if (waitingBrief) return { title: "Send your brief to start production", body: "Production starts the day your brief is in.", to: `/client/orders/${waitingBrief.publicId}`, action: "Fill the brief" };
@@ -50,29 +70,23 @@ export function ClientDashboard() {
             <Link className="text-sm text-[#163C6D]" to="/client/orders">See all</Link>
           </div>
           {subscriptions.length === 0 && orders.length === 0 ? <EmptyState title="No orders yet" message="Approved work will appear here." /> : null}
-          {(subscriptions.length ? subscriptions : [{ id: "ungrouped", packageSnapshotName: "Your work", status: "active" }]).map((subscription: any) => {
-            const grouped = orders.filter((order: any) => subscription.id === "ungrouped" || order.subscriptionId === subscription.id || (!order.subscriptionId && order.packageId === subscription.packageId));
-            if (subscription.id !== "ungrouped" && grouped.length === 0 && orders.length > 0 && subscriptions.length > 0) {
-              // still show package even if orders have not been generated yet
-            }
-            return (
-              <Card key={subscription.id}>
+          {packageGroups(subscriptions, orders).map((group) => (
+              <Card key={group.id}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-semibold">{subscription.packageSnapshotName || subscription.package?.name || "Package"}</h3>
-                    <p className="text-sm text-[#5B6778]">{grouped.length} included orders · {grouped.filter((order: any) => ["completed", "approved", "delivered"].includes(order.workflowStage) || order.lifecycleStage === "approved").length} completed</p>
+                    <h3 className="font-semibold">{group.name}</h3>
+                    <p className="text-sm text-[#5B6778]">{group.orders.length} included orders · {group.orders.filter((order: any) => ["completed", "approved", "delivered"].includes(order.workflowStage) || order.lifecycleStage === "approved").length} completed</p>
                     <p className="mt-1 text-sm text-[#5B6778]">Clients can request revisions 2 times only per order.</p>
                   </div>
-                  <span className="text-sm text-[#163C6D]">{subscription.status}</span>
+                  {group.status ? <span className="text-sm text-[#163C6D]">{group.status}</span> : null}
                 </div>
                 <div className="mt-4 space-y-3">
-                  {grouped.length === 0 ? <p className="text-sm text-[#5B6778]">Orders for this package will appear after approval.</p> : grouped.slice(0, 4).map((order: any) => (
+                  {group.orders.length === 0 ? <p className="text-sm text-[#5B6778]">Orders for this package will appear after approval.</p> : group.orders.map((order: any) => (
                     <OrderCard key={order.publicId} order={order} href={`/client/orders/${order.publicId}`} clientFacing />
                   ))}
                 </div>
               </Card>
-            );
-          })}
+          ))}
         </div>
         <div className="space-y-4">
           <Card>

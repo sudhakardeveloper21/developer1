@@ -16,9 +16,9 @@ import path from "node:path";
 import { env } from "../config/env.js";
 import { clientAnalytics } from "../services/analytics.js";
 import { saveTaskUploads, uploadedFiles } from "../services/taskFiles.js";
-import { clientVisibleStatus } from "../services/taskWorkflow.js";
 import { publicUserSelect } from "../auth/publicUser.js";
 import { assertClientRevisionAvailable, clientRevisionLimit } from "../services/revisions.js";
+import { clientOrderStageFromTasks, clientSafeTask } from "../services/clientProgress.js";
 
 export const clientRouter = Router();
 clientRouter.use(requireAuth);
@@ -45,8 +45,8 @@ clientRouter.get("/dashboard", async (req, res) => {
     const [subscription, subscriptions, tasks, orders, payments, contracts, notifications, deliverables, accountManager] = await Promise.all([
       prisma.subscription.findFirst({ where: { clientId: client.id }, include: { package: { include: { deliverables: true } } }, orderBy: { createdAt: "desc" } }),
       prisma.subscription.findMany({ where: { clientId: client.id }, include: { package: { include: { deliverables: true } } }, orderBy: { createdAt: "desc" } }),
-      prisma.task.findMany({ where: { clientId: client.id }, orderBy: { createdAt: "desc" } }),
-      prisma.order.findMany({ where: { clientId: client.id }, include: { package: true, subscription: true }, orderBy: { createdAt: "desc" } }),
+      prisma.task.findMany({ where: { clientId: client.id }, include: { statusHistory: { orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "desc" } }),
+      prisma.order.findMany({ where: { clientId: client.id }, include: { package: true, subscription: true, tasks: { include: { statusHistory: { orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "desc" } }),
       prisma.paymentRecord.findMany({ where: { clientId: client.id } }),
       prisma.contract.findMany({ where: { clientId: client.id } }),
       prisma.inAppNotification.findMany({ where: { recipientId: user.id }, orderBy: { createdAt: "desc" }, take: 8 }),
@@ -62,10 +62,15 @@ clientRouter.get("/dashboard", async (req, res) => {
       profileImage: user.profileImage ? `/api/files/profile/${user.id}?v=${user.updatedAt.getTime()}` : "",
       subscription,
       subscriptions,
-      activeTasks: tasks.filter((task) => !["completed", "cancelled"].includes(task.status)),
+      activeTasks: tasks.filter((task) => !["completed", "cancelled"].includes(task.status)).map((task) => clientSafeTask(task)),
       completedTasks: tasks.filter((task) => task.status === "completed").length,
       activeOrders: orders.filter((order) => !["approved", "delivered"].includes(order.lifecycleStage)),
-      orders: orders.map((order) => ({ ...order, revisionsAllowed: clientRevisionLimit(order.revisionsAllowed) })),
+      orders: orders.map((order) => ({
+        ...order,
+        revisionsAllowed: clientRevisionLimit(order.revisionsAllowed),
+        workflowStage: clientOrderStageFromTasks(order.workflowStage, order.tasks),
+        tasks: order.tasks.map((task) => clientSafeTask(task)),
+      })),
       payments,
       contracts,
       notifications,
@@ -94,8 +99,15 @@ clientRouter.get("/packages", async (req, res) => {
 clientRouter.get("/orders", async (req, res) => {
   try {
     const { client } = clientOf(req);
-    const rows = await prisma.order.findMany({ where: { clientId: client.id }, include: { package: true, subscription: true }, orderBy: { createdAt: "desc" } });
-    res.json({ rows: rows.map((row) => ({ ...row, revisionsAllowed: clientRevisionLimit(row.revisionsAllowed) })) });
+    const rows = await prisma.order.findMany({ where: { clientId: client.id }, include: { package: true, subscription: true, tasks: { include: { statusHistory: { orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "desc" } });
+    res.json({
+      rows: rows.map((row) => ({
+        ...row,
+        revisionsAllowed: clientRevisionLimit(row.revisionsAllowed),
+        workflowStage: clientOrderStageFromTasks(row.workflowStage, row.tasks),
+        tasks: row.tasks.map((task) => clientSafeTask(task)),
+      })),
+    });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }
@@ -106,13 +118,20 @@ clientRouter.get("/orders/:id", async (req, res) => {
     const { client } = clientOf(req);
     const row = await prisma.order.findFirst({
       where: { publicId: param(req, "id"), clientId: client.id },
-      include: { tasks: true, deliverables: { where: { clientVisible: true } }, attachments: { where: { clientVisible: true, deletedAt: null } }, statusHistory: true, package: { include: { deliverables: true } }, subscription: true },
+      include: { tasks: { include: { statusHistory: { orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "asc" } }, deliverables: { where: { clientVisible: true } }, attachments: { where: { clientVisible: true, deletedAt: null } }, statusHistory: true, package: { include: { deliverables: true } }, subscription: true },
     });
     if (!row) {
       res.status(404).json({ error: "Not found." });
       return;
     }
-    res.json({ row: { ...row, revisionsAllowed: clientRevisionLimit(row.revisionsAllowed) } });
+    res.json({
+      row: {
+        ...row,
+        revisionsAllowed: clientRevisionLimit(row.revisionsAllowed),
+        workflowStage: clientOrderStageFromTasks(row.workflowStage, row.tasks),
+        tasks: row.tasks.map((task) => clientSafeTask(task)),
+      },
+    });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }
@@ -249,8 +268,8 @@ clientRouter.post("/orders", requireCsrf, upload.array("files", 8), async (req, 
 clientRouter.get("/tasks", async (req, res) => {
   try {
     const { client } = clientOf(req);
-    const rows = await prisma.task.findMany({ where: { clientId: client.id }, include: { order: true }, orderBy: { createdAt: "desc" } });
-    res.json({ rows: rows.map((row) => ({ ...row, status: clientVisibleStatus(row.status) })) });
+    const rows = await prisma.task.findMany({ where: { clientId: client.id }, include: { order: true, statusHistory: { orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "desc" } });
+    res.json({ rows: rows.map((row) => clientSafeTask(row)) });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }
@@ -267,7 +286,16 @@ clientRouter.get("/tasks/:id", async (req, res) => {
       res.status(404).json({ error: "Not found." });
       return;
     }
-    res.json({ row: { ...row, status: clientVisibleStatus(row.status) }, canReview: ["review", "submitted_to_client"].includes(row.status) });
+    res.json({
+      row: {
+        ...clientSafeTask(row),
+        order: row.order ? { publicId: row.order.publicId, title: row.order.title } : null,
+        comments: row.comments,
+        attachments: row.attachments,
+        referenceLinks: row.referenceLinks,
+      },
+      canReview: ["review", "submitted_to_client"].includes(row.status),
+    });
   } catch (error) {
     res.status(403).json({ error: error instanceof Error ? error.message : "Forbidden" });
   }

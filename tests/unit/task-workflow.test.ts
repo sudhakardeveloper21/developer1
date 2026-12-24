@@ -15,9 +15,10 @@ describe("task workflow", () => {
     expect(canAdminTransition("quality_check", "rejected")).toBe(true);
   });
 
-  it("hides internal quality states from the client", () => {
-    expect(clientVisibleStatus("quality_check")).toBe("in_production");
-    expect(clientVisibleStatus("rejected")).toBe("in_production");
+  it("shows quality check and correction states to the client", () => {
+    expect(clientVisibleStatus("quality_check")).toBe("quality_check");
+    expect(clientVisibleStatus("review")).toBe("quality_check");
+    expect(clientVisibleStatus("rejected")).toBe("rejected");
     expect(clientVisibleStatus("submitted_to_client")).toBe("submitted_to_client");
   });
 
