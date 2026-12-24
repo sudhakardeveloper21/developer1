@@ -2,8 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
 import { Card, EmptyState, ErrorState, LoadingState, MetricCard, StatusBadge } from "../../components/ui";
-import { useSession } from "../../hooks/useSession";
-import { greetingForDate } from "../../lib/greeting";
 
 const COLUMNS = [
   ["To do", ["submitted", "assigned", "in_progress"]],
@@ -13,7 +11,6 @@ const COLUMNS = [
 ] as const;
 
 export function EmployeeDashboard() {
-  const session = useSession();
   const orders = useQuery({ queryKey: ["/api/employee/orders"], queryFn: () => api<{ rows: any[] }>("/api/employee/orders") });
   const tasks = useQuery({ queryKey: ["/api/employee/tasks"], queryFn: () => api<{ rows: any[] }>("/api/employee/tasks") });
   if (orders.isLoading || tasks.isLoading) return <LoadingState />;
@@ -22,11 +19,10 @@ export function EmployeeDashboard() {
   const taskRows = tasks.data?.rows || [];
   const ongoing = taskRows.filter((row) => !["completed", "cancelled", "approved"].includes(row.status));
   const completed = taskRows.filter((row) => ["completed", "approved"].includes(row.status));
-  const firstName = (session.data?.firstName || session.data?.name || "there").split(" ")[0];
   return (
     <section>
       <h1 className="text-[28px] font-semibold text-[#101D30]">My work</h1>
-      <p className="mt-1 text-sm text-[#5B6778]">{greetingForDate(new Date())}, {firstName}. {orderRows.length} orders assigned to you. Only orders assigned to you are shown.</p>
+      <p className="mt-1 text-sm text-[#5B6778]">{orderRows.length} orders assigned to you. Only orders assigned to you are shown.</p>
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Assigned orders" value={orderRows.length} />
         <MetricCard label="Ongoing tasks" value={ongoing.length} />

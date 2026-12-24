@@ -10,6 +10,7 @@ import { LoadingState } from "../components/ui";
 import { navForRole, type NavItem } from "../routes/nav";
 import { displayRole } from "../utils/role";
 import { Avatar } from "../components/Avatar";
+import { GreetingStrip } from "../components/GreetingStrip";
 
 const ICONS: Record<string, typeof LayoutDashboard> = {
   Dashboard: LayoutDashboard,
@@ -154,6 +155,7 @@ export function AppShell({ workspace, items, portal }: { workspace: string; item
           </div>
         </header>
         <main className="p-4 md:p-6 lg:p-8">
+          <GreetingStrip />
           <Outlet />
         </main>
       </div>

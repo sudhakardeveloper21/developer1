@@ -4,7 +4,6 @@ import { api } from "../../api";
 import { Card, EmptyState, ErrorState, LoadingState } from "../../components/ui";
 import { OrderCard } from "../../components/OrderCard";
 import { ClientLogo, EmployeeAvatar } from "../../components/identity";
-import { greetingForDate } from "../../lib/greeting";
 import { useSession } from "../../hooks/useSession";
 
 function packageGroups(subscriptions: any[], orders: any[]) {
@@ -52,7 +51,7 @@ export function ClientDashboard() {
         <ClientLogo name={data.businessName || firstName} src={data.companyLogo} size={56} />
         <EmployeeAvatar name={data.clientName || firstName} src={data.profileImage} size={48} />
         <div>
-          <h1 className="text-[28px] font-semibold text-[#101D30]">{greetingForDate(new Date())}, {firstName}</h1>
+          <h1 className="text-[28px] font-semibold text-[#101D30]">{firstName}</h1>
           <p className="mt-1 text-sm text-[#5B6778]">{data.businessName || "Here's what needs you today."}</p>
         </div>
       </div>
